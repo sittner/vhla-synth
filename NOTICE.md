@@ -58,7 +58,11 @@ bytes are compared, the third-party files) are listed with their licence in `REU
 - NEORV32's CPU: BSD-3-Clause. Its copyright lines and licence text go with every bitstream: this file and
   `LICENSES/BSD-3-Clause.txt` are distributed with it;
 - no ROM image of the instrument: the firmware, the mask ROM and the PCM samples are loaded into the clone at run time
-  from images the user reads out of their own instrument.
+  from images the user reads out of their own instrument;
+- two sets of constants from inside the sound chips, as part of the chips' logic: the MB87137 chorus chip's program ROM
+  (160 words of 40 bits, which we read out through the chip's CPU port: `hdl/mb87137/rtl/mb87137_rom_pkg.vhd`) and the
+  LA32's exponent and log-sine tables (from Nuked-MT32's reading of the die: `hdl/la32/rtl/la32_gen_pkg.vhd`). The
+  MB87126 reverb chip's control ROM is not such a set: it was never read out, it is our reconstruction.
 No vendor IP core is in the repository: the FPGA's primitives are instantiated by name and supplied by the vendor's
 tools at synthesis.
 
