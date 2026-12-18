@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The public set's text check (make check-public-text, make check-public-fw; docs/split-map.md).
+"""The public set's text check (make check-public-machine: the class machine).
 
     pubscan.py check [--images] [--rest FILE] [--class C ...] [--path P ...] [--hits] [--examples N]
     pubscan.py selftest

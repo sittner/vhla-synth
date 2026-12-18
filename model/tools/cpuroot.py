@@ -98,8 +98,8 @@ def name(path):
 
 
 def tree_data():
-    """this tree's own entries for the shared check helpers (need.py's inputs, livepaths.py's exceptions, headers.py's
-    tables, pubscan.py's image names): the module model/tools/treedata.py beside this file, loaded by its path, in a
+    """this tree's own entries for the shared check helpers (need.py's inputs, headers.py's
+    tables): the module model/tools/treedata.py beside this file, loaded by its path, in a
     tree that has one (the CPU repository has none: the helpers' own tables are its whole set), else None"""
     p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'treedata.py')
     if not os.path.isfile(p):

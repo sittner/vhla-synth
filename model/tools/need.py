@@ -27,7 +27,6 @@ superproject or of a private tree). With $NEED_REPORT set, need() appends one li
 TARGET <tab> CLASS <tab> PATH (the CPU repository's stand-alone test reads it).
 """
 import os
-import re
 import sys
 
 SKIP = 77
@@ -35,7 +34,8 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 
 # where each kind of input comes from: the first prefix (relative to the tree) that matches; specific before general
 WHERE = [
-    ('assets', 'the stored bench captures', 'assets/, not in git; a worktree: make wt-setup links it'),
+    ('assets', 'the stored bench captures of a real uPD78312\'s pins',
+     'fw/captures/README.md says which are in the tree'),
     ('captures', 'the stored captures', 'captures/, not in git'),
     ('build/itest', 'the chip\'s function-test data', 'build/itest, git-ignored: the results of the runs on the chip (fw/itest/README.md)'),
 ]
@@ -77,7 +77,7 @@ def _rel(path):
     """a path relative to the tree's root (one outside the tree: from its build/itest on, the chip data's folder)"""
     p = os.path.abspath(path)
     rel = os.path.relpath(p, ROOT)
-    if rel.startswith('..'):                       # outside the tree: the main checkout's build/itest (triage chip:)
+    if rel.startswith('..'):                       # outside the tree: a build/itest elsewhere
         i = p.find('/build/itest')
         rel = p[i + 1:] if i >= 0 else rel
     return rel
@@ -97,8 +97,6 @@ def describe(path):
     rel = _rel(path)
     for pre, what, where in WHERE:
         if rel.startswith(pre):
-            if not os.path.exists(os.path.join(ROOT, 'mk', 'private.mk')):     # a public tree: no wt-setup there
-                where = re.sub(r'(; | \()a worktree: [^)]*\)?$', '', where)
             return what, where
     return 'a file outside the public tree', 'not in git'
 

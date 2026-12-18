@@ -36,7 +36,8 @@ generic name of the input `irom` (`docs/checks.md`); some tools here still read 
 Roland's ROM images (the firmware EPROM, the CPU's mask ROM, the PCM ROMs), the firmware as source and the factory
 data are Roland's: they are not here, and no bitstream contains them. The tools read them from your own instrument's
 dumps and stop with a message where an image is needed. The manufacturers' documents are not here either; our
-documents cite them by title and page. The raw bench captures are not in git.
+documents cite them by title and page. The raw bench captures are not in git, except the CPU's that its checks read:
+`vhdl78312/fw/captures` holds them as one archive, and `make` unpacks a set that is missing.
 
 ## What to bring
 
