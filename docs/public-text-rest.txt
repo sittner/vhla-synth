@@ -29,19 +29,6 @@ private model/tools/fwram.py brief 1 decided rest: the private-direction report'
 product REUSE.toml sound-chip 2 decided rest: the private tree's licence blocks of all sides; the CPU repository's own file has none
 # ---- the paper sessions (one pass: plan 12.5): 185 hits in 20 lines
 # paper/ is the paper sessions'; the publication edit does not edit it.
-private paper/audit-2026-12.md brief 3 paper/ is the paper sessions' (one pass, plan 12.5)
-private paper/audit-2026-12.md ext-storage 5 paper/ is the paper sessions' (one pass, plan 12.5)
-private paper/audit-2026-12.md history 8 paper/ is the paper sessions' (one pass, plan 12.5)
-private paper/audit-2026-12.md private-input 3 paper/ is the paper sessions' (one pass, plan 12.5)
-private paper/audit-2026-12.md review 16 paper/ is the paper sessions' (one pass, plan 12.5)
-private paper/audit-2026-12.md status-page 13 paper/ is the paper sessions' (one pass, plan 12.5)
-shorthand paper/audit-2026-12.md date 11 paper/ is the paper sessions' (one pass, plan 12.5)
-shorthand paper/audit-2026-12.md finding 12 paper/ is the paper sessions' (one pass, plan 12.5)
-shorthand paper/audit-2026-12.md owner 11 paper/ is the paper sessions' (one pass, plan 12.5)
-shorthand paper/audit-2026-12.md question 4 paper/ is the paper sessions' (one pass, plan 12.5)
-shorthand paper/audit-2026-12.md row 2 paper/ is the paper sessions' (one pass, plan 12.5)
-shorthand paper/audit-2026-12.md session 10 paper/ is the paper sessions' (one pass, plan 12.5)
-shorthand paper/audit-2026-12.md supervisor 1 paper/ is the paper sessions' (one pass, plan 12.5)
 shorthand paper/bib/clone.bib date 5 paper/ is the paper sessions' (one pass, plan 12.5)
 shorthand paper/bib/emulator.bib date 1 paper/ is the paper sessions' (one pass, plan 12.5)
 # ---- decided rest: the paper's table of its scripts' inputs: 32 hits in 3 lines
