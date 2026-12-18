@@ -46,6 +46,7 @@ docs/cpu-d550.md                   clone    the µPD78312 in the D-550: the test
 docs/tools.md                      clone    the measurement tools' manual; its sections on private bench tools are cut in a later piece
 docs/{firmware,firmware-findings,firmware-ram,firmware-versions,firmware-sfr-use}.md clone    the firmware documents
 paper/                             clone    the research document, part of the clone repository
+.github/workflows/paper.yml         clone    the CI job that builds the research document
 @cpu vhdl78312/                    the CPU repository, this repository's submodule: a cpu path P is vhdl78312/P here
 vhdl78312                          cpu      the CPU repository, a submodule (its own map places its files)
 .gitmodules                        clone    this repository's submodules

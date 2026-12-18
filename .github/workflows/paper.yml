@@ -1,0 +1,57 @@
+# Copyright (C) 2026 Sascha Ittner
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The research document's PDF (paper/README.md), from the committed extracts in paper/data. latexmk is run directly, as
+# `make paper` does: the Makefile includes the CPU submodule's mk/cpu.mk, which this job does not need.
+name: paper
+
+on:
+  push:
+    branches: [main]
+    paths: ['paper/**', '.github/workflows/paper.yml']
+  pull_request:
+    paths: ['paper/**', '.github/workflows/paper.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paper-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pdf:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 30
+    steps:
+      - name: Install TeX Live
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            biber fonts-linuxlibertine latexmk lmodern texlive-bibtex-extra texlive-fonts-extra \
+            texlive-latex-extra texlive-luatex texlive-pictures texlive-science
+      - uses: actions/checkout@v7
+      - name: Build the PDF
+        run: |
+          mkdir -p build/paper/chapters
+          cd paper
+          latexmk -silent main.tex
+          cp ../build/paper/main.pdf ../build/paper/d50-research.pdf
+      - name: Check for undefined references
+        run: |
+          if grep -i undefined build/paper/main.log; then exit 1; fi
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/paper/d50-research.pdf
+          archive: false   # the PDF itself, not a zip; the artifact takes the file's name
+          if-no-files-found: error
+      - name: Keep the logs of a failed build
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: paper-logs
+          path: |
+            build/paper/*.log
+            build/paper/*.blg
+          if-no-files-found: ignore
