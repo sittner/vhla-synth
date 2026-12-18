@@ -1,0 +1,419 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{The instrument}
+\label{ch:system}
+
+This chapter is the map of the D-550's main board that the later chapters refer to: which chips there are and how they
+are wired (\cref{sec:sys-board}), the two clocks and the \SI{32}{kHz} frame that ties the sound chips together
+(\cref{sec:sys-frame}), what the CPU sees in its address space and which interrupts it takes (\cref{sec:sys-map}), how
+the firmware spends its time (\cref{sec:sys-loop}), and how the four output modes route the two tones through the
+effects to the two outputs (\cref{sec:sys-outmodes}). It gives the board view only. What each chip does inside, and
+how that was found, is the subject of its own chapter: the CPU in \cref{ch:cpu}, the \lathirtytwo{} in
+\cref{ch:la32}, the reverb and chorus chips in \cref{ch:reverb,ch:chorus}, the two gate arrays and the analog output
+stage in \cref{ch:gatearray}, the firmware in \cref{ch:firmware}.
+
+% ---------------------------------------------------------------------------------------------------------------------
+\section{Board, chips and signal chain}
+\label{sec:sys-board}
+
+\Cref{fig:signal-chain} shows the D-550's main board as far as this document needs it. The CPU, a \upd{} with
+\SI{8}{KiB} of mask ROM, runs the firmware from that ROM and from a \SI{64}{KiB} EPROM; it keeps its work in an
+\SI{8}{KiB} static RAM and the patches in a battery-backed \SI{32}{KiB} tone RAM. It writes the \lathirtytwo's
+registers directly, the chorus chip's through a small port of its own, and reaches the reverb chip only through the
+gate array IC28, which also carries the panel's keys, the display and the status the CPU reads back. The second gate
+array, IC27, connects the memory card. The sound side is a chain of three custom chips: the \lathirtytwo{} reads its
+samples from two PCM ROMs and hands four 16-bit words per frame to the reverb chip; the reverb chip forms the dry
+signal of both tones, sends the chorus chip its input, takes the chorus's output back into its sums, adds the reverb
+and drives the DAC with time-multiplexed words for the two outputs.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/signal-chain}}
+  \caption{The D-550 main board: control (black) and audio (blue). Memories shaded, analog stages dashed. IC numbers
+  from the service notes \cite{roland-d550-sn}. That the chorus returns into the reverb chip's sums, rather than
+  following it in series, was found on the DAC bus (\cref{ch:reverb}).}
+  \label{fig:signal-chain}
+\end{figure}
+
+The chip list and the wiring came from three sources. The service notes \cite{roland-d550-sn} give the parts list,
+pin tables for the custom chips (a name and a one-line description per pin) and the schematic, a single sheet
+that was read on a \SI{400}{dpi} scan. MAME's D-50 driver \cite{mame} gave the CPU's part number, the ROM sizes and
+an order of the memory banks; the firmware gave everything the CPU does with the hardware. The starting assumptions
+were taken from the MT-32, whose \lathirtytwo{} drives one data bus that feeds both the reverb chip and the DAC. On
+the D-550 the \lathirtytwo{} feeds the reverb chip alone, and it is the reverb chip that drives the DAC; the chorus
+chip, first drawn in series behind the reverb, turned out to sit inside the reverb chip's dry sums
+(\cref{sec:reverb-dac}).
+
+\Cref{tab:sys-evidence} lists the board's connections that the later chapters rely on, each with how it is known.
+Three classes occur. A connection \emph{read} from the schematic is the drawn line as it appears at a glance. A
+connection \emph{traced} was followed on the scan with a line tracer: straight through crossings, branching only at
+junction dots, each path checked as an overlay on the scan; all nets still open after the first reading were traced in
+one pass before the gate-array bench round. A connection \emph{measured} was seen on the bench, with the probe on the
+pin, or follows from a measurement described in another chapter. The classes matter because the service notes
+contradict themselves once: their test procedure names IC27 as the display's driver (\enquote{CHECK: LCD UNIT IC27}), but
+IC27's 64 pins carry no display signal, and the firmware writes the display through a buffer in IC28's address range.
+The display belongs to IC28.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.6\linewidth}p{0.11\linewidth}p{0.21\linewidth}@{}}
+    \toprule
+    connection & class & confirmed by \\
+    \midrule
+    \multicolumn{3}{@{}l}{\emph{clocks}} \\
+    \SI{12}{MHz} crystal: CPU only & read & \cref{ch:cpu} \\
+    \SI{32.768}{MHz} crystal: \lathirtytwo{} only & read & \\
+    \lathirtytwo{} CK32M $\to$ reverb chip MSCK, nothing else on the net & traced & \\
+    \lathirtytwo{} CK16M $\to$ inverter IC16a $\to$ \lathirtytwo{} CKIN, chorus X1, IC28 CLK & traced &
+      measured (X1) \\
+    \multicolumn{3}{@{}l}{\emph{frame and reset}} \\
+    reverb /LOAD = SYNC $\to$ R55 $\to$ chorus SIN, \lathirtytwo{} /SYI, IC28 LOAD & traced & \\
+    /RESET $\to$ CPU, IC28, IC18b; IC18b $\to$ DRAM /OE, IC17b /G & traced & \\
+    /RESET and IC21b Y0 $\to$ IC19b $\to$ tone RAM chip enable & traced & \\
+    no reset input on either effect chip, none on the \lathirtytwo & read & \\
+    \multicolumn{3}{@{}l}{\emph{audio buses}} \\
+    \lathirtytwo{} O0--15 on DR8--23; IC17b Y0 $\to$ \lathirtytwo{} /OE & read & words measured \\
+    chorus O0--15 on DR8--23; IC17b Y2 $\to$ chorus /DOE & read & measured \\
+    reverb DC0--15 $\to$ DAC, IC11 low nibble, chorus inputs; IC17a Y3 $\to$ chorus INCK & read & measured \\
+    chorus SOUT tied to LRS, no other connection & read & measured \\
+    \multicolumn{3}{@{}l}{\emph{CPU side}} \\
+    \lathirtytwo{} A0--5 = CPU A0--5, A6--8 = CPU A8--10 & read & firmware \\
+    \lathirtytwo{} /INT $\to$ INTE0 (P2.1) & read & firmware \\
+    IC28 INT2 $\to$ INTE1 (P2.2) & read & measured \\
+    INTE2 (P2.3): one pull-up, no driver & read twice & firmware \\
+    P0.3 $\to$ reverb chip INCK, nothing else & traced & measured \\
+    P0.4 = /EA, R40 to \SI{+5}{V} & read & firmware \\
+    P0.0--2 $\to$ three LED drivers (CHASE, MONO, MIDI) & read & firmware \\
+    P0.5, P0.7 $\to$ IC21b (bank decode); P0.6 $\to$ tone RAM A14 & read & firmware \\
+    IC21b Y2, Y3 $\to$ IC18a/c $\to$ EPROM /CE; via IC20 $\to$ EPROM A14 & traced & firmware \\
+    IC27: AD0--7 with ALE, A8--13, P0.6, /CS = IC21b Y1; card battery $\to$ AN2 & read & measured (empty slot) \\
+    IC28 SCK, SXD, ERCL, BUSY, TMB $\leftrightarrow$ reverb chip & read & \\
+    /CTS (P2.7) at ground; P1.3, P1.4 to a decoder with unconnected outputs & traced & \\
+    \bottomrule
+  \end{tabular}
+  \caption{The board's connections that the later chapters rely on, and how each is known: read from the service
+  notes' schematic \cite{roland-d550-sn}, traced on its \SI{400}{dpi} scan with a line tracer, measured on the bench,
+  or confirmed by what the firmware does with it. Only the last column says more than the drawing: nothing marked
+  \enquote{read} or \enquote{traced} alone was probed.}
+  \label{tab:sys-evidence}
+\end{table}
+
+The table is also a list of what is not known. The serial link between IC28 and the reverb chip (SCK, SXD, ERCL,
+BUSY) was never probed: the bench measured what the CPU sees of it, and the clone, which has no such wire, needs no
+more (\cref{ch:gatearray}). INTE2 is discussed in \cref{sec:sys-map}.
+\src{docs/hardware.md "Chips (main board)", "Signal chain", "Pinouts of interest"; docs/system.md 1, 2.1, 2.3, 3.2, 5
+(evidence marks [S], [S: traced], [D], [F]); LCD driver: docs/hardware.md row IC27 and the firmware source's step on
+the card (private); private: the project's first notes (the starting assumptions from the MT-32 and MAME), the open
+nets traced before the gate-array round.}
+
+% ---------------------------------------------------------------------------------------------------------------------
+\section{Clocks and the 32 kHz frame}
+\label{sec:sys-frame}
+
+The board has two clock domains that have nothing to do with each other. The \SI{12}{MHz} crystal feeds the CPU and
+nothing else; the CPU divides it to its system clock, \SI{1.5}{MHz} after reset and \SI{6}{MHz} once the firmware's
+initialisation has switched it. The \SI{32.768}{MHz} crystal feeds the \lathirtytwo, and every other chip that makes
+sound runs from the \lathirtytwo's clock outputs: CK32M is the reverb chip's master clock on a net of its own, and
+CK16M, inverted by one gate of a 74HC00, clocks the \lathirtytwo's own input CKIN, the chorus chip and the gate array
+IC28. The gate array therefore runs in the sound domain, not in the CPU's. The domains meet in only three places: the
+CPU's bus cycles to the \lathirtytwo{} and to the chorus chip, IC28's serial port to the reverb chip, and the
+\lathirtytwo's interrupt line to the CPU.
+
+The sample rate is $f_s = \SI{32.768}{MHz}/1024 = \SI{32}{kHz}$. The reverb and chorus chips divide the frame into the
+same \num{128} steps of \SI{244.14}{ns} and count them in phase (\cref{sec:chorus-timing}); the \lathirtytwo{} runs 32
+slots of eight cycles at \SI{8.192}{MHz}, \num{256} cycles per frame, a structure known from Nuked-MT32's reading of
+the die \cite{nuked-mt32}, of which the bench sees only the output words.
+
+\paragraph{The frame master.} The reverb chip's /LOAD output, called \enquote{sync signal output} in the service
+notes, is tied to its own SYNC input at the pins. Behind a \SI{180}{\ohm} resistor (R55) with \SI{33}{pF} to ground,
+one net carries it to three followers: the chorus chip's SIN, the \lathirtytwo's /SYI (\enquote{sync signal input})
+and the gate array's LOAD. The last of the three was the one found by tracing: the gate array's lead is the sixth line
+of a bundle that runs between IC28 and the reverb chip, and it joins the sync net at a junction dot beside IC9. The
+reverb chip is therefore the frame master; the chorus chip, the \lathirtytwo{} and IC28's serial port follow the same
+delayed edge.
+
+\Cref{fig:frame-d550} shows what the shared buses carry in one frame, in steps after that edge. The reverb chip's
+input bus DR, the upper 16 lines of its \SI{24}{bit} memory data bus, takes four words from the \lathirtytwo{}, one
+per tone and partial pair, each read with a pulse on the \lathirtytwo's /OE, and two words from the chorus chip, read
+with its /DOE as if they were memory words. A 74HC139 (IC17b), driven by the reverb chip's timing outputs RD0--4,
+makes those strobes. The output bus DC carries six words per frame: for each output a nibble word, whose low four bits
+IC11 latches below the DAC's 16 bits, then the 16-bit DAC word, and between them the chorus chip's input for one tone,
+taken with INCK. The other half of the decoder (IC17a) makes these strobes and the two sample-and-hold pulses
+(\cref{sec:reverb-dac}). LOWER is the left output, UPPER the right; LOWER leaves the chip one frame after UPPER.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm]
+    \input{data/frame-d550}
+  \end{tikzpicture}
+  \caption{One 32\,kHz frame on the board's shared buses (steps in decimal), from the step table in the repository's
+  system description, which collects the measurements of \cref{ch:reverb,ch:chorus}. DR: the reverb chip's input
+  bus, read from the \lathirtytwo{} (four 16-bit words, lower and upper tone, partial pairs 1 and 2) and from the
+  chorus chip (L, R). DC: the reverb chip's output bus to the DAC; n: the word whose low four bits extend the DAC to
+  20 bits, ch: the chorus chip's input. DRAM: the reverb chip's delay memory, busy in every step (67 reads, 37 writes,
+  24 refresh cycles).}
+  \label{fig:frame-d550}
+\end{figure}
+
+\paragraph{Reset.} The reset line comes from the reset output of the \SI{5}{V} regulator, an L78MR05, through a
+connector, and goes to the CPU, to IC28, to IC19b, and to all three inputs of one gate of a 74HC10 (IC18b), which inverts it. That inverter's
+output is the /OE of all six DRAMs and the enable of IC17b: during reset the DRAMs are off the DR bus and no strobe
+reaches the \lathirtytwo{} or the chorus chip, so the bus is released; in operation the DRAMs' /OE is low all the time.
+IC19b, supplied from the battery's \SI{4.3}{V} rail, gates the tone RAM's chip enable with the reset and with the
+bank decode, so the RAM stays deselected while the \SI{5}{V} supply is off.
+
+No reset wire goes to an effect chip. The reverb chip's RSET, CLEA, STRT, DIN, SLRQ and TEST pins are at ground, the
+chorus chip's RES at \SI{+5}{V}, and the \lathirtytwo{} has no reset pin at all. The statement \enquote{the effect
+chips are reset together with the CPU}, which had been written down after a bench session, was therefore an
+observation and not a wire: after a reset of the CPU the reverb chip's frame came back to its power-on length of 129
+steps. What brings it back was not found, and the clone does not need it: it builds the 128-step frame only. The
+129-step frame ends when the firmware sends the reverb chip its configuration word with the CPU's port bit P0.3, the
+chip's INCK, held low (\cref{sec:reverb-port}); the \lathirtytwo's state after power-on is whatever the firmware's
+initialisation writes into it.
+\src{docs/system.md 2.1 (clock sources, [S: traced]), 2.2 (the sample frame, the step table, the sync net), 2.3 (reset
+and start-up); docs/mb87126.md "DAC bus", "Step probing", "Configuration word" (it sets the 128-step frame);
+docs/mb87137.md "Pin-level interface"; docs/la32\_registers.md; paper/figures/frame-d550.txt.}
+
+% ---------------------------------------------------------------------------------------------------------------------
+\section{Memory map, banking, interrupts}
+\label{sec:sys-map}
+
+\Cref{fig:sys-memmap} shows the CPU's \SI{64}{KiB} address space as the firmware uses it. The low \SI{8}{KiB} are the
+mask ROM inside the CPU; the mask ROM's reset code enters the EPROM through a jump table, and the EPROM's main program
+calls back into the mask ROM for the sound engine (\cref{sec:fw-code}). Above it the EPROM's fixed area, \SI{24}{KiB},
+and a \SI{16}{KiB} window into which one of eight banks is switched; then the work RAM, whose top is the stack, and an
+\SI{8}{KiB} area for the peripherals: the \lathirtytwo's \SI{2}{KiB} window (folded into nine register-offset bits
+because the chip's address lines A6--8 are the CPU's A8--10, \cref{tab:la32-regs}), the chorus chip's eight-byte port
+(\cref{sec:chorus-regs}), IC28's addresses for the reverb port, the display buffer, the key matrix and its status
+byte (\cref{ch:gatearray}), and at the top the CPU's own internal RAM and special function registers.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/system-memmap}}
+  \caption{The CPU's address space on the D-550 board (hexadecimal addresses). Top, to scale: the five regions.
+  Bottom left: the eight banks of the window, selected by three port bits; banks 4 and 5, and 6 and 7, show the same
+  EPROM half (the EPROM has no input for P0.6). Bottom right, not to scale: the addresses the firmware uses in the
+  peripheral area. Drawn from the repository's memory map, which rests on the firmware's accesses, the schematic
+  \cite{roland-d550-sn} and MAME's D-50 driver \cite{mame}.}
+  \label{fig:sys-memmap}
+\end{figure}
+
+The decoding is shared. Three standard logic chips (IC18, IC20, IC21b) decode A14 and A15 for the EPROM and the bank
+window; IC28 decodes the rest (its select outputs are named RAM, ERAM, CORUS and SYNT1, and it drives the display's RS
+and E lines), and it holds the latch that separates the low address byte from the multiplexed data
+bus. The EPROM's part of the decode was traced on the scan: the EPROM is enabled below 8000H and whenever the decoder
+IC21b selects bank 4 or 5 (output Y2) or bank 6 or 7 (Y3), through IC18; its A14 is the CPU's A14 below 8000H and,
+through IC20, low for Y2 and high for Y3 in the window. The CPU's 0000--7FFFH are therefore the EPROM's 0000--7FFFH,
+banks 4 and 5 its 8000--BFFFH, banks 6 and 7 its C000--FFFFH, and P0.6 reaches no input of the EPROM. Of the
+peripheral area only the addresses in \cref{fig:sys-memmap} are used; the rest of the gate array's range was read
+through the monitor and floats, except the status byte and one alias of it. The firmware never reads there.
+
+IC27 sits between the CPU's bus and the card connector. It latches the low address byte from AD0--7 with ALE itself,
+takes A8--13 and, on its A14 pin, P0.6, and is selected by IC21b's output Y1 (banks 2 and 3); towards the card it
+drives the address, the data both ways and the strobes, and it takes back one status line. The firmware needs one
+address of it that is not memory: BFFFH in bank 3 returns a status byte whose bit~1 says that a card is ready and
+bit~0 that it may be written. With the slot empty the instrument returned F8H there (ten reads of ten) and FFH in the
+rest of the window. What the byte's upper bits are with a card inserted could not be measured: no card was at hand.
+
+\paragraph{Banking.} Three bits of port 0 select the bank: bank $= 4\cdot\mathrm{P0.5} + 2\cdot\mathrm{P0.7} +
+\mathrm{P0.6}$, with banks 0 and 1 the tone RAM's halves, 2 and 3 the card's, 4 to 7 the EPROM's upper \SI{32}{KiB}.
+The program runs in banks 4 and 6 (\cref{ch:firmware} calls them \enquote{bank 4} and \enquote{bank 6}). The first
+reading of the bits, made from the firmware's port pattern alone, had P0.6 choose between tone RAM and card and P0.7 the
+upper half, and declared MAME's bank order unfit. MAME's order with the bits weighted as above put the code of both
+EPROM halves, the system settings and the card where the firmware's accesses expect them, and a factory patch sent
+over MIDI, 1-1 \enquote{Fantasia}, played; the emulator has used that map since. The schematic, read for the card's sake much later, confirmed it at the wires: P0.7
+and P0.5 are the inputs of the decoder IC21b, P0.6 is the A14 line of the tone RAM, and the tone RAM's chip enable
+comes from IC21b and IC19b without passing IC27.
+
+\paragraph{P0.4 and the hidden program.} The low \SI{8}{KiB} of the EPROM are hidden behind the mask ROM, yet they
+hold a program of their own (\cref{sec:fw-code}). How the CPU could ever run it was answered by one wire. The firmware makes
+P0.4 an input at start and drives it low in one place only, the entry of the \enquote{L.A.\ chip test} that the
+service notes describe as a power-on key combination; the schematic shows P0.4 tied to the CPU's /EA pin, which a
+\SI{15}{k\ohm} resistor (R40) pulls high. With P0.4 low the CPU reads its low \SI{8}{KiB} from the EPROM instead of
+the mask ROM, and the chip-test program in the EPROM's low area runs; the emulator runs it too.
+
+\paragraph{The other port pins.} P0.0--2 drive the CHASE, MONO and MIDI LEDs, and the firmware reads these latches
+back as its own mode flags. P0.3 is the reverb chip's INCK. P1.3 and P1.4, set only by the chip-test program, go to a
+decoder whose outputs are drawn without a line; /CTS is grounded. Two analog inputs watch the batteries: AN1 the tone
+RAM's, AN2 the card's, each through \SI{100}{k\ohm} and a voltage follower. The firmware calls a result below
+\num{132}/\num{256} (84H) of the reference low and shows a message; the reference pin measured \SI{5.047}{V}, so the
+threshold is \SI{2.60}{V}, and without a card AN2 read 2BH to 2DH. That low reading shows no battery message on the
+instrument: with an empty slot it shows only the card's not-ready message, because the firmware sets the battery
+message and at once replaces it with the card's. A ROM card, which reaches the battery check on every patch selected
+from it with nothing to replace the message, must therefore read 84H or more: its battery pin is not at ground but at
+\SI{+5}{V} or behind a divider giving \SI{2.6}{V} or more, which the firmware cannot tell apart. The clone has no battery to watch and no analog
+input; its converter reads a constant 99H (\SI{3.0}{V}) on AN1 and AN2, with or without a card, and 00H on AN0 and
+AN3.
+
+\paragraph{Interrupts.} The firmware uses seven interrupt sources (\cref{tab:sys-irq}). The CPU's vector table lies
+in the mask ROM; each vector enters a slot of a jump table in the EPROM, which branches to the handler. Only the first
+control register of each of the CPU's five interrupt groups carries the level bits \cite[Figure~5-4]{nec-upd78312a-um},
+so the firmware sets three levels: the serial interface 0 (the highest), the external pins 6, the timers 7. The two
+timers run at almost the same period, \SI{9.984}{ms} and \SI{10.241}{ms}; timer~0 is the firmware's tick, timer~1 the
+sound engine's.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}llcp{0.18\linewidth}p{0.39\linewidth}@{}}
+    \toprule
+    source & pin or unit & level & period & use \\
+    \midrule
+    serial receive & RxD, MIDI in & 0 & per byte, $\geq$\,\SI{320}{\micro\second} & byte into the receive ring \\
+    serial error & RxD & 0 & in no run & flags the byte for the receive handler \\
+    serial transmit & TxD, MIDI out & 0 & per byte sent & next byte of the transmit ring \\
+    INTE0 & \lathirtytwo{} /INT & 6 & per ramp arrival & next envelope segment of a partial \\
+    INTE1 & IC28 INT2 & 6 & per display send and reverb word & one report of IC28's status \\
+    INTE2 & pull-up only & 6 & never & unmasked, no handler \\
+    timer 0 & timer unit & 7 & \SI{9.984}{ms} & tick: nine counters (keys, blink, MIDI LED, \ldots) \\
+    timer 1 & timer unit & 7 & \SI{10.241}{ms} & engine tick: portamento, pitch envelope, LFOs \\
+    \bottomrule
+  \end{tabular}
+  \caption{The interrupts of the D-550's firmware: the pin or unit, the level the firmware sets, how often the request
+  comes and what the handler does. From the firmware's source; the periods are those of the timers' settings at
+  \SI{6}{MHz}.}
+  \label{tab:sys-irq}
+\end{table}
+
+INTE2 took a decision rather than a measurement. The firmware unmasks it during initialisation, but its slot in the
+jump table is empty, so a request would crash the program. The schematic shows the pin's line running to one resistor
+of a pull-up array and nowhere else; it was read twice on the scan, without a junction dot. A continuity check on the
+board would have closed it; it was never made, and the question was closed by reasoning instead: a pin that ever went low would crash a working instrument, and the instrument works. The clone
+ties INTE2 high. INTE0 and INTE1 are falling-edge inputs; the CPU's noise remover, measured on INTE2 and given to the
+other inputs in the clone, turned out to matter for the \lathirtytwo's short /INT pulses
+(\cref{sec:la32-int,sec:cpu-irq}); IC28's interrupt line and its one-report-per-read
+status are the subject of \cref{ch:gatearray}.
+\src{docs/hardware.md "CPU memory map (D-550)", "Interrupts", "A/D inputs and the battery checks"; docs/system.md
+3.1--3.4 (3.1: the EPROM's decode traced; 3.4: the battery inputs, the empty slot's message, the ROM card's reading,
+the clone's 99H), 3.2 (INTE2 closed without the continuity check, workaround 57), 4.2 (IC27's wiring, the status
+byte, the empty slot's F8H, test T1); docs/firmware-sfr-use.md 3 (initialisation order), 4 (e) (P0); docs/firmware.md
+"The main loop and the interrupts" (levels, periods), "The battery check", "The card on the bench";
+docs/firmware-findings.md S5 (5.047 V), O21 (INTE2); capture set 2026-11-27/fwbench (adc\_1.json: AN2 without a
+card); private: the firmware bench list, the firmware source's steps (P0.4 = /EA; the handlers and the RAM map; the
+bank bits at the wires).}
+
+% ---------------------------------------------------------------------------------------------------------------------
+\section{The main loop and its timing}
+\label{sec:sys-loop}
+
+After its initialisation the firmware is one loop of eleven calls and seven interrupt handlers. The loop waits for
+nothing: a pass is as long as its calls take. The handlers do everything that has a time (the two timers, the
+\lathirtytwo, the gate array, MIDI in and out); loop and handlers talk through single flag bytes of the internal RAM,
+set and tested by single bit instructions, through two rings for MIDI in (\SI{512}{bytes}) and out (\SI{256}{bytes}),
+and through the sound engine's cells, which the main code touches with interrupts off. The order of the calls is
+chosen: the MIDI reader runs before the voice update, so a note-on is started in the pass that reads it, and the
+display's send runs after the calls that change the display's contents.
+
+\Cref{fig:sys-loop} gives the time of every call and every handler. All of these times are the emulator's: its cycle
+mode, run over the 42 coverage runs that exercise the firmware (\cref{sec:emu-instrument}). The cycle mode is a model
+fitted to the CPU's bus captures (\cref{sec:emu-cycle}); its times show how the firmware divides its work, not what
+the instrument measures. They were set beside the instrument on two stretches only, a MIDI answer of the main code
+and one routine of the sound engine in the mask ROM, which showed that they are of the right size; a fitted model's
+agreement on a few stretches is not a measure of its error, and how far the times are off on code no capture
+covered is not known.
+
+\input{data/system-loop}
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[xmode=log, log basis x=10, width=0.84\linewidth, height=82mm,
+        xmin=0.005, xmax=60000, xmajorgrids, major grid style={faint},
+        ytick=data, yticklabels from table={data/system-loop.csv}{name}, y dir=reverse,
+        yticklabel style={font=\scriptsize\ttfamily}, tick label style={font=\scriptsize},
+        xlabel={time per call (ms), without the interrupts served inside}, label style={font=\footnotesize},
+        enlarge y limits=0.04,
+        extra y ticks={10.5}, extra y tick labels={}, extra y tick style={grid=major, major grid style={gray}}]
+      \addplot[only marks, mark=*, mark size=1.6pt, accent, thick,
+          error bars/.cd, x dir=both, x explicit, error bar style={accent, line width=1.6pt, opacity=0.45},
+          error mark=none]
+        table[x=mean, y=n, x error plus expr=\thisrow{max}-\thisrow{mean},
+              x error minus expr=\thisrow{mean}-\thisrow{min}, comment chars={\#}] {data/system-loop.csv};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Time per call of the main loop's eleven calls (top, in their order) and of the six interrupt handlers that
+  ran (bottom, below the line): the bar spans the least to the most, the dot is the mean weighted by calls, over the 42 coverage runs of the
+  emulator in its cycle mode, a model fitted to CPU captures, not measurements of the instrument. Routine names are
+  those of our reconstructed source (\cref{ch:firmware}). Generated from the emulator's figures file by
+  \texttt{fig\_system\_loop.py}.}
+  \label{fig:sys-loop}
+\end{figure}
+
+One call dominates. The voice update, which derives the tones' values, runs the note starts and releases and writes
+the pitch of all 32 partials, takes at least \SI{6.4}{ms} even with every voice idle and \SI{6.9}{ms} on average; the
+other ten calls together take well under a millisecond in a pass with nothing to do. A pass is therefore
+\SI{\sysloopmin}{ms} at the least (\SI{\sysloopminplay}{ms} on the play page) and \SI{\sysloopmean}{ms} on average in a
+run without long operations, about \num{\sysrate} passes a second; the interrupts that fall into a pass take about
+\SI{1.7}{ms} of it, most of that in timer~1's handler, the engine's tick, at \SI{1.5}{ms} per call. A pass is thus about
+as long as a tick: everything the tick asks of the loop comes late by up to a pass, and a flag set twice in one long
+pass is served once.
+
+Some calls hold the loop for much longer. The effects call sends every
+changed word to the reverb and chorus chips and waits for the reverb port's answer to each word, without a time-out;
+a change of reverb type sends 71 words and takes \SIrange{33}{35}{ms}, and a port that never answered would stop the
+loop for good (\cref{ch:gatearray}). The key handler runs the bulk transfers inside it, which hold the loop for up to
+\SI{\sysloopmaxbulk}{s}, and the MIDI reader stays until its ring is empty (\SI{\sysloopmaxover}{s} in a run that
+overflows it). In all runs the stack went \num{\sysstack} bytes deep at most.
+
+The interrupt side has one hard limit. The serial receiver holds one byte, and a MIDI byte takes
+\SI{320}{\micro\second}, so the receive handler must start within that time. It does: at \SI{6}{MHz} no section of the
+main code keeps interrupts off that long, and the handler that keeps them off longest, the tick, takes about
+\SI{0.14}{ms}. The initialisation is the exception. It runs its first \SI{185}{ms}, the reverb chip's programming included,
+at \SI{1.5}{MHz}, and it keeps interrupts off for stretches of up to \SI{118}{ms}. In the emulator a MIDI message
+that arrives in the first third of a second is lost in part or whole, and the first pass of the loop answers the
+receive error with a reset of the MIDI state.
+\src{docs/firmware.md "The main loop and the interrupts" (the two tables, "A pass", "What waits for what"), "MIDI
+during the init, and the first note"; docs/system.md 3.5 ("Times"); fw/cov/etimes.txt; paper/tools/fig\_system\_loop.py
+(the figures generated from the coverage runs in the emulator's cycle mode); private: the brief of the run times.}
+
+% ---------------------------------------------------------------------------------------------------------------------
+\section{Output modes}
+\label{sec:sys-outmodes}
+
+A patch chooses one of four output modes, which decide how the two tones, upper and lower, reach the two outputs
+\cite{roland-d550-om}. Nothing on the board switches: the modes are coefficients of the reverb chip and gains of the
+chorus chip, written by the firmware's effect code from the patch's output mode and key mode. Three groups of the
+reverb chip's coefficients carry them: the dry levels, by which each tone enters the left and right dry sums; the
+chorus return, by which the chorus chip's two outputs enter the same sums; and the reverb's input and output gains,
+which take the reverb's input from the dry sums and put its two wet sums on the outputs (\cref{sec:reverb-dac}).
+\Cref{fig:sys-outmodes} shows the routing of each mode.
+
+\begin{figure}[htb]
+  \centering
+  \input{figures/system-outmodes}
+  \caption{The four output modes as routings, key mode not Whole. Upper and lower tone (with the chorus chip's
+  taps of each, \enquote{ch}, dashed) enter the left and right dry sums of the reverb chip; the reverb takes its input
+  from the dry sums and adds its wet sums to the outputs. LOWER is the left output, UPPER the right. Numbers are
+  relative gains only (a dry level of $\tfrac12$ is half that of the separate modes for the same patch); the actual
+  levels follow the patch's balance parameters. From the firmware's effect code.}
+  \label{fig:sys-outmodes}
+\end{figure}
+
+\paragraph{Mode 1} mixes everything. Each tone enters both dry sums at half the level it has in the other modes, so the
+dry sound is the same on both outputs; this is why the test points TP4 and TP5, named LOWER and UPPER SIGNAL in the
+service notes, carry the same dry mix in this mode. The reverb takes half of each dry sum and gives a stereo pair,
+one wet sum to each output. The chorus's taps are spread to both sides, and the chorus balance acts on the chorus
+chip's own output gains, while the return into the dry sums stays fixed.
+
+\paragraph{Modes 2 to 4} separate the tones: the upper tone's dry sound goes to the UPPER output only, the lower
+tone's to LOWER, each at full level, and each tone's chorus taps go to its own side. Here the chorus chip's gains are
+fixed at the value of a middle balance and the balance acts on the return. The three modes differ in the reverb. In
+mode 2 it is the reverb of mode 1, on the mix of both tones, with its stereo pair on the two outputs. In mode 3 only
+the upper tone takes reverb: the input comes from the right dry sum alone, and both wet sums go to the right output at
+half gain each. Mode 4 is the same for the lower tone on the left.
+
+\paragraph{Whole and Whole-S} override the output mode. In these key modes all 16 voices play the upper tone, and the
+effect code treats the two as one case: the lower voices' equaliser, chorus and partial levels are made from the
+upper tone's parameters, the dry sound is mixed as in mode 1, the reverb's input and output take mode 1's
+setting and the chorus is set as in the separate modes, whatever output mode the patch names.
+
+The routing was read twice, and the second reading corrected the first. The chorus chip's register sweeps, made in
+the emulator with one patch at a time, had found the output-gain registers of the mixed mode in use and taken them
+for the only ones; the firmware's code showed that with separate outputs it writes the other pair of each block
+(\cref{sec:chorus-regs}). The final reading is the firmware's parameter code as a program: a model of it, written from
+the source, reproduces every word the firmware wrote for the reverb and chorus chips in \num{33} emulator runs made to cover the
+code's branches (\num{23752} words at \num{105} check points), and it fails on each of seven planted faults.
+\src{docs/firmware.md "Every parameter, from its byte to the words" (the routing tables: dry levels and chorus return
+by key mode and output mode; the reverb's input and output by output mode; a chorus type's record), "Key mode";
+docs/mb87126.md "Output stage"; docs/mb87137.md "Register layout, checked against the parameter code";
+docs/hardware.md TP4 / TP5; the D-550's owner's manual's descriptions of the modes (PDF 47) as quoted in
+docs/firmware.md; model/tools/fxparam.py, make check-fw-fxparam; private: the firmware source's step on the effect
+parameters.}

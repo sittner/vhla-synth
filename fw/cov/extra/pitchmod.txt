@@ -1,0 +1,11 @@
+# What moves while a note sounds, one note followed.
+# Factory patch 1-1 with a pitch envelope switched on for upper partial 1 (P-ENV mode (+); levels 0 / 1 / 2 / sustain /
+# end = +20 / -20 / +10 / 0 / -10, times 20, velocity range 0, time key follow 0). The patch has LFO mode (+), pitch
+# modulation LFO depth 8, LFO-1 triangle, rate 72, delay time 50. C4, velocity 100, held 2 s. Upper partial 1 = LA32
+# partial 0 of voice 0; its SMOOTH words are entries 0-2. Not a coverage run (not in runs.txt).
+# Run:  make fw-la32who FW_SCRIPT=fw/cov/extra/pitchmod.txt FW_FROM=9.99 FW_TO=14 FW_WHO_OPT="--pitch --smooth --partial 0 --partial 1 --partial 2"
+8.000 @build/fw-cov/p0.syx 50
+9.000 F0 41 00 14 12 00 00 04 01 7B F7
+9.100 F0 41 00 14 12 00 01 11 46 1E 3C 32 28 74 F7
+10.0 90 3C 64
+12.0 80 3C 00

@@ -1,0 +1,144 @@
+# tone_wave: partial_wave_word on upper partial 1: pulse width with velocity (four signs, both clamps),
+# cutoff key follow (the four sign cases of TVF - pitch key follow, keys below and above C4), bias on both
+# sides, both cutoff clamps, the limit against the pitch (sums 157H, 158H, 15AH).
+# written by model/tools/tonecheck.py scripts
+8.000 @build/fw-cov/p0.syx 50
+# pulse width 50, velocity range 7, velocity 127
+9.000 F0 41 00 14 12 00 00 08 32 0E 38 F7
+9.050 90 3C 7F
+9.250 80 3C 00
+# pulse width 50, velocity range -7, velocity 127
+9.400 F0 41 00 14 12 00 00 08 32 00 46 F7
+9.450 90 3C 7F
+9.650 80 3C 00
+# pulse width 50, velocity range -7, velocity 30
+9.800 F0 41 00 14 12 00 00 08 32 00 46 F7
+9.850 90 3C 1E
+10.050 80 3C 00
+# pulse width 50, velocity range 7, velocity 30
+10.200 F0 41 00 14 12 00 00 08 32 0E 38 F7
+10.250 90 3C 1E
+10.450 80 3C 00
+# pulse width 50, velocity range 3, velocity 100
+10.600 F0 41 00 14 12 00 00 08 32 0A 3C F7
+10.650 90 3C 64
+10.850 80 3C 00
+# pulse width 50, velocity range -3, velocity 40
+11.000 F0 41 00 14 12 00 00 08 32 04 42 F7
+11.050 90 3C 28
+11.250 80 3C 00
+# pulse width 0, velocity range 0, velocity 100
+11.400 F0 41 00 14 12 00 00 08 00 07 71 F7
+11.450 90 3C 64
+11.650 80 3C 00
+# pulse width 100, velocity range 0, velocity 100
+11.800 F0 41 00 14 12 00 00 08 64 07 0D F7
+11.850 90 3C 64
+12.050 80 3C 00
+12.200 F0 41 00 14 12 00 00 08 32 07 3F F7
+# TVF key follow 11, pitch key follow 11
+12.250 F0 41 00 14 12 00 00 0F 0B 66 F7
+12.300 F0 41 00 14 12 00 00 02 0B 73 F7
+12.350 90 24 64
+12.550 80 24 00
+12.700 90 54 64
+12.900 80 54 00
+# TVF key follow 14, pitch key follow 0
+13.050 F0 41 00 14 12 00 00 0F 0E 63 F7
+13.100 F0 41 00 14 12 00 00 02 00 7E F7
+13.150 90 24 64
+13.350 80 24 00
+13.500 90 54 64
+13.700 80 54 00
+# TVF key follow 0, pitch key follow 14
+13.850 F0 41 00 14 12 00 00 0F 00 71 F7
+13.900 F0 41 00 14 12 00 00 02 0E 70 F7
+13.950 90 24 64
+14.150 80 24 00
+14.300 90 54 64
+14.500 80 54 00
+# TVF key follow 0, pitch key follow 2
+14.650 F0 41 00 14 12 00 00 0F 00 71 F7
+14.700 F0 41 00 14 12 00 00 02 02 7C F7
+14.750 90 24 64
+14.950 80 24 00
+15.100 90 54 64
+15.300 80 54 00
+# TVF key follow 11, pitch key follow 1
+15.450 F0 41 00 14 12 00 00 0F 0B 66 F7
+15.500 F0 41 00 14 12 00 00 02 01 7D F7
+15.550 90 24 64
+15.750 80 24 00
+15.900 90 54 64
+16.100 80 54 00
+# TVF key follow 2, pitch key follow 16
+16.250 F0 41 00 14 12 00 00 0F 02 6F F7
+16.300 F0 41 00 14 12 00 00 02 10 6E F7
+16.350 90 24 64
+16.550 80 24 00
+16.700 90 54 64
+16.900 80 54 00
+17.050 F0 41 00 14 12 00 00 0F 0B 66 F7
+17.100 F0 41 00 14 12 00 00 02 0B 73 F7
+# TVF bias point 27 level 7
+17.150 F0 41 00 14 12 00 00 10 1B 0E 47 F7
+17.200 90 24 64
+17.400 80 24 00
+17.550 90 54 64
+17.750 80 54 00
+# TVF bias point 27 level -7
+17.900 F0 41 00 14 12 00 00 10 1B 00 55 F7
+17.950 90 24 64
+18.150 80 24 00
+18.300 90 54 64
+18.500 80 54 00
+# TVF bias point 27 level 0
+18.650 F0 41 00 14 12 00 00 10 1B 07 4E F7
+18.700 90 24 64
+18.900 80 24 00
+19.050 90 54 64
+19.250 80 54 00
+# TVF bias point 91 level 7
+19.400 F0 41 00 14 12 00 00 10 5B 0E 07 F7
+19.450 90 24 64
+19.650 80 24 00
+19.800 90 54 64
+20.000 80 54 00
+# TVF bias point 91 level -7
+20.150 F0 41 00 14 12 00 00 10 5B 00 15 F7
+20.200 90 24 64
+20.400 80 24 00
+20.550 90 54 64
+20.750 80 54 00
+# TVF bias point 40 level -4
+20.900 F0 41 00 14 12 00 00 10 28 03 45 F7
+20.950 90 24 64
+21.150 80 24 00
+21.300 90 54 64
+21.500 80 54 00
+# cutoff 100, bias >A1 +7 at C7: the top clamp
+21.650 F0 41 00 14 12 00 00 0D 64 0F F7
+21.700 F0 41 00 14 12 00 00 10 40 0E 22 F7
+21.750 90 60 64
+21.950 80 60 00
+# cutoff 0, bias >A1 -7 at C7: the clamp at 0
+22.100 F0 41 00 14 12 00 00 0D 00 73 F7
+22.150 F0 41 00 14 12 00 00 10 40 00 30 F7
+22.200 90 60 64
+22.400 80 60 00
+22.550 F0 41 00 14 12 00 00 10 1B 07 4E F7
+# coarse 72, C8: PITCH E800; cutoff 28 / 29 / 30 / 100 -> sums 157H, 158H, 15AH, 1E6H
+22.600 F0 41 00 14 12 00 00 00 48 38 F7
+22.650 F0 41 00 14 12 00 00 0D 1C 57 F7
+22.700 90 6C 64
+22.900 80 6C 00
+23.050 F0 41 00 14 12 00 00 0D 1D 56 F7
+23.100 90 6C 64
+23.300 80 6C 00
+23.450 F0 41 00 14 12 00 00 0D 1E 55 F7
+23.500 90 6C 64
+23.700 80 6C 00
+23.850 F0 41 00 14 12 00 00 0D 64 0F F7
+23.900 90 6C 64
+24.100 80 6C 00
+24.250 F0 41 00 14 12 00 00 00 18 68 F7

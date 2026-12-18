@@ -1,0 +1,4 @@
+# two parameter messages for the temporary area (upper partial 1, WG pitch coarse) while that page is open
+# written by fw/cov/mkscripts.py
+52.600 F0 41 00 14 12 00 00 00 1E 62 F7
+53.200 F0 41 00 14 12 00 00 00 1F 61 F7

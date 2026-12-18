@@ -1,0 +1,3 @@
+# the same card with --card-protect (C3:BFFF bit 0 = 0): every write onto it is refused with "Card Memory Protected"; reading goes on (with memprot.keys; run to 43 s)
+# written by fw/cov/mkscripts.py
+23.600 F0 41 00 14 12 00 03 1E 14 4B F7

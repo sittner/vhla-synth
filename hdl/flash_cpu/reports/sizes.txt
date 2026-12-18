@@ -1,0 +1,126 @@
+# fw/flash sizes (hdl/flash_cpu/tools/fwsize.py): bytes per module from the link map; stack = the deepest
+# call path from _start in the linked code; RAM = text + rodata + data + bss + stack
+
+## gcc-rv32i
+module      text  rodata    data     bss
+boot        2016      40       0       1
+cmd         2456     128       0       0
+crt0          48       0       0       0
+flash       1236       0       0       2
+main         140       0       0       4
+save        1832       0       0      30
+store       4728      42       1    1162
+util         232       0       0       0
+total      12688     210       1    1199
+stack 512 bytes
+RAM 14610 bytes -> 16 KiB = 8 RAMB18
+
+## gcc-rv32ic
+module      text  rodata    data     bss
+boot        1492      40       0       1
+cmd         1754     128       0       0
+crt0          42       0       0       0
+flash        794       0       0       2
+main          98       0       0       4
+save        1246       0       0      30
+store       3422      42       1    1162
+util         166       0       0       0
+total       9014     210       1    1199
+stack 512 bytes
+RAM 10936 bytes -> 12 KiB = 6 RAMB18
+
+## gcc-rv32e
+module      text  rodata    data     bss
+boot        2068      40       0       1
+cmd         2456     128       0       0
+crt0          48       0       0       0
+flash       1220       0       0       2
+main         140       0       0       4
+save        1760       0       0      30
+store       4864      42       1    1162
+util         232       0       0       0
+total      12788     210       1    1199
+stack 288 bytes
+RAM 14486 bytes -> 16 KiB = 8 RAMB18
+
+## gcc-rv32ec
+module      text  rodata    data     bss
+boot        1508      40       0       1
+cmd         1734     128       0       0
+crt0          42       0       0       0
+flash        784       0       0       2
+main          98       0       0       4
+save        1198       0       0      30
+store       3476      42       1    1162
+util         166       0       0       0
+total       9006     210       1    1199
+stack 288 bytes
+RAM 10704 bytes -> 12 KiB = 6 RAMB18
+
+## clang-rv32i
+module      text  rodata    data     bss
+boot        2320       8       0       1
+cmd         3152     128       0       0
+crt0          48       0       0       0
+flash       1464       0       0       2
+main         140       0       0       4
+save        1876       0       0      32
+store       5064      24       1    1165
+util         264       0       0       0
+total      14328     160       1    1204
+stack 432 bytes
+RAM 16125 bytes -> 16 KiB = 8 RAMB18; OVER: does not link in its 16384 bytes with the 768-byte stack room
+
+## clang-rv32ic
+module      text  rodata    data     bss
+boot        1700       8       0       1
+cmd         2368     128       0       0
+crt0          42       0       0       0
+flash       1132       0       0       2
+main         102       0       0       4
+save        1324       0       0      32
+store       3740      24       1    1165
+util         186       0       0       0
+total      10594     160       1    1204
+stack 432 bytes
+RAM 12391 bytes -> 16 KiB = 8 RAMB18; OVER: does not link in its 12288 bytes with the 768-byte stack room
+
+## clang-rv32e
+module      text  rodata    data     bss
+boot        2352       8       0       1
+cmd         3260     128       0       0
+crt0          48       0       0       0
+flash       1468       0       0       2
+main         140       0       0       4
+save        1852       0       0      32
+store       5268      24       1    1165
+util         280       0       0       0
+total      14668     160       1    1204
+stack 296 bytes
+RAM 16329 bytes -> 16 KiB = 8 RAMB18; OVER: does not link in its 16384 bytes with the 768-byte stack room
+
+## clang-rv32ec
+module      text  rodata    data     bss
+boot        1688       8       0       1
+cmd         2428     128       0       0
+crt0          42       0       0       0
+flash       1134       0       0       2
+main         102       0       0       4
+save        1306       0       0      32
+store       3954      24       1    1165
+util         194       0       0       0
+total      10848     160       1    1204
+stack 296 bytes
+RAM 12509 bytes -> 16 KiB = 8 RAMB18; OVER: does not link in its 12288 bytes with the 768-byte stack room
+
+## summary
+build             text  rodata    data     bss   stack      RAM  RAMB18
+gcc-rv32i        12688     210       1    1199     512    14610       8
+gcc-rv32ic        9014     210       1    1199     512    10936       6
+gcc-rv32e        12788     210       1    1199     288    14486       8
+gcc-rv32ec        9006     210       1    1199     288    10704       6
+clang-rv32i      14328     160       1    1204     432    16125       8  OVER 16384
+clang-rv32ic     10594     160       1    1204     432    12391       8  OVER 12288
+clang-rv32e      14668     160       1    1204     296    16329       8  OVER 16384
+clang-rv32ec     10848     160       1    1204     296    12509       8  OVER 12288
+limit gcc-rv32ic: 11264 bytes in all

@@ -1,0 +1,31 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The stage-5 board gate's steps (hdl/stage5/README.md 6.2, 9.1, 9.2; hdl/stage5/tools/s5board.py: gate, run_session,
+% session, judged_session, LINK_TRIES, the START check, checks(); s5port.py for ports on another machine; the
+% Makefile's stage5-board, stage5-load, stage5-flash-data and stage5-board-failboots). Hand-drawn from those.
+\begin{tikzpicture}[box/.style={chip, minimum width=27mm, minimum height=13mm, font=\footnotesize\sffamily}]
+  % first row, left to right: what the run needs
+  \node[box] (s0) at (0,0) {0\quad the build\\[-1pt]\scriptsize its identity, to which\\[-2pt]\scriptsize the result belongs};
+  \node[box] (s1) at (3.4,0) {1\quad the references\\[-1pt]\scriptsize emulator, chain reference,\\[-2pt]\scriptsize the tone RAM image};
+  \node[box, dashed] (s2) at (6.8,0) {2\quad flash data\\[-1pt]\scriptsize only when the images\\[-2pt]\scriptsize or the layout change};
+  \node[box, minimum width=31mm] (s3) at (10.4,0) {3\quad start the design\\[-1pt]\scriptsize bitstream into RAM, or\\[-2pt]\scriptsize a reboot from the flash};
+  % second row, right to left: the run and its judgement
+  \node[box, fill=faint!40, minimum width=31mm] (id) at (10.4,-2.6) {START record\\[-1pt]\scriptsize within \SI{12}{s}, carrying\\[-2pt]\scriptsize the build's identity?};
+  \node[box] (ses) at (6.8,-2.6) {4\quad the session\\[-1pt]\scriptsize MIDI for \SI{17}{s}, MIDI OUT\\[-2pt]\scriptsize and debug stream recorded};
+  \node[box, fill=faint!40] (link) at (3.4,-2.6) {link damaged?\\[-1pt]\scriptsize byte CRC32 per block,\\[-2pt]\scriptsize decode errors};
+  \node[box] (judge) at (0,-2.6) {5\quad 19 checks\\[-1pt]\scriptsize against the emulator,\\[-2pt]\scriptsize the chain reference};
+  \node[font=\footnotesize\sffamily] (pass) at (0,-4.6) {pass: 19 / 19};
+  \node[box, minimum height=9mm, font=\scriptsize\sffamily] (stop) at (10.4,-4.8) {stop: nothing judged};
+  \node[box, dashed] (fb) at (5.1,-4.8) {failure boots\\[-1pt]\scriptsize own trigger: boot,\\[-2pt]\scriptsize boot block or layout};
+  \draw[ctl] (s0) -- (s1);
+  \draw[ctl] (s1) -- (s2);
+  \draw[ctl] (s2) -- (s3);
+  \draw[ctl] (s3) -- (id);
+  \draw[ctl] (id) -- node[lbl, above] {yes} (ses);
+  \draw[ctl] (id) -- node[lbl, right] {no} (stop);
+  \draw[ctl] (ses) -- (link);
+  \draw[ctl] (link) -- node[lbl, above] {no} (judge);
+  \draw[ctl] (judge) -- (pass);
+  \draw[ctl] (link.north) -- ++(0,0.45) -| node[lbl, above, pos=0.25] {yes: void, again (3 at most)}
+    ([xshift=-9mm]s3.south);
+\end{tikzpicture}

@@ -1,0 +1,9 @@
+# bulk load from the panel, handshake: the unit sends RQD, the factory bank comes as DAT ... EOD; then the loaded patches played
+# written by fw/cov/mkscripts.py; run to 80 s
+8.00 3 2 0.20
+9.10 2 4 0.20
+10.20 4 3 0.20
+13.30 4 2 0.20
+14.80 4 3 0.20
+52.30 4 0 0.20
+53.30 4 0 0.20

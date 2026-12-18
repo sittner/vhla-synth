@@ -1,0 +1,50 @@
+# The public set's text hits that stay (model/tools/pubscan.py, make check-public-text): one line per class, file and
+# ---- decided rest: data that names its input by design (factory-data piece): 68 hits in 23 lines
+# a recorded result keyed by the capture's path as the CPU machine names it (gate1.py --write-base writes it; a new key
+# is a new run); the MIDI scripts' `@FILE` line the emulator's script reader sends (the run's input; fw/cov/bulkload1.txt
+# is stamped by the coverage run set) and the generator that writes it; three programs whose source is not changed for
+# this (the emulator, the sound-chip model, its dump bench: their default places are those of docs/checks.md "Inputs
+# outside the public tree"); the readers of the reverb programs recovered from the captures (private, named in the
+# capture checks' need lines); the power-cut plants' part that reads the board's readbacks (it skips without them)
+private fw/cov/bulkload1.txt private-input 1 decided rest: a MIDI script's @FILE line (the factory bank the run sends; the coverage run set's stamp hashes this file)
+private hdl/stage5/tools/s5tone.txt private-input 1 decided rest: a MIDI script's @FILE line (the factory bank the tone RAM reference sends)
+private fw/cov/mkscripts.py private-input 1 decided rest: the generator of the MIDI scripts' @FILE line
+private model/emu/d550.cpp private-input 1 decided rest: the emulator's default PCM places (its source is not changed; every target that runs it names the PCM ROMs)
+private model/tools/la32/la32sim.cpp private-input 1 decided rest: the LA32 model's default PCM places (as docs/checks.md; its targets name the PCM ROMs)
+private hdl/la32/tb/tb_la32_dump.vhd private-input 2 decided rest: the dump bench's PCM generics' defaults (a bench source: comments only)
+# ---- the last coverage run (plan 12.5: make fw-cov and fw-etimes-update once, after the last text edit): 7 hits in 2 lines
+# model/tools/fwcov.py is an input of the run set's stamp (build/fw-cov/inputs.sha256): its default places move to
+# need.path() together with that run
+private model/tools/fwcov.py private-input 5 the last coverage run: fwcov.py's default places (the run set's stamp hashes this file)
+# ---- decided rest: the firmware annotation's generator and the firmware source work's tools: 33 hits in 9 lines
+# fwann.py is public (a reader regenerates the source from fw/ann and their own images: make fw-gen,
+# check-fw-ann-images); it imports fwann_test.py, fwsrc.py, fwtrace.py, fwram.py (and fwsrc.py names fwshift.py); the
+# firmware documents describe fwetimes.py and the source work's other tools as the method. Their private-direction
+# commands (unbake, rename, the source report, the test trees, the figures' check) default to the private source fw/d550
+# by design; the targets that run those commands are this repository's (mk/private.mk).
+private model/tools/fwram.py brief 1 decided rest: the private-direction report's rule for the documents it skips
+# ---- decided rest: the licence file each public tree writes as its own: 2 hits in 1 line
+# REUSE.toml here holds the blocks of every side; the split writes each public tree its own (splitdry.py), so the
+# CPU repository's file has no block of the emulator's sound-chip model (rule sound-chip of the class product)
+product REUSE.toml sound-chip 2 decided rest: the private tree's licence blocks of all sides; the CPU repository's own file has none
+# ---- the paper sessions (one pass: plan 12.5): 185 hits in 20 lines
+# paper/ is the paper sessions'; the publication edit does not edit it.
+private paper/audit-2026-12.md brief 3 paper/ is the paper sessions' (one pass, plan 12.5)
+private paper/audit-2026-12.md ext-storage 5 paper/ is the paper sessions' (one pass, plan 12.5)
+private paper/audit-2026-12.md history 8 paper/ is the paper sessions' (one pass, plan 12.5)
+private paper/audit-2026-12.md private-input 3 paper/ is the paper sessions' (one pass, plan 12.5)
+private paper/audit-2026-12.md review 16 paper/ is the paper sessions' (one pass, plan 12.5)
+private paper/audit-2026-12.md status-page 13 paper/ is the paper sessions' (one pass, plan 12.5)
+shorthand paper/audit-2026-12.md date 11 paper/ is the paper sessions' (one pass, plan 12.5)
+shorthand paper/audit-2026-12.md finding 12 paper/ is the paper sessions' (one pass, plan 12.5)
+shorthand paper/audit-2026-12.md owner 11 paper/ is the paper sessions' (one pass, plan 12.5)
+shorthand paper/audit-2026-12.md question 4 paper/ is the paper sessions' (one pass, plan 12.5)
+shorthand paper/audit-2026-12.md row 2 paper/ is the paper sessions' (one pass, plan 12.5)
+shorthand paper/audit-2026-12.md session 10 paper/ is the paper sessions' (one pass, plan 12.5)
+shorthand paper/audit-2026-12.md supervisor 1 paper/ is the paper sessions' (one pass, plan 12.5)
+shorthand paper/bib/clone.bib date 5 paper/ is the paper sessions' (one pass, plan 12.5)
+shorthand paper/bib/emulator.bib date 1 paper/ is the paper sessions' (one pass, plan 12.5)
+# ---- decided rest: the paper's table of its scripts' inputs: 32 hits in 3 lines
+# paper/tools/inputs.sh, as need.py's INPUTS for the checks: each input's default place by name, in one file
+private paper/tools/inputs.sh ext-storage 8 decided rest: the paper's inputs table (the board's records on the big-data disk by default; set by the reader)
+private paper/tools/inputs.sh private-input 17 decided rest: the paper's inputs table (the captures and images by default; set by the reader)

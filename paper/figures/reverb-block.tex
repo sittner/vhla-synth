@@ -1,0 +1,90 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The MB87126 (IC9) at chip level: its pins and interfaces with their widths, and the internal blocks found.
+% Drawn by hand. Pins and directions: D-550 service notes p. 6 and p. 13 (the IC9 pin list, quoted in
+% the gate-array round's brief, private: "What the service notes say"); docs/hardware.md "Pinouts of interest" (DC, RD, DA, DR,
+% MSCK); docs/system.md 2.2 (/LOAD tied to SYNC, the frame master; MSCK from the LA32's CK32M). Blocks: our
+% inference, from docs/mb87126.md "Register writes", "Configuration word", "Step program on the DRAM bus",
+% "Machine: one product per step", "Reference as a step machine" (the first design on paper); the section that establishes each block
+% is named below it. Grey bars: multi-bit buses (width in brackets).
+\begin{tikzpicture}[x=1mm, y=1mm,
+    blk/.style={chip, minimum width=27mm, minimum height=10mm, font=\footnotesize\sffamily},
+    blm/.style={mem, minimum width=27mm, minimum height=10mm},
+    sec/.style={lbl, text=accent2},
+    pin/.style={lbl, font=\scriptsize\sffamily\bfseries}]
+  % chip outline
+  \draw[thick, rounded corners=2pt] (0, 0) rectangle (128, 76);
+  \node[font=\small\sffamily\bfseries, anchor=north west] at (1.5, 75) {MB87126 (IC9)};
+
+  % top row: configuration, frame counting, control
+  \node[blk] (cfg) at (19, 58) {configuration\\[-1pt]register};
+  \node[sec, below=0.5mm of cfg] {\S\ref{sec:reverb-port}};
+  \node[blk] (cnt) at (55, 58) {step counter 00--7F\\[-1pt]\scriptsize pointer $n$, $+1$ per frame};
+  \node[sec, below=0.5mm of cnt] {\S\ref{sec:reverb-ir}, \S\ref{sec:reverb-dram}};
+  \node[blm] (rom) at (95, 58) {control ROM\\[-1pt]\scriptsize 128 rows};
+  \node[sec, below=0.5mm of rom] {\S\ref{sec:reverb-machine}};
+  % middle row: word port, program memory, address
+  \node[blk] (port) at (19, 37) {serial word port\\[-1pt]\scriptsize parity check};
+  \node[sec, below=0.5mm of port] {\S\ref{sec:reverb-port}};
+  \node[blm] (cw) at (55, 37) {coefficient, address\\[-1pt]\scriptsize 128 $\times$ (14 + 14)};
+  \node[sec, below=0.5mm of cw] {\S\ref{sec:reverb-port}};
+  \node[blk] (adr) at (90, 37) {address adder\\[-1pt]\scriptsize $(a + n) \bmod 2^{14}$};
+  \node[sec, below=0.5mm of adr] {\S\ref{sec:reverb-dram}};
+  % bottom row: data path
+  \node[blk] (out) at (19, 12) {output register\\[-1pt]\scriptsize strobe timing};
+  \node[sec, below=0.5mm of out] {\S\ref{sec:reverb-dac}};
+  \node[blk, minimum width=40mm] (dp) at (60, 12) {multiplier, adder, saturator\\[-1pt]\scriptsize 5 accumulators,
+    6 operand registers};
+  \node[sec, below=0.5mm of dp] {\S\ref{sec:reverb-arith}, \S\ref{sec:reverb-machine}, \S\ref{sec:reverb-ref}};
+  \node[blk] (drp) at (105, 12) {DR port\\[-1pt]\scriptsize 24 bit, in / out};
+  \node[sec, below=0.5mm of drp] {\S\ref{sec:reverb-dram}, \S\ref{sec:reverb-ref}};
+
+  % inside connections
+  \draw[ctl] ([xshift=-8mm]port.north) -- ([xshift=-8mm]cfg.south);
+  \draw[ctl] (port) -- (cw);
+  \draw[ctl] (cfg) -- node[lbl, above] {frame} (cnt);
+  \draw[ctl] (cnt) -- (rom);
+  \draw[ctl] (cnt.south east) -- (adr.north west);
+  \draw[ctl] (cw) -- (adr);
+  \draw[ctl] ([xshift=-8mm]cw.south) -- node[lbl, right] {$e$, $m$} ([xshift=-8mm]cw.south |- dp.north);
+  \draw[ctl, dashed] (rom.south east) ++(-2, 0) coordinate (rs) -- (rs |- drp.north);
+  \draw[ctl, dashed] (rs |- 0, 23) -| node[lbl, above, pos=0.25] {selects, enables} ([xshift=12mm]dp.north);
+  \draw[sigflow, <->] (dp) -- (drp);
+  \draw[sigflow] (dp) -- (out);
+
+  % CPU side (left)
+  \draw[ctl] (-20, 41) node[pin, left] {SXD} -- (0, 41) -- (port.west |- 0, 41);
+  \draw[ctl] (-20, 38) node[pin, left] {SCK} -- (port.west |- 0, 38);
+  \draw[ctl] (-20, 35) node[pin, left] {ERCL} -- (port.west |- 0, 35);
+  \draw[ctl] (port.west |- 0, 32) -- (-20, 32) node[pin, left] {BUSY};
+  \node[lbl, align=center] at (-12, 46) {gate array IC28};
+  \draw[ctl] (-20, 58) node[pin, left] {INCK} -- (cfg.west);
+  \node[lbl] at (-12, 54.5) {CPU P0.3};
+
+  % clock and sync (top)
+  \draw[ctl] (cnt.north -| 46, 0) -- (46, 86) node[pin, above left=-1mm] {/LOAD};
+  \draw[ctl] (50, 86) node[pin, above right=-1mm] {SYNC} -- (cnt.north -| 50, 0);
+  \draw[thin] (46, 82) -- (50, 82);
+  \node[lbl, anchor=east] at (44, 82) {32\,kHz frame sync};
+  \draw[ctl] (62, 86) node[pin, above] {MSCK} -- (cnt.north -| 62, 0);
+  \node[lbl, anchor=west] at (63, 82) {32.768\,MHz (\lathirtytwo{} CK32M)};
+  \draw[ctl] (rom.north) -- (95, 86) node[pin, above] {TMB};
+  \node[lbl, anchor=west] at (96, 82) {time base, to IC28};
+
+  % DRAM side (right)
+  \draw[ctl] (rom.east) -- (146, 58) node[pin, right] {/RAS, /CAS, /WE};
+  \draw[bus] (adr.east) -- (146, 37);
+  \draw[ctl] (adr.east) -- (146, 37) node[pin, right] {DA0--7 (8)};
+  \node[lbl, anchor=west] at (146, 33.5) {row / column};
+  \draw[bus] (drp.east) -- (146, 12);
+  \draw[sigflow, <->] (drp.east) -- (146, 12) node[pin, right, text=black] {DR0--23 (24)};
+  \node[lbl, anchor=north west, align=left] at (146, 9) {DRAM IC1--6, 16\,K $\times$ 24;\\
+    DR8--23 also: \lathirtytwo{} O0--15,\\chorus O0--15};
+
+  % output side (bottom)
+  \draw[bus] ([xshift=-6mm]out.south) -- ++(0, -14);
+  \draw[sigflow] ([xshift=-6mm]out.south) -- ++(0, -14) node[pin, below, text=black] (dc) {DC0--15 (16)};
+  \node[lbl, anchor=north east] at ([xshift=4mm]dc.south) {PCM54, IC11; chorus I0--15};
+  \draw[ctl] ([xshift=10mm]out.south) -- ++(0, -14) node[pin, below] (rd) {RD0--4 (5)};
+  \node[lbl, anchor=north west] at ([xshift=-2mm]rd.south) {IC17 74HC139: strobes};
+\end{tikzpicture}

@@ -1,0 +1,559 @@
+# fwann 1 d550.inc (text)
+|; Roland D-550 firmware v1.02: RAM and I/O symbols, parameter offsets. Generated names: class and address; a name
+|; given by hand (model/tools/fwsrc.py rename, names.map) carries a comment with what the cell is and how that is known.
+|; SFRs have NEC's names (reg78310.inc); ROM addresses are labels in the source files.
+|
+|; Offsets inside the parameter blocks, from Roland's "MIDI Implementation" of the D-50 (version 2.00), p. 10 / 11
+|; (the patch block's 37-42 from the D-550's own, owner's manual PDF 128, read as an image):
+|; "*4-4 Each partial block", "*4-5 Each common block", "*4-6 Each patch block" [M]. Value ranges as printed there.
+|; The temporary area holds the blocks at tmp_upper_p1 ... tmp_patch (below, work RAM).
+|PP_WG_PITCH_COARSE	equ	0	; 0-72 (C1 ... C7); 36 = C4
+|PP_WG_PITCH_FINE	equ	1	; 0-100 (-50 ... +50)
+|PP_WG_PITCH_KEYFOLLOW	equ	2	; 0-16 (-1, -1/2, -1/4, 0, 1/8, 1/4, 3/8, 1/2, 5/8, 3/4, 7/8, 1, 5/4, 3/2, 2, s1, s2)
+|PP_WG_MOD_LFO_MODE	equ	3	; 0-3 (OFF, (+), (-), A&L)
+|PP_WG_MOD_PENV_MODE	equ	4	; 0-2 (OFF, (+), (-))
+|PP_WG_MOD_BEND_MODE	equ	5	; 0-2 (OFF, Keyfollow, Normal)
+|PP_WG_WAVEFORM	equ	6	; 0-1 (Square, Sawtooth)
+|PP_WG_PCM_WAVE	equ	7	; 0-99 (1 ... 100)
+|PP_WG_PULSE_WIDTH	equ	8	; 0-100
+|PP_WG_PW_VELO_RANGE	equ	9	; 0-14 (-7 ... +7)
+|PP_WG_PW_LFO_SELECT	equ	10	; 0-5 (+1, -1, +2, -2, +3, -3)
+|PP_WG_PW_LFO_DEPTH	equ	11	; 0-100
+|PP_WG_PW_AFTER_RANGE	equ	12	; 0-14 (-7 ... +7)
+|PP_TVF_CUTOFF	equ	13	; 0-100
+|PP_TVF_RESONANCE	equ	14	; 0-30
+|PP_TVF_KEYFOLLOW	equ	15	; 0-14 (-1, -1/2, -1/4, 0, 1/8, 1/4, 3/8, 1/2, 5/8, 3/4, 7/8, 1, 5/4, 3/2, 2)
+|PP_TVF_BIAS_POINT	equ	16	; 0-127 (<A1 ... <C7, >A1 ... >C7): bit 6 = direction, bits 5-0 = point
+|PP_TVF_BIAS_LEVEL	equ	17	; 0-14 (-7 ... +7)
+|PP_TVF_ENV_DEPTH	equ	18	; 0-100
+|PP_TVF_ENV_VELO_RANGE	equ	19	; 0-100
+|PP_TVF_ENV_DEPTH_KF	equ	20	; 0-4
+|PP_TVF_ENV_TIME_KF	equ	21	; 0-4
+|PP_TVF_ENV_TIME1	equ	22	; 0-100; times 1-5 at 22-26
+|PP_TVF_ENV_TIME5	equ	26
+|PP_TVF_ENV_LEVEL1	equ	27	; 0-100; levels 1-3 at 27-29
+|PP_TVF_ENV_SUSTAIN	equ	30	; 0-100
+|PP_TVF_ENV_END	equ	31	; 0-1 (0, 100)
+|PP_TVF_MOD_LFO_SELECT	equ	32	; 0-5
+|PP_TVF_MOD_LFO_DEPTH	equ	33	; 0-100
+|PP_TVF_MOD_AFTER_RANGE	equ	34	; 0-14 (-7 ... +7)
+|PP_TVA_LEVEL	equ	35	; 0-100
+|PP_TVA_VELO_RANGE	equ	36	; 0-100 (-50 ... +50)
+|PP_TVA_BIAS_POINT	equ	37	; 0-127
+|PP_TVA_BIAS_LEVEL	equ	38	; 0-12 (-12 ... 0)
+|PP_TVA_ENV_TIME1	equ	39	; 0-100; times 1-5 at 39-43
+|PP_TVA_ENV_TIME5	equ	43
+|PP_TVA_ENV_LEVEL1	equ	44	; 0-100; levels 1-3 at 44-46
+|PP_TVA_ENV_SUSTAIN	equ	47	; 0-100
+|PP_TVA_ENV_END	equ	48	; 0-1 (0, 100)
+|PP_TVA_ENV_VELO_FOLLOW	equ	49	; 0-4
+|PP_TVA_ENV_TIME_KF	equ	50	; 0-4
+|PP_TVA_MOD_LFO_SELECT	equ	51	; 0-5
+|PP_TVA_MOD_LFO_DEPTH	equ	52	; 0-100
+|PP_TVA_MOD_AFTER_RANGE	equ	53	; 0-14 (-7 ... +7)
+|PARTIAL_SIZE	equ	40h	; one partial block; also the step from partial 1 to partial 2 of a tone [F][M]
+|TONE_COMMON	equ	80h	; from a tone's partial 1 block to its common block (C480 - C400 = C540 - C4C0) [F]
+|TONE_LOWER	equ	0c0h	; from the upper tone's blocks to the lower tone's (C4C0 - C400) [F]
+|CP_STRUCTURE	equ	10	; 0-6 (structures 1 ... 7)
+|CP_PENV_VELO_RANGE	equ	11	; 0-2
+|CP_PENV_TIME_KF	equ	12	; 0-4
+|CP_PENV_TIME1	equ	13	; 0-50; times 1-4 at 13-16
+|CP_PENV_LEVEL0	equ	17	; 0-100 (-50 ... +50); levels 0-2 at 17-19
+|CP_PENV_SUSTAIN	equ	20	; 0-100 (-50 ... +50)
+|CP_PENV_END	equ	21	; 0-100 (-50 ... +50)
+|CP_PMOD_LFO_DEPTH	equ	22	; 0-100
+|CP_PMOD_LEVER	equ	23	; 0-100
+|CP_PMOD_AFTER	equ	24	; 0-100
+|CP_LFO1_WAVEFORM	equ	25	; LFO-1 at 25-28, LFO-2 at 29-32, LFO-3 at 33-36: waveform, rate, delay time, sync
+|CP_LOW_EQ_FREQ	equ	37
+|CP_LOW_EQ_GAIN	equ	38
+|CP_HIGH_EQ_FREQ	equ	39
+|CP_HIGH_EQ_Q	equ	40
+|CP_HIGH_EQ_GAIN	equ	41
+|CP_CHORUS_TYPE	equ	42	; 0-7
+|CP_CHORUS_RATE	equ	43
+|CP_CHORUS_DEPTH	equ	44
+|CP_CHORUS_BALANCE	equ	45
+|CP_PARTIAL_MUTE	equ	46	; 0-3
+|CP_PARTIAL_BALANCE	equ	47	; 0-100
+|PT_KEY_MODE	equ	18	; 0-8 (Whole, Dual, Split, Separate, Whole-S, Dual-S, Split-US, Split-LS, Separate-S)
+|PT_SPLIT_POINT	equ	19	; 0-60 (C2 ... C7)
+|PT_PORTAMENTO_MODE	equ	20	; 0-2 (U, L, UL)
+|PT_HOLD_MODE	equ	21	; 0-2 (U, L, UL)
+|PT_UPPER_KEY_SHIFT	equ	22	; 0-48 (-24 ... +24)
+|PT_LOWER_KEY_SHIFT	equ	23	; 0-48 (-24 ... +24)
+|PT_UPPER_FINE_TUNE	equ	24	; 0-100 (-50 ... +50)
+|PT_LOWER_FINE_TUNE	equ	25	; 0-100 (-50 ... +50)
+|PT_BENDER_RANGE	equ	26	; 0-12
+|PT_AFTER_BEND_RANGE	equ	27	; 0-24 (-12 ... +12)
+|PT_PORTAMENTO_TIME	equ	28	; 0-100
+|PT_OUTPUT_MODE	equ	29	; 0-3 (1 ... 4)
+|PT_REVERB_TYPE	equ	30	; 0-31 (1 ... 32)
+|PT_REVERB_BALANCE	equ	31	; 0-100
+|PT_TOTAL_VOLUME	equ	32	; 0-100
+|PT_TONE_BALANCE	equ	33	; 0-100
+|PT_CHASE_MODE	equ	34	; 0-2 (UL, ULL, ULU)
+|PT_CHASE_LEVEL	equ	35	; 0-100
+|PT_CHASE_TIME	equ	36	; 0-100
+|PT_MIDI_TX_CHANNEL	equ	37	; 0-16 (Basic CH, 1 ... 16) [M: D-50 MIDI impl. p. 11; M: D-550 MIDI impl., owner's manual PDF 128: "MIDI TRANSMIT CHANNEL"]; read at L:597F [F: first level]
+|PT_MIDI_SEP_CHANNEL	equ	38	; 0-16 (OFF, 1 ... 16): "MIDI SEPARATE RECEIVE CHANNEL"; OFF = the setting SepCH (L:5960) [F: first level]
+|PT_MIDI_TX_PROG	equ	39	; 0-100 (OFF, 1 ... 100): "MIDI TRANSMIT PROGRAM CHANGE" [M]
+|PT_CHASE_SWITCH	equ	40	; 0-1: "CHASE SWITCH 0 : OFF 1 : ON" [M: D-550 MIDI impl., owner's manual PDF 128]; "Extension (for future)" in the D-50's document. Written by L:4267 [F]
+|PT_PORTA_SWITCH	equ	41	; 0-1: "MAIN CH PORTAMENTO SWITCH" [M: D-550 MIDI impl., owner's manual PDF 128]; written by cc_portamento [F]
+|PT_PORTA_SWITCH_SEP	equ	42	; 0-1: "SEP CH PORTAMENTO SWITCH" [M: D-550 MIDI impl., owner's manual PDF 128]; 43-63 "EXTENSION 0-127"
+|
+|; general registers through their short direct addresses (manual 3.2.2: bank b at FE80H + (7 - b) * 16)
+|RB0_AX	equ	0fef0h	; {2} register pair AX of bank 0 through its saddr address (INCW saddrp in after_bend_product: there is no INCW for AX) [F][M: 3.2.3] (and MOVW saddrp,saddrp in bender_msg)
+|RB0_X	equ	0fef0h	; register X of bank 0 through its saddr address [F]
+|RB0_A	equ	0fef1h	; register A of bank 0 through its saddr address (`add tx_sum,RB0_A` in tx_cell and tx_bytes: ADD saddr,saddr) [F]
+|RB0_C	equ	0fef2h	; register C of bank 0 through its saddr address (FE80-FEFF holds the eight banks, bank 0 at the top): used where an instruction has no register form [F][M: 3.2.3]
+|RB0_B	equ	0fef3h	; register B of bank 0 through its saddr address [F]
+|RB0_R4	equ	0fef4h	; R4 of bank 0 through its saddr address (the bit test in bender_term_set) [F] (and note_msg: the key for note_basic)
+|RB0_R5	equ	0fef5h	; R5 of bank 0 through its saddr address (note_msg loads the velocity for note_basic) [F]
+|RB0_R6	equ	0fef6h	; R6 of bank 0 through its saddr address (SET1 in chase_insert) [F]
+|RB0_R7	equ	0fef7h	; R7 of bank 0 through its saddr address: the bit tests of the voice group (R7 = 0 upper, 1 lower, 2 all 16) in the voice assignment, which have no register form [F]
+|RB0_DE	equ	0fefch	; {2} register pair DE of bank 0 through its saddr address (ADDW saddrp,#word in chase_insert) [F]
+|RB0_E	equ	0fefch	; register E of bank 0 through its saddr address (shadow_text adds the column to DE with it) [F]
+|RB0_D	equ	0fefdh	; register D of bank 0 through its saddr address [F]
+|RB0_HL	equ	0fefeh	; {2} register pair HL of bank 0 through its saddr address (MOVW saddrp,saddrp in rx_read and lcd_service) [F]
+|RB0_L	equ	0fefeh	; its low byte
+|RB0_H	equ	0feffh	; its high byte
+|
+|; internal RAM FE00H-FEFFH (short direct from FE20H); FE80H and up: the register banks the code never selects
+|modulation_upper	equ	0fe00h	; the modulation controller of the upper tone, 0-127: Bn 01H on the basic channel (cc_modulation; in the key modes Separate the second channel's L:5C6C instead), 00H at a controller reset (L:5AB2); read by lfo_tick. The upper tone's five controller cells are FE00-FE04 (modulation, portamento time, volume, aftertouch, bender range), the lower tone's FE08-FE0C; upper_from_basic / lower_from_basic copy the basic channel's five values (basic_modulation ...) into them [F]
+|porta_time_upper	equ	0fe01h	; the portamento time of voices 0-7, 0-100: the patch's Portamento Time (L:5AC4, L:59D1) or Bn 05H scaled to 0-100 (cc_porta_time); read by voice_start and portamento_tick [F]
+|volume_upper	equ	0fe02h	; {1} the main volume, 0-127: Bn 07H (cc_volume, both tones), 7FH at a controller reset (L:5ABC). effects_update compares it with volume_now every pass; volume_words multiplies it with the total volume into the reverb chip's four volume words (steps 01H, 41H, 79H, 39H) [F] [E: run fxparam]
+|aftertouch_upper	equ	0fe03h	; the aftertouch of the upper tone, 0-127: channel pressure on the basic channel (midi_data1, L:4CDC; not in the key modes Separate), 00H at a controller reset (L:5AB6); read by smooth_write, lfo_tick and after_bend_upper (the upper tone's aftertouch term of the bend word) [F]
+|bender_range_upper	equ	0fe04h	; the bender range of the upper tone, 0-12 semitones (RPC 0 with data entry: cc_data_msb, a value above 12 is taken as 12: L:4E28-4E3C; the patch's Bender Range at bender_range_set and the controller resets; the second channel: L:5CAF); bender_terms_upper multiplies the bender value by it [F]
+|modulation_lower	equ	0fe08h	; the modulation controller of the lower tone (cc_modulation L:4E92, reset L:5AE9); read by lfo_tick [F]
+|porta_time_lower	equ	0fe09h	; the portamento time of voices 8-15 (cc_porta_time L:4EB0, L:5AFB, L:59D5) [F]
+|volume_lower	equ	0fe0ah	; the main volume of the lower tone (cc_volume, reset L:5AF3) [F]; no instruction reads it: volume_words and effects_update read only volume_upper [F]
+|aftertouch_lower	equ	0fe0bh	; the aftertouch of the lower tone (midi_data1 L:4CD3, reset L:5AED); smooth_write, after_bend_lower [F]
+|bender_range_lower	equ	0fe0ch	; the bender range of the lower tone (L:4E33), as bender_range_upper; bender_terms_lower [F]
+|IR_FE10	equ	0fe10h	; the patch in the temporary area as patch_fetch (L:4191) loaded it: a copy of settings+16, bit 6 = from the card, bits 5-0 the number (00H-7FH). Read by patch_bank_select: which memory's reverb types 17-32 belong to the patch [F]; the cells FE11-FE17 behind it: no instruction names them (iram_clear clears them) [F]
+|rev_type_state	equ	0fe18h	; {1} the reverb type change's state, 0-6 (reverb_type_step, the jump table L:613F): 0 = at rest, and the first step when effects_update calls it: the reverb's output to a quarter; 1 = the output down by a quarter per pass; 2 = the input closed; 3 = the silent record loaded; 4 = sixteen passes counted; 5 = the type's record loaded; 6 = input and output up in eleven passes. Written 00H by effects_update whenever tmp_reverb_type differs from rev_type_now, whatever the state (L:6569): a change inside a change starts the machine again [F] [E: run fxparam]
+|rev_type_count	equ	0fe19h	; {1} the counter of the states that last: in state 1 the fade's factor 3FH, 0FH, 03H, 00H (of 256); in state 4 the passes left, 16 ... 0; in state 6 the fade's factor 19H, 32H ... FAH, ended by the carry of the eleventh addition [F] [E: cycle mode, docs/firmware.md]
+|eq_state_upper	equ	0fe1ch	; {1} two machines of six passes, one per half: the high half = the upper voices' high EQ (eq_high_upper), the low half = their low EQ (eq_low_upper). A half: 0 = at rest; 8 = the gain's first step is zeroed, next pass the frequency's record and the gain's other word; 1, 2, 3 = passes waited; 4 = next pass the gain's two words, then 0. effects_update clears a half when its parameters change and calls the machine at once, then once per pass while the half is not 0 [F] [E: cycle mode: 80H, 10H, 20H, 30H, 40H, 00H]
+|eq_state_lower	equ	0fe1dh	; {1} two machines of six passes, one per half: the high half = the lower voices' high EQ (eq_high_lower), the low half = their low EQ (eq_low_lower). A half: 0 = at rest; 8 = the gain's first step is zeroed, next pass the frequency's record and the gain's other word; 1, 2, 3 = passes waited; 4 = next pass the gain's two words, then 0. effects_update clears a half when its parameters change and calls the machine at once, then once per pass while the half is not 0 [F] [E: cycle mode: 80H, 10H, 20H, 30H, 40H, 00H]
+|cho_state	equ	0fe1eh	; {1} two machines of three calls: the low half = the upper tone's chorus registers (chorus_upper), the high half = the lower voices' (chorus_lower). A half: 0 = at rest; bit 0 = the chorus return is zeroed, next call the registers; bit 1 = the registers are stored, next call the levels (chorus_levels) and 0. effects_update starts a machine when the tone's four chorus bytes change, and calls a running one once more at the end of every pass (L:6573), so the three calls fall into two passes [F] [E: run fxparam]. out_mode_levels leaves the dry levels to the machine while this is not 0
+|xfer_addr	equ	0fe20h	; {2} word: the address an exclusive transfer is at, as a count of bytes from the start of its area (00-00-00, on the page ECH 02-00-00): where the next byte is stored (memory_store, load1_store) or sent (tx_data_set). Set to 0000H by the four bulk routines, to the address of an RQ1 (sysex_end_rq1), of an accepted WSD or RQD (xfer_range_take), to FFFFH by the Data Transfer page (page_transfer_sure). A DAT and a one way DT1 must name it in their header (sysex_dat_check, load1_adr_lsb). Main code only [F]
+|xfer_addr_h	equ	0fe21h	; its high byte: the progress character of a transfer (xfer_progress), the top two address bits (tx_address) [F]
+|xfer_left	equ	0fe22h	; {2} word: the bytes a transfer still has to send or expects: 8780H for the whole memory (the bulk routines), 01C0H for a patch dump, the size of an RQ1, WSD or RQD; counted down per byte (tx_data_set, memory_store, load1_store). 0 ends a dump, lets an EOD pass (sysex_end_eod) and completes a one way load [F]
+|rx_addr	equ	0fe24h	; {2} word: the address of the exclusive message being received: the MSB's two bits << 14, the middle byte << 7, the LSB (sysex_adr_lsb, load1_adr_lsb); it counts from 00-00-00, on the page ECH from 02-00-00 (sysex_adr_msb). Outside a transfer it is the store address of a DT1, advanced per byte stored (param_store, sysarea_store, reverb_work_store); in a transfer it is only compared with xfer_addr [F]
+|rx_size	equ	0fe26h	; {2} word: the size of the exclusive message being received, in bytes, made like the address (sysex_size_lsb) [F]
+|rpn_number	equ	0fe28h	; {2} word: the registered parameter number selected: low byte from Bn 64H (cc_rpn_lsb), high byte from Bn 65H (cc_rpn_msb); FFFFH after a controller reset (basic_ctrl_reset) = none. 0000H = bender range, 0001H = master tune (cc_data_msb, cc_data_lsb) [F]
+|rpn_number_h	equ	0fe29h	; its high byte [F]
+|sep_rpn	equ	0fe2ah	; {2} word: the RPC number selected on the second channel: the LSB (Bn 64H, sep_cc_rpn_lsb) here, the MSB in the high byte; FFFFH after sep_reset = none. Data entry is taken only for 0000H, the bender range (sep_cc_data_msb) [F]
+|sep_rpn_h	equ	0fe2bh	; its high byte: the MSB (Bn 65H, sep_cc_rpn_msb) [F]
+|blink_text	equ	0fe2ch	; {2} word: the text that lcd_service shows in the blinking field while blink_phase is negative [F]: the blank line text40_tab for a value (param_show: the value blinks), the one character 00H at L_3C86 for a menu item (menu_arrow: the arrow blinks in front of the item), the line of FFH L_1F20 for a blank character of a name (show_name_char: a block marks the cursor) [F]
+|chase_clock	equ	0fe2eh	; {2} word: the chase function's clock; tick_chase adds (104 - chase time) x 64 per tick while P0.0 is set; chase_play watches its high byte chase_clock_hi [F]
+|chase_clock_hi	equ	0fe2fh	; {1} the high byte of chase_clock: the chase function's time, one step per round of chase_clock's low byte; chase_play compares it with chase_now and stores it into chase_time[] at each entry (through chase_now) [F]
+|IR_FE31	equ	0fe31h	; MIDI receive flags: bit 0 = a reception error was reported (rx_error_int; rx_int clears it), bit 1 = active sensing has been received (rx_int), bit 2 = its time-out (tick_sensing); sensing_check clears 1 and 2; bit 3 = the channel status last received is on the basic channel itself, omni or not (midi_status; read for mode messages and the bender per voice); bit 7 = the header of the exclusive message being received is complete, its data bytes are the body (sysex_begin clears it; sysex_body_begin, sysex_dat_check, sysex_size_lsb set it). No instruction names bits 4-6. Every write is a single bit instruction, in the handlers and in the main code [F]
+|rx_switches	equ	0fe32h	; the switches as last received: bit 1 = the hold pedal on the basic channel (cc_hold), bit 3 = the portamento switch there (cc_portamento); bits 4 / 5 the same for the second channel (sep_cc_hold, sep_cc_portamento). Bit 1 is read by upper_from_basic / lower_from_basic (the pedal handed to a tone when Separate ends); bits 3, 4, 5 are read by no instruction but cleared (basic_ctrl_reset, sep_reset, porta_switch_changed, sep_porta_switch_changed, hold_setting_changed). No other bit is named [F]
+|hold_porta	equ	0fe33h	; bits 0 / 1: portamento on for voices 0-7 / 8-15 (portamento_flags; read by assign_poly, portamento_tick and voice_start); bits 2 / 3: hold in force for the upper / lower voices (hold_update; read by note_in_use, voice_release_unheld, in_use_upper_clear); bits 6 / 7: the pedal is down for the upper / lower tone (cc_hold, sep_cc_hold, upper_from_basic / lower_from_basic; cleared by upper_ctrl_reset / lower_ctrl_reset and hold_setting_changed). Bits 4 / 5: no instruction names them [F]
+|rx_mode	equ	0fe34h	; bit 0 = mono mode: a Mono message was taken (mode_mono; cleared by mode_poly and mono_off); with omni off the eight voice groups then keep bender values of their own (bender_upper, bender_lower). Bit 1 = poly mode by a Poly message (mode_poly). Bit 2 = a non-registered parameter is selected, data entry is ignored (cc_nrpn; cleared by cc_rpn_lsb / _msb); bit 3 = the same for the second channel (sep_cc_nrpn; cleared by sep_cc_rpn_lsb / _msb; read by sep_cc_data_msb). Bit 5 = the display wants a refresh (tick_refresh passes it to the main loop at most every 102 ms). Bit 6 = the exclusive message being received is acted on at its F7H: a command without a body, or a byte behind the header has come (sysex_cmd_nobody, sysex_body); bit 7 = the message is at its limit, one more byte is an error: 256 body bytes are stored, or the first byte behind the header of an RQ1, WSD or RQD (its sum) has come (sysex_body, load1_body); both cleared by sysex_begin / load1_begin. No instruction names bit 4 [F]
+|tx_channel	equ	0fe35h	; the transmit channel 0-15: the patch's offset 37 minus 1, or with 0 ("Basic CH") the basic channel (tx_channel_set). The device byte of a Patch Dump (tx_msg_txch); the channel of the channel message sender L:5655, which nothing calls [F]
+|ga_status	equ	0fe36h	; the bits of GA_F9BF collected by ga_int (OR): bit 2 = the LCD has become idle, i.e. the gate array reported the end of a send (an event, one report per read [D]; cleared by lcd_send and lcd_char_at before a transfer), bit 1 / bit 0 = the reverb port's answer "go on" / "again" to the word reverb_update is waiting for (B4:AF03: tested and cleared; both cleared under DI before each word, B4:AE8B; all three cleared by reverb_init, B4:AE07) [F]
+|IR_FE37	equ	0fe37h	; what the LCD is to get: bit 7 / 6 = line 1 / 2 from the shadow (set by shadow_text for the line of the text's first column; sent and cleared by lcd_service), bit 1 = the blinking field (tick_blink), bit 2 = a message is being shown: nothing else is sent, and keys_service does not read the key matrix (message_show; cleared by lcd_service when msg_timer has run out) [F]; bits 0, 3, 4, 5 are used by nothing [F: every site read]
+|misc_flags	equ	0fe38h	; bit 1 = set while page_redraw draws the page again, bit 3 = while page_back draws the page before: the page routines read them (page_name_patch, page_name_tone, page_tone_copy: no first line at a redraw; Tone Copy's source is not preset again) [F]; bit 0 = the last note of MIDI was assigned over all 16 voices (assign_whole sets it, every other assign_ routine clears it): notes_off_all and panel_notes_off then take the 16 voices as one group [F]; bit 2 = the first byte (00H) of an exclusive "patch memory write" to 00-20-00 has come (sysarea_store) [F]; bits 4-7: no instruction names them [F: every site]. A byte of unrelated flags: misc_flags
+|IR_FE39	equ	0fe39h	; the patch to select: bit 6 = on the card, bits 5-0 the number; patch_load sets bit 7 when the card cannot be read [F]
+|key_mode_flags	equ	0fe3ah	; the flags of the key mode in force, L:59C4[key mode] (stored at L:59A2 when the key mode changes): bit 0 = Separate / Separate-S, bit 1 = Whole or Dual (also the -S modes), bit 2 = Whole or Dual without -S (the chase function's condition: L:4235), bit 3 = Whole / Whole-S, bit 4 = Split, Split-US, Split-LS [F: the table L:59C4, one byte per key mode in the order of PT_KEY_MODE]. Readers: portamento_flags and hold_update (bit 3), porta_upper_set, midi_led_off and the bend update bend_update (bit 0: which tone has the eight bend words); sep_byte, sep_channel_set, channel_changed, controllers_reset_basic, the upper / lower resets (bit 0); chase_from_patch, chase_off_for_mode, the CHASE key (bit 2); bar_tone_balance (bit 3); split_point_changed (bit 4). **Bit 1 is read by no instruction** [F: every site]. 0 from iram_clear: a Whole patch at power-on leaves it 0 (findings B12)
+|xfer_events	equ	0fe3bh	; the events of an exclusive transfer: set by the parser's end-of-message routines, read and cleared by the wait loops of the bulk routines (wait_ack_or_rqd ... wait_dt1, xfer_poll, xfer_poll_oneway). Bit 7 = an error (a mark FEH / FFH of the receive ring; on the page ECH a status byte inside a message, an RQ1, a message that does not fit the job, a wrong sum, a wrong address, too many bytes; ERR received; every fault of a one way data set, load1_error): the transfer ends with RJC (handshake) and the page F8H. Bit 5 = a data set has arrived with the right sum (sysex_end_dat, load1_end). Bit 4 = a range is agreed / the transfer runs (xfer_range_take, sysex_end_ack; kept by the waits). Bit 3 = ACK received (sysex_end_ack). Bit 2 = EOD received with nothing left (sysex_end_eod). Bit 0 = RJC received (sysex_end_rjc): "Cancel ...". **Bit 1 is tested (L:5504, the mask 83H at L:551B) and set by no instruction**; bit 6 is not named. Main code only: the parser runs inside the wait loops [F]
+|text_len	equ	0fe3ch	; the length of the text that shadow_text writes into the display's shadow (L:3FC0); set by every caller (line2_show: 40) [F]. After a field's value was drawn it is the length of the value: field_choose copies it into blink_len, and the display routines that draw more than the value set it once more for that (show_tune, show_write_dest, show_rev_dest) [F]
+|text_col	equ	0fe3dh	; the column 0-79 at which shadow_text writes into the shadow: 0-39 line 1, 40-79 line 2 [F]. After a field's value was drawn it is the value's column: field_choose copies it into blink_col [F]
+|key_mode_last	equ	0fe3eh	; {1} the key mode last set up by key_mode_set (tmp_key_mode 0-8); 0 from iram_clear at power-on, which is Whole: a Whole patch at power-on is not set up (findings B12) [F]
+|tx_sum	equ	0fe41h	; the checksum of the data set being sent: cleared by tx_address, every address and data byte added (tx_bytes, tx_cell, tx_nibble), sent negated by tx_sum_end [F]
+|mono_span	equ	0fe42h	; the mono channels - 1, 0-7: notes and bender messages are taken on the channels basic ... basic + mono_span (note_msg, bender_msg); 0 in poly mode. Written by mode_mono (from mono_span_get), mode_poly and mono_off [F]
+|key_code	equ	0fe43h	; the code of the key being handled, 00H-25H = 8 x scan line + return line (key_down stores it; key_dispatch indexes key_tab with it, the page routines compare it) [F][S: service notes PDF 14]; the names: docs/firmware.md, "The key matrix"
+|porta_switch_kept	equ	0fe44h	; {1} the patch's offset 41 (the main channel's portamento switch) as the memory has it: patch_limited when a patch is loaded, porta_switch_changed when it is stored; basic_ctrl_reset puts it back into tmp_porta_switch, which the controller 41H overwrites [F]
+|sep_porta_switch_kept	equ	0fe45h	; {1} the patch's offset 42 (the second channel's portamento switch) as the memory has it: patch_limited, sep_porta_switch_changed; sep_reset puts it back into tmp_sep_porta_switch [F]
+|disp_page	equ	0fe48h	; the display page, BEH (the play page) ... FDH: the index of the page tables (L:6A52 the page's own routine, L:78E0 its two text lines, B6:B800 its five fields, B6:B940 / B980 / B9C0 its neighbours); stored by page_show, page_show_unremembered and page_back. The first of the ten page cells FE48-FE51, which page_state_save and page_redraw save as one block [F]
+|disp_field	equ	0fe49h	; the field 0-4 of the page: the one being drawn (page_fields_draw) and otherwise the one under the cursor (page_show puts it on the first field that exists through field_next; the cursor keys move it) [F]
+|page_flags	equ	0fe4ah	; the page's flags, one of the ten page cells [F]: bit 7 = the page belongs to the patch, not to a tone (set by play_page_draw and page_name_patch, cleared by the tone menus and edit_block_key; name_limits takes it for "the patch's name"); bit 6 = the tone being edited is the upper one; bit 5 = the direction of param_value: 1 store field_value into the parameter's cell, 0 read the cell (set by field_store and key_undo, cleared by field_choose, name_cursor_set, param_draw); bit 3 = a field is chosen: it blinks (lcd_service), the VALUE keys act on it (cleared by page_show on the play page and by memory_test); bit 0 = the partial is partial 2. Bits 1, 2, 4 are used by nothing. Kept with an edit program (T1_BF42)
+|field_value	equ	0fe4bh	; the value of the field's parameter: read from its cell by param_value, or the new value that param_value stores (page_flags.5); value_up / value_down count it between 0 and field_max [F]
+|field_param	equ	0fe4ch	; the field's entry B6:B800[5 x (page - BEH) + field]: a parameter number 00H-BDH (param_do: 00H-38H a partial's byte, 39H-6CH the common block, 6DH-9CH the patch block, 9DH-B1H a system setting, B2H-BDH the panel's cells behind the settings), a page number BEH-FDH (a menu item: key_enter shows that page), FFH none (page_field, field_choose, page_field_draw). On the two name pages the cursor keys count it through the name's characters (name_cursor_right) [F]
+|field_max	equ	0fe4dh	; the largest value of the parameter field_param, from param_max_tab / common_max_tab / patch_max_tab / setting_max_tab (param_do's five routines): value_up stops there; its high nibble selects the repeat rate of the VALUE keys (updown_rate): a parameter with a large range repeats faster [F]
+|field_undo	equ	0fe4eh	; the value the field's parameter had when the cursor came to it (param_read, by field_choose and name_cursor_set): key_undo stores it back [F]
+|field_format	equ	0fe4fh	; the display type of the parameter field_param, L:7960[parameter] (param_routine): below 3CH one of twelve special routines (L_3BAB), 3CH-44H a number format (show_number indexes L_3BE1 with it), 50H and up a list of names (show_name: L:7A1E, L:7BCE) [F]
+|blink_col	equ	0fe50h	; the column (0-39 line 1, 40-79 line 2) of the blinking field (lcd_service) [F]
+|blink_len	equ	0fe51h	; its length in characters [F]
+|xfer_job	equ	0fe54h	; the job that Enter starts (transfer_start: the index of the table transfer_job_tab): 00H Bulk Dump (bulk_dump), 01H Bulk Load (bulk_load), 02H Int -> Card, 03H Card -> Int, 04H Verify Card (Crd~Int chosen with CARD held), 05H / 06H Bulk Dump / Bulk Load one way (chosen with Data Transfer held): set by transfer_choose's four routines, its name shown by page_transfer_sure; 07H write the patch, 08H write the reverb type: set by key_write. The end-of-message routines take ACK and RQD only with 00H, WSD, DAT and EOD only with 01H; below 05H a cancelled transfer sends RJC (xfer_cancel) [F]
+|protect_once_flag	equ	0fe55h	; bit 0 = Memory Protect is off for one job: set by protect_once (Write at the question "Turn Protect off once ?"), cleared when a job has run (transfer_start) and by cancel_to_play; protect_test takes it as "the protect is off" [F] [E: runs panel, memcard]; the other bits are used by nothing in the panel and card code
+|bend_changed	equ	0fe56h	; the terms of the bend words that have to be made again: bit 0 = the upper tone's aftertouch term, bit 1 = its bender term, bit 2 / 3 the same for the lower tone. Set in the main code only (no interrupt handler reaches a writer: a search over the trace) by the MIDI handlers (midi_data1, bender_store, bender_store_voice, cc_data_msb, bender_restore) and the controller resets: 23 sites, bits 0-3 only, worked off and cleared by bend_update once per pass of the main loop [F]
+|chase_pos	equ	0fe58h	; {1} the chase queue's position 0 ... chase_count: the entries in front of it have been played in this round of chase_clock_hi; chase_insert puts a new entry here (then + 1), chase_play moves it on, chase_drop_at moves it down [F]
+|chase_ons	equ	0fe59h	; {1} the note-on entries in the chase queue (chase_queue_note + 1, at most 50; chase_delete - 1; chase_clear 0) [F]
+|job_tries	equ	0fe5ah	; the tries a job of the table transfer_job_tab has left: 4 at its start (transfer_start, L:36F6), counted down by patch_write_job, card_to_int_job, int_to_card_job and reverb_write_job when the compare behind a write fails; at 0 the page F9H "Verify Error" [F] [E: run memfail]
+|chase_count	equ	0fe5bh	; {1} the entries in the chase queue, 0-128 (chase_insert + 1; chase_delete - 1; chase_clear 0); bit 7 = full (chase_queue_note) [F]
+|chase_level	equ	0fe5ch	; {1} the patch's Chase Level as 0-255 (chase_play: scale_100_255 of tmp_chase_level), the factor of an echo's velocity (chase_entry_play); key_mode_set borrows the cell for the old key_mode_flags [F]
+|sep_channel	equ	0fe5dh	; the second receive channel 0-15 of the key modes Separate: the patch's offset 38 minus 1, or with OFF the setting set_sep_channel (sep_channel_set); sep_byte compares every status byte's low nibble with it [F]
+|chase_now	equ	0fe5eh	; {1} chase_clock_hi when chase_play last looked; the time stamp chase_insert gives a new entry (chase_time[]) [F]
+|tune_entry_lsb	equ	0fe62h	; the data entry LSB received for RPC 1 (master tune), FFH = none since the controller reset basic_ctrl_reset (cc_data_lsb, master_tune_set) [F]
+|tune_entry_msb	equ	0fe63h	; the data entry MSB received for RPC 1, FFH = none (cc_data_msb, master_tune_set) [F]
+|sep_status	equ	0fe64h	; the second channel's parser: the status being received, 90H / 80H / D0H / E0H / B0H without the channel, or 00H = drop data bytes (sep_byte; 00H from sep_reset and from the Data Transfer page, page_transfer_sure) [F]
+|sep_count	equ	0fe65h	; the second channel's parser: bit 0 = the first data byte is in sep_data1 [F]
+|sep_data1	equ	0fe66h	; the second channel's parser: the first data byte (key, controller number, bender LSB) [F]
+|IR_FE68	equ	0fe68h	; tick_int's requests to the main loop (tick_flags_serve): bit 2 = look at the MIDI LED, bit 4 = draw the page again, bit 5 = page keys, bit 6 = cursor keys, bit 7 = UP / DOWN [F]; bits 0, 1, 3 are not used in L:2000-27FF
+|IR_FE6A	equ	0fe6ah	; the page last shown of the group CCH ... D6H (page_remember); CCH from patch_select_dest at a patch selection [F]; L:469C goes back to it with the field IR_FE6B
+|IR_FE6B	equ	0fe6bh	; the cursor's field on the page IR_FE6A (L:4606 stores it, L:469C takes it); set to 00H, twice, by patch_select_dest (findings O19) [F]
+|IR_FE6C	equ	0fe6ch	; the page last shown of the group D7H ... E6H (page_remember); D7H from patch_select_dest [F]; L:46C2 goes back to it with the field IR_FE6D
+|IR_FE6D	equ	0fe6dh	; the cursor's field on the page IR_FE6C (L:4606, L:46BE) [F]; not preset by patch_select_dest, which clears IR_FE6B twice (findings O19)
+|voices_in_use	equ	0fe6eh	; {2} word: the voices in use by a MIDI note (one bit per voice): set by note_in_use at a note on, cleared at its note off unless the hold keeps it, and by in_use_clear / in_use_clear_released / in_use_upper_clear; 0 from voices_reset, voices_reset_silent, voice_tables_init, power_on_cells_init. Read by midi_led_off only: the MIDI LED [F]
+|voices_in_use_hi	equ	0fe6fh	; its high byte (voices 8-15) [F]
+|voices_sounding	equ	0fe70h	; {2} word: the voices that sound (one bit per voice): voice_loop adds the started ones (start_mask | start_mask2), voice_update takes out the released ones (release_mask); 0 from voices_silence_all, structure_setup and engine_init. Read by voice_update for the LFO restarts and to drop release requests for silent voices [F]
+|voices_sounding_hi	equ	0fe71h	; its high byte (voices 8-15) [F]
+|voices_starting	equ	0fe72h	; {2} word: the voices that start in this pass = start_mask | start_mask2 (voice_update); voice_loop's first pass shifts it out (voice_start per bit); engine_init clears it [F]
+|voices_starting_hi	equ	0fe73h	; its high byte (voices 8-15): voice_update tests it for the lower tone's LFO restart [F]
+|pitch_base	equ	0fe74h	; {2} word: the tuning added to every pitch, 1064H + master tune 0-339 (255 x 155H >> 8), LA32 pitch units; set at L:2884-2896 before each pass, read by partial_pitch (L:0F3D) [F]
+|bend_index	equ	0fe77h	; L_2049[16 * key mode + voice]: which of the nine bender words bend_word_lo / bend_word_hi the voice takes (voice_pitch_write, voice_start -> partial_pitch) [F]
+|cur_velocity	equ	0fe78h	; the velocity of the note being started (voice_start, from voice_velocity[voice]); read by partial_wave_word and the envelope starts [F]
+|cur_key	equ	0fe79h	; its key after key shift, relative to C4, signed, -48 ... +48 (voice_start, L:0592) [F]
+|pitch_tmp	equ	0fe7ah	; A kept across a compare in partial_pitch [F]
+|pitch_ctrl	equ	0fe7bh	; the CTRL low byte of the partial whose pitch is asked for (bit 7: PCM); partial_pitch shifts it out [F]
+|la32_int_ptr	equ	0fe7ch	; {2} word: the interrupt handler's pointer to the LA32 ramp word it writes, E000 / E200 + 2 * partial (la32_int only) [F]
+|la32_int_ptr_h	equ	0fe7dh	; its high byte [F]
+|cur_voice	equ	0fe7eh	; the voice 0-15 that the voice routines work on: voice_loop, voice_start, voice_pitch_write, voice_release, voice_silence and the EPROM's loops over voice_silence [F]
+|cur_partial	equ	0fe7fh	; 0 / 1: partial 1 / 2 of the tone being worked on; 2 after a loop over both [F]
+|rx_rd	equ	0fe84h	; {2} word, 0 ... 1FFH: the index of the next byte rx_read takes from rx_ring; equal to rx_wr = empty [F]
+|rx_wr	equ	0fe86h	; {2} word, 0 ... 1FFH: the index at which rx_ring_put stores the next byte [F]
+|tx_rd	equ	0fe88h	; byte: the index of the next byte tx_int sends from tx_ring; equal to tx_wr = empty [F]
+|tx_wr	equ	0fe89h	; byte: the index at which the sender stores (tx_msg, tx_msg_txch, tx_bytes, tx_byte): advanced by one instruction after the byte is in tx_ring; tx_int compares it with tx_rd. Main code writes, the handler reads [F]
+|start_mask	equ	0fe8ah	; {2} word: the voices given a note since the last pass (voice_start_req); voice_update makes voices_starting of it and clears it; voice_loop adds it to voices_sounding [F]
+|start_mask_hi	equ	0fe8bh	; its high byte
+|release_mask	equ	0fe8ch	; {2} word: the voices to release in this pass (voice_release_req, voice_release_unheld; FFFFH from voices_reset; a start in the same pass takes the bit out: voice_start_req); voice_update keeps only the voices that sound or start, voice_loop's third pass -> voice_release [F]
+|release_mask_hi	equ	0fe8dh	; its high byte
+|start_mask2	equ	0fe8eh	; {2} word: a second start mask: read by voice_update and voice_loop like start_mask, but **no instruction sets a bit**: only cleared (power_on_cells_init, voices_silence_all, voice_update, panel_notes_off) [F] (findings O50)
+|start_mask2_hi	equ	0fe8fh	; its high byte
+|led_div	equ	0fe90h	; tick_led adds 24H per tick; a carry (every 7.1 ticks) asks the main loop to look at the MIDI LED; L:5387 clears it when a message arrives [F]
+|msg_timer	equ	0fe91h	; ticks a message stays on the display: message_show sets 150, power_on 200; tick_message counts down; lcd_service ends the message at 0 [F]
+|blink_phase	equ	0fe92h	; tick_blink subtracts 3 per tick; its sign selects the text of the blinking field, every half turn (0.43 s) IR_FE37.1 is set [F]
+|updown_timer	equ	0fe93h	; ticks to the next repeat of UP / DOWN (tick_updown; loaded by updown_rate; 100 from page_show) [F]
+|cursor_timer	equ	0fe94h	; ticks to the next repeat of the cursor keys (tick_cursor_keys; loaded by keys_cursor_held from cursor_rate_tab) [F]
+|page_timer	equ	0fe95h	; ticks to the next repeat of ">>" / "<<" (tick_page_keys: 100, or 3 on page F2H) [F]
+|sensing_timer	equ	0fe96h	; tick_sensing adds 6 per tick while active sensing is on; rx_int clears it at every byte; a carry after 0.43 s is the time-out [F]
+|refresh_div	equ	0fe97h	; tick_refresh adds 19H per tick; its carry (every 10.24 ticks) lets one display refresh through [F]
+|msg_line1	equ	0fea0h	; {2} word: the 40 characters message_show sends as line 1; set by the message setters (L:4059 ...), by power_on and by the service modes [F]
+|msg_line2	equ	0fea2h	; {2} word: the same for line 2 [F]
+|rx_data1	equ	0fea4h	; the first data byte of the channel message being received (midi_data1): key, controller number, bender LSB; inside an exclusive message the command ID (sysex_cmd_take) [F]
+|rx_data2	equ	0fea5h	; the second data byte (midi_data2): velocity (00H for a note off), controller value, bender MSB; inside an exclusive message the body byte held back until the next one arrives, FFH = none yet (sysex_begin, sysex_cmd_take, sysex_body) [F]
+|rx_sum	equ	0fea6h	; the sum of the bytes of an exclusive message behind the command, the checksum included (sysex_cmd_take clears it, sysex_data adds): right if its low seven bits are 0 at the F7H (sysex_end_dat, sysex_end_rq1; not looked at for a DT1) [F]
+|rx_word_top	equ	0fea7h	; the two top bits of the exclusive address or size being received, in bits 7 / 6 (sysex_adr_msb, sysex_size_msb) [F]
+|rx_word_mid	equ	0fea9h	; its middle byte (sysex_adr_mid, sysex_size_mid) [F]
+|rx_count	equ	0feaah	; the parser's place in a message: for a channel message bit 0 = the first data byte is in rx_data1 (midi_data1 sets, midi_data clears); inside an exclusive message the index 0-9 of the header byte to come (sysex_data), then a count of body bytes (sysex_body); 00H at every status byte (midi_status) [F]
+|rx_status	equ	0feabh	; the running status: 00H = no message is being received, data bytes are dropped; 80H-EFH = a channel message: the status in the high nibble, in the low nibble the channel's distance above the basic channel, 0 for every channel with omni on (midi_status); F0H = inside an exclusive message whose header has fitted so far (sysex_begin). Every handler that rejects a message stores 00H; also written by the second parser copy L:5F19 [F]
+|
+|; work RAM C000H-DFFFH (IC23)
+|rx_ring	equ	0c000h	; {512} the MIDI receive ring, 512 bytes (C000-C1FF): written by rx_ring_put inside rx_int at index rx_wr, read by rx_read at rx_rd; holds MIDI bytes and the marks FDH / FEH / FFH (rx_int, rx_ring_put) [F]
+|tx_ring	equ	0c200h	; {256} the MIDI transmit ring, 256 bytes (C200-C2FF): read by tx_int at tx_rd; filled at tx_wr by the sender (tx_msg ... tx_byte), which waits while fewer bytes are free than it needs (tx_wait_room): 255 at most are in it [F]
+|midi_keys	equ	0c300h	; {16} [voice]: the key MIDI plays on the voice, bit 7 = MIDI does not hold it (key up, or the voice is the panel's): voice_take stores the key here and key | 80H in panel_keys (or the other way round for the panel's note); read by group_key_find, mono_note_off, voice_find_free, source_release, hold_release. voice_tables_init sets bit 7 in all [F]
+|panel_keys_m1	equ	panel_keys-1	; panel_keys - 1: in_use_upper_clear indexes it with 8 ... 1 (L:5DEF): panel_keys[7 ... 0] [F]
+|panel_keys	equ	0c310h	; {16} [voice]: the key of the panel's note (VALUE on the play page) on the voice, bit 7 = the panel does not hold it; voice_take writes the key here for both sources (bit 7 for MIDI's), so panel_keys & 7FH is the voice's last key whoever played it: voice_start reads it (L:0626) [F]
+|voice_velocity	equ	0c320h	; {16} [voice]: the velocity of the voice's note (voice_take, chase_mono_on); cleared by voices_init, read by voice_start and penv_note_setup [F]
+|W_C32F	equ	free_list-1	; the base of free_list for an index from 1: the EPROM's init stores A into W_C32F[A], A = 16 ... 1 (L:22CC) [F]. Written as an expression so that model/tools/fwsrc.py interface counts the use as one of the array (C32FH itself is voice_velocity[15], the velocity of voice 15, which that loop does not touch)
+|free_list	equ	0c330h	; {16} the free voices, a queue of voice + 1, 0 = empty: free_list_take takes the head (the voice free longest), free_list_put appends, free_list_remove takes one out. In Whole (group 2) one list of 16; else free_list[0 ... 7] the upper voices' and free_list_lower the lower's. voice_tables_init: 1 ... 16 [F]
+|free_list_lower	equ	0c338h	; {8} the second half of free_list: the lower voices' free list (group 1) [F]
+|lcd_shadow1	equ	0c340h	; {40} line 1 of the display as the page code writes it, 40 characters; lcd_service sends it when IR_FE37.7 is set [F]
+|lcd_shadow2	equ	0c368h	; {40} line 2 (C368-C38F): the same with IR_FE37.6 [F]
+|W_C38F	equ	key_state-1	; key_state - 1: the key scan key_scan indexes the state bytes with B = 8 ... 1 [F]
+|key_state	equ	0c390h	; {8} [8]: the key matrix as last scanned, one byte per scan line, a pressed key = 0 (key_state_init: FFH; key_scan updates it and reports changes; key_is_down tests one key) [F]
+|W_C394	equ	key_state+4	; scan line 4: Exit, Edit, Write, Enter in bits 0-3 (power_on_keys reads it as a whole) [F]
+|scratch_text	equ	0c398h	; {18} C398-C3A9: the panel's scratch text: number3 and number_signed put a sign and two digits here, note_name a note's name (built backwards from W_C39B), shadow_char its one character, patch_no_show two digits, name_chars the 10 or 18 characters of a name; shadow_text copies it into the shadow at once [F]
+|W_C39B	equ	scratch_text+3	; byte 3 of the scratch text scratch_text: note_name builds a note's name downwards from here; the unreached control change sender L:5645 would fill four bytes downwards from here too [F]
+|tx_addr_buf	equ	0c3c0h	; {3} the three address bytes of a data set being sent, made from xfer_addr by tx_address and put into the ring from here [F]
+|reverb_error	equ	0c3c3h	; what bank 4's reverb set-up B4:ADD5 returned at power-on: 00H good; else test_mode_enter shows "Reverb Error" [F]
+|syn_chip_error	equ	0c3c4h	; what engine_init returned: FFH if the LA32's /INT was low at the end of its set-up -> "Syn Chip Err" [F]
+|chorus_error	equ	0c3c5h	; what bank 4's chorus set-up B4:AF35 returned -> "Chorus Error" [F]
+|page_state_tmp	equ	0c3c6h	; {10} the ten page cells disp_page-FE51 while page_redraw draws the page again: saved before, put back behind (the drawing moves disp_field and field_param) [F]
+|page_state_prev	equ	0c3d0h	; {10} the ten page cells of the page before: saved by page_state_save at every page change (page_show, page_show_unremembered), put back by page_back; byte 0 = that page (L:4A19 reads it) [F]
+|keys_basic	equ	0c3dah	; {16} the keys down on the basic channel, a bitmap of 128 keys (key_bitmap_set: byte key >> 3, bit 7 - key & 7); cleared by keys_clear_basic; read by keys_down_basic (midi_led_off, chase_last_key_up) [F]
+|keys_sep	equ	0c3eah	; {16} the same for the second channel (key_down_sep, keys_clear_sep, keys_down_sep) [F]
+|tmp_upper_p1	equ	0c400h	; {64} temporary area: upper partial 1, 64 bytes (PP_ offsets). C400 + n = exclusive address offset n: L:5793 [F], MIDI impl. 4.2 [M]
+|tmp_upper_p2	equ	0c440h	; {64} upper partial 2 [F][M]
+|tmp_upper_common	equ	0c480h	; {64} upper common, 64 bytes (CP_ offsets) [F][M]
+|tmp_upper_structure	equ	tmp_upper_common+CP_STRUCTURE	; structure number of the upper tone, 0-6 = structures 1-7 [M]
+|tmp_upper_pmod_depth	equ	tmp_upper_common+CP_PMOD_LFO_DEPTH	; upper common + CP_PMOD_LFO_DEPTH: pitch modulation LFO depth 0-100 (lfo_tick, lfo1_key_sync_upper) [F][M]
+|tmp_upper_pmod_lever	equ	tmp_upper_common+CP_PMOD_LEVER	; {2} lever sensitivity, with the aftertouch sensitivity behind it (lfo_tick) [F][M]
+|tmp_upper_lfo1	equ	tmp_upper_common+CP_LFO1_WAVEFORM	; {12} the three LFOs' parameters, 4 bytes each: waveform, rate, delay time, sync (lfo_tick, lfo_restart_upper) [F][M]
+|tmp_upper_lfo1_sync	equ	tmp_upper_common+CP_LFO1_WAVEFORM+3	; upper LFO-1's sync, 0 OFF, 1 ON, 2 KEY: the EPROM's voice update compares it with 2 before lfo1_key_sync_upper (L:28E3, L:2908) [F][M]
+|tmp_upper_low_eq	equ	tmp_upper_common+CP_LOW_EQ_FREQ	; {2} the upper tone's Low EQ: frequency 0-15 (63 Hz ... 840 Hz), then gain [M: D-50 MIDI impl. p. 10; D-550 MIDI impl., owner's manual PDF 127]; compared as two bytes by effects_update [F]
+|tmp_upper_low_eq_gain	equ	tmp_upper_common+CP_LOW_EQ_GAIN	; its second byte: Low EQ gain 0-24 (-12 ... +12 dB) [M]
+|tmp_upper_high_eq	equ	tmp_upper_common+CP_HIGH_EQ_FREQ	; {3} the upper tone's High EQ: frequency 0-21 (250 Hz ... 9.5 kHz), Q 0-8, gain 0-24 [M: both documents print offset 39 as "Low EQ Frequency" with the high band's 22 values: findings D12]; compared as three bytes by effects_update [F]
+|tmp_upper_chorus	equ	tmp_upper_common+CP_CHORUS_TYPE	; {4} the upper tone's chorus: type 0-7, rate, depth, balance 0-100 [M: D-50 MIDI impl. p. 10]; compared as four bytes by effects_update [F]
+|tmp_upper_pmute	equ	tmp_upper_common+CP_PARTIAL_MUTE	; {1} the upper tone's Partial Mute 0-3 [M]: bit 0 = partial 1 sounds, bit 1 = partial 2 sounds [F: partial_levels: a clear bit gives level 0]
+|tmp_upper_pbal	equ	tmp_upper_common+CP_PARTIAL_BALANCE	; {1} the upper tone's Partial Balance 0-100 [M]: higher = more of partial 2 [M: owner's manual PDF 63] [F: partial_levels]
+|tmp_lower_p1	equ	0c4c0h	; {64} lower partial 1 [F][M]
+|tmp_lower_p2	equ	0c500h	; {64} lower partial 2 [F][M]
+|tmp_lower_common	equ	0c540h	; {64} lower common [F][M]
+|tmp_lower_structure	equ	tmp_lower_common+CP_STRUCTURE	; structure number of the lower tone [M]
+|tmp_lower_pmod_depth	equ	tmp_lower_common+CP_PMOD_LFO_DEPTH	; the same four for the lower tone [F][M]
+|tmp_lower_pmod_lever	equ	tmp_lower_common+CP_PMOD_LEVER	; {2} the same for the lower tone [F][M]
+|tmp_lower_lfo1	equ	tmp_lower_common+CP_LFO1_WAVEFORM	; {12} the same for the lower tone [F][M]
+|tmp_lower_lfo1_sync	equ	tmp_lower_common+CP_LFO1_WAVEFORM+3	; (L:293B)
+|tmp_lower_low_eq	equ	tmp_lower_common+CP_LOW_EQ_FREQ	; {2} the lower tone's Low EQ: frequency 0-15 (63 Hz ... 840 Hz), then gain [M: D-50 MIDI impl. p. 10; D-550 MIDI impl., owner's manual PDF 127]; compared as two bytes by effects_update [F]
+|tmp_lower_low_eq_gain	equ	tmp_lower_common+CP_LOW_EQ_GAIN	; its second byte: Low EQ gain 0-24 (-12 ... +12 dB) [M]
+|tmp_lower_high_eq	equ	tmp_lower_common+CP_HIGH_EQ_FREQ	; {3} the lower tone's High EQ: frequency 0-21 (250 Hz ... 9.5 kHz), Q 0-8, gain 0-24 [M: both documents print offset 39 as "Low EQ Frequency" with the high band's 22 values: findings D12]; compared as three bytes by effects_update [F]
+|tmp_lower_chorus	equ	tmp_lower_common+CP_CHORUS_TYPE	; {4} the lower tone's chorus: type 0-7, rate, depth, balance 0-100 [M: D-50 MIDI impl. p. 10]; compared as four bytes by effects_update [F]
+|tmp_lower_pmute	equ	tmp_lower_common+CP_PARTIAL_MUTE	; {1} the lower tone's Partial Mute 0-3 [M]: bit 0 = partial 1 sounds, bit 1 = partial 2 sounds [F: partial_levels: a clear bit gives level 0]
+|tmp_lower_pbal	equ	tmp_lower_common+CP_PARTIAL_BALANCE	; {1} the lower tone's Partial Balance 0-100 [M]: higher = more of partial 2 [M: owner's manual PDF 63] [F: partial_levels]
+|tmp_patch	equ	0c580h	; {64} patch block (PT_ offsets); exclusive address offsets 0180-01BF: L:577E [F][M]
+|tmp_key_mode	equ	tmp_patch+PT_KEY_MODE	; key mode 0-8: Whole, Dual, Split, Separate, Whole-S, Dual-S, Split-US, Split-LS, Separate-S [M]
+|tmp_split_point	equ	0c593h	; the patch block's offset 19, Split Point 0-60 (C2 ... C7) [M: D-50 MIDI impl. p. 11]: split_side compares the key with it + 36 [F]
+|tmp_porta_mode	equ	tmp_patch+PT_PORTAMENTO_MODE	; Portamento Mode 0-2 = U, L, UL [M]; read by portamento_flags [F]
+|tmp_hold_mode	equ	tmp_patch+PT_HOLD_MODE	; Hold Mode 0-2 = U, L, UL [M]; read by hold_update [F]
+|tmp_upper_key_shift	equ	tmp_patch+PT_UPPER_KEY_SHIFT	; 0-48 = -24 ... +24 semitones [M]
+|tmp_lower_key_shift	equ	tmp_patch+PT_LOWER_KEY_SHIFT	; [M]
+|tmp_upper_fine_tune	equ	tmp_patch+PT_UPPER_FINE_TUNE	; 0-100 = -50 ... +50 [M]
+|tmp_lower_fine_tune	equ	tmp_patch+PT_LOWER_FINE_TUNE	; [M]
+|W_C59A	equ	0c59ah	; the patch block's offset 26, Bender Range 0-12 [M: D-50 MIDI impl. p. 11]: bender_range_set and sep_reset copy it into the tones' and channels' range cells [F]
+|tmp_after_bend_range	equ	tmp_patch+PT_AFTER_BEND_RANGE	; After Bend Range 0-24 = -12 ... +12 [M: p. 11]; after_bend_range reads it for the bend word's aftertouch term [F]
+|W_C59C	equ	0c59ch	; the patch block's offset 28, Portamento Time 0-100 [M: D-50 MIDI impl. p. 11]: porta_time_set and sep_reset copy it [F]
+|tmp_output_mode	equ	tmp_patch+PT_OUTPUT_MODE	; {1} Output Mode 0-3 (modes 1-4) [M: D-50 MIDI impl. p. 11; owner's manual PDF 47]; effects_update compares it with out_mode_now [F]
+|tmp_reverb_type	equ	tmp_patch+PT_REVERB_TYPE	; {1} Reverb Type 0-31 (1-32) [M]: 0-15 a record of rev_type_tab, 16-31 a record of the tone RAM or the card (reverb_type_load) [F]. Also read by reverb_source
+|tmp_reverb_balance	equ	tmp_patch+PT_REVERB_BALANCE	; {1} Reverb Balance 0-100 [M]; effects_update shifts it by the setting set_reverb into rev_bal_now [F]
+|tmp_total_volume	equ	tmp_patch+PT_TOTAL_VOLUME	; {1} Total Volume 0-100 [M]; volume_words [F]
+|tmp_tone_balance	equ	tmp_patch+PT_TONE_BALANCE	; Tone Balance 0-100 [M: D-50 MIDI impl. p. 11]; written by the controller set as Tone Balance (cc_tone_balance) [F]
+|tmp_chase_mode	equ	0c5a2h	; the patch block's offset 34, Chase Mode 0-2 (UL, ULL, ULU) [M: D-50 MIDI impl. p. 11]: chase_entry_keep [F]
+|tmp_chase_level	equ	0c5a3h	; the patch block's offset 35, Chase Level 0-100 [M: D-50 MIDI impl. p. 11]: chase_play scales it into chase_level [F]
+|tmp_chase_time	equ	tmp_patch+PT_CHASE_TIME	; Chase Time 0-100 [M]; read by tick_chase for the chase clock's rate [F]
+|tmp_tx_channel	equ	0c5a5h	; the patch block's offset 37, "MIDI Transmit Channel 0-16 (Basic CH, 1-16)" [M: D-50 MIDI impl. p. 11]: tx_channel_set makes tx_channel from it [F]
+|tmp_sep_channel	equ	0c5a6h	; the patch block's offset 38, "MIDI Separate Rcv Channel 0-16 (OFF, 1-16)" [M: D-50 MIDI impl. p. 11]: sep_channel_set makes sep_channel from it [F]
+|tmp_chase_switch	equ	0c5a8h	; the patch block's offset 40, "CHASE SWITCH" 0 OFF / 1 ON [M: D-550 MIDI impl., owner's manual PDF 128] (tmp_patch + PT_CHASE_SWITCH): chase_set writes it from P0.0 whenever the CHASE key, the controller of the setting "Chase" or a key mode change turns the function on or off; chase_from_patch takes it into P0.0 after a patch was loaded or a data set changed it [F]
+|tmp_porta_switch	equ	tmp_patch+PT_PORTA_SWITCH	; the patch block's offset 41, "MAIN CH PORTAMENTO SWITCH" 0 OFF / 1 ON [M: D-550 MIDI impl., owner's manual PDF 128] ("Extension (for future)" in the D-50's document): written by Bn 41H (cc_portamento) and from porta_switch_kept at a controller reset (basic_ctrl_reset); read by portamento_flags as the portamento switch [F]
+|tmp_sep_porta_switch	equ	0c5aah	; the patch block's offset 42, "SEP CH PORTAMENTO SWITCH" [M: D-550 MIDI impl., owner's manual PDF 128]: the second channel's Bn 41H writes it (sep_cc_portamento), sep_reset from sep_porta_switch_kept; taken for the upper voices when key_mode_flags.0 is set (porta_upper_set) [F]
+|settings	equ	0c5c0h	; {19} [19] (C5C0-C5D2): the system settings, the working copy of T1_BF00: tune / function and MIDI function data [S: service notes p. 10]; limits setting_max_tab, defaults settings_default_tab. Byte 0 = the master tune 0-100 (master_tune_set writes it from RPC 1), bytes 2-15 = the fourteen MIDI functions (set_aftertouch ... set_balance_cc, each named by the code that reads it; docs/firmware.md, "MIDI in"), byte 1 = set_reverb, byte 16 = the patch last selected [F]; bytes 17 and 18 are named by no instruction and by no page field (parameters AEH, AFH: page_field_tab), and their limit in setting_max_tab is 0, so settings_load accepts only 00H there [F] (spare bytes [F: no other reader, limit 0])
+|set_reverb	equ	settings+1	; the setting "Reverb" of the Tune page: 0 OFF, 1, 2, 3 [M: owner's manual PDF 23: "OFF (the entire reverb effect is cut), 1 (slight reverb effect), 2 (reverb effect cut to half), 3 (full reverb effect is obtained)"]: effects_update takes the patch's reverb balance as 0, a quarter, a half or whole (L:6537, L:665D) [F] [E: run fxparam]
+|set_aftertouch	equ	settings+2	; MIDI function "After Touch", 0 Off / 1 On: channel pressure is taken (midi_data1; the second channel: sep_pressure) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|set_bender	equ	settings+3	; MIDI function "Bender" 0 / 1 (bender_msg; sep_bender) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|set_modulation	equ	settings+4	; MIDI function "Modulation" 0 / 1 (cc_modulation; L:5C6C) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|set_volume	equ	settings+5	; MIDI function "Volume" 0 / 1 (cc_volume) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|set_hold	equ	settings+6	; MIDI function "Hold" 0 / 1 (cc_hold; hold_setting_changed, L:5CE4) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|set_portamento	equ	settings+7	; MIDI function "Portamento" 0 / 1: both the portamento time Bn 05H and the switch Bn 41H (cc_porta_time, cc_portamento; L:5CCD, L:5C80) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|set_prog_change	equ	settings+8	; MIDI function "Program Change" 0 / 1 (midi_data1) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|set_exclusive	equ	settings+9	; MIDI function "Exclusive": 0 Off, 1 On, 2 Patch Dump (bit 1: patch_dump): Off = no data set is stored and no request answered (sysex_body, sysex_end_rq1) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|set_omni	equ	settings+10	; MIDI function "Omni" 0 Off / 1 On: with it every channel counts as the basic channel for channel messages (midi_status). Written by the messages Omni On / Off (mode_omni_on, mode_omni_off). Bit 0 set also = the eight voice groups share one bender value even in mono mode (bender_upper, bender_lower) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|set_channel	equ	settings+11	; MIDI function "MIDI CH": the basic channel 0-15 = channel 1-16 (midi_status), also the device ID of exclusive messages (sysex_device) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|set_control	equ	settings+12	; MIDI function "Control": 0 B.CH, 1 G.CH (bit 0), 2 MdeOFF (bit 1): the channel of control messages in mono mode (ctrl_channel_test), Mono / Poly messages ignored (mode_mono, mode_poly) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|set_sep_channel	equ	0c5cdh	; byte 13 of the settings, MIDI function "Separate Mode Receive CH" 0-15: the second channel when the patch's own (offset 38) is OFF (sep_channel_set) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|set_chase_cc	equ	settings+14	; MIDI function "Chase": 0 Off, 1-30 = controller 66-95 switches the chase function (cc_chase) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|set_balance_cc	equ	settings+15	; MIDI function "Tone Balance": 0 Off, 1-28 = controller 0, 2, 3, 4, 8-31 sets the patch's Tone Balance (balance_cc makes the number, cc_tone_balance) [F][M: D-550 MIDI impl., owner's manual PDF 114]
+|W_C5D0	equ	settings+16	; the patch last selected: bit 6 = on the card, bits 5-0 the number (patch_load, patch_restore) [F]
+|protect_on	equ	0c5d5h	; byte 21 behind the settings = parameter B2H, "Protect" of the Tune page: 1 = ON, 0 = OFF (param_panel; the names list L:7BE0); set to 01H by power_on_cells_init at power-on ("Memory Protect is always ON when the unit is turned on" [M: owner's manual PDF 98]) and not kept in the tone RAM; tested by protect_test [F]
+|tcopy_card	equ	0c5d6h	; parameter B3H, Tone Copy's source memory: bit 0 = 1 the card (shown "I" / "C": copy_memory_show; set from the patch's card bit when the page is opened: page_tone_copy; INT / CARD: copy_memory_set); copy_tone puts it on P0.7 [F]
+|tcopy_source	equ	0c5d7h	; parameter B4H, Tone Copy's source: bits 6-4 the bank, 3-1 the number, bit 0 = 1 the lower tone (page_tone_copy: this patch and this tone; copy_bank_key, copy_number_key and the VALUE keys change it; copy_source_show shows it and copy_tone reads it) [F]
+|write_dest	equ	0c5d8h	; parameter B5H, Patch Write's destination: bit 6 = the card, bits 5-3 the bank, 2-0 the number (shown "I-11": show_write_dest; write_bank_key, write_number_key, write_dest_int / _card set it). A copy of settings+16 made by patch_select_dest when a patch is selected [F]; read by the write job (L:3716 ...)
+|rev_write_dest	equ	0c5d9h	; parameter B6H, Reverb Write's destination: bit 4 = the card, bits 3-0 the reverb type - 17 (shown "I-17" ... "C-32": show_rev_dest; rev_dest_int / _card, the VALUE keys). Bit 4 = the card bit of the patch selected (patch_select_dest) [F]; read by the job at L:39F9
+|copy_src_tone	equ	0c5dah	; the Copy page's field "From" tone: bit 0 = 0 UPPER, 1 LOWER (tone_copy_addr); the four fields are cleared when the page is opened (L:4823) and changed by its cursor [F]
+|copy_src_item	equ	0c5dbh	; the Copy page's source item 0-9: ALL, COMMON, Part-1 ALL / WG / TVF / TVA, Part-2 the same four (copy_src_ofs ... copy_len) [F]
+|copy_dst_tone	equ	0c5dch	; the Copy page's field "To" tone: bit 0 (tone_copy_addr) [F]
+|copy_dst_item	equ	0c5ddh	; the Copy page's destination item 0-3: ALL, COMMON, PART-1, PART-2 (copy_dst_ofs, tone_copy_check) [F]
+|chase_time	equ	0c600h	; {512} the chase function's queue: four arrays of 128 bytes (C600-C7FF), one byte per entry in each: chase_time the time stamp (chase_now when queued; chase_play plays the entry when chase_clock_hi comes round to it again), chase_key, chase_vel (0 = note off), chase_voice (bit 6 = the source MIDI, bit 3 = a lower voice). chase_insert puts entries in, chase_delete takes them out; cleared by chase_queue_clear [F]
+|chase_key	equ	0c680h	; {128} the chase queue's second array: the key (chase_insert) [F]
+|chase_vel	equ	0c700h	; {128} the chase queue's third array: the velocity, 0 = note off; chase_entry_play stores the echo's lower velocity back [F]
+|chase_voice	equ	0c780h	; {128} the chase queue's fourth array: the voice of the note, bit 6 = MIDI's (midi_keys) note, not the panel's; chase_entry_keep stores the echo's voice for the next round [F]
+|key_pitch_target	equ	0cb00h	; {32} [2 * voice], word: the pitch of the voice's key, 256 * semitones from C4 after key shift (voice_start, L:059D-05A2); portamento_tick moves key_pitch towards it. Also the first address of the EPROM's RAM clear (B6:81E3) [F]
+|key_pitch_target_h	equ	0cb01h	; its high byte [F]
+|W_CB10	equ	key_pitch_target+16	; key_pitch_target + 16: named only by the EPROM's init loop (B6:82DF, index 16 ... 1), which with B6:82DB clears CB01-CB20, one byte off the array; the area is cleared before (B6:81E3) (findings O11) [F]
+|key_pitch	equ	0cb20h	; {32} [2 * voice], word: the pitch partial_pitch multiplies by the key follow: key_pitch_target at once (voice_start) or gliding to it (portamento_tick, every 10.24 ms). Both sides under `di` [F]
+|key_pitch_h	equ	0cb21h	; its high byte [F]
+|W_CB30	equ	key_pitch+16	; key_pitch + 16: as W_CB10 (B6:82D7, with B6:82D3) [F]
+|voice_key	equ	0cb40h	; {16} [voice]: the key after key shift, semitones from C4, signed (voice_start, L:0594); read by penv_note_setup for the time key follow [F]
+|W_CB4E	equ	la32_ctrl_lo-2	; la32_ctrl_lo - 2 and
+|W_CB4F	equ	la32_ctrl_lo-1	; la32_ctrl_lo - 1 = la32_ctrl_hi - 2: the EPROM's init, index 2 * (32 ... 1) (B6:82FF, 8305)
+|la32_ctrl_lo	equ	0cb50h	; {64} [2 * LA32 partial number]: low byte of the CTRL word as written to the LA32 (voice_start, with the pan of voices 8-15 inverted); preset by bank 4's patch set-up (B4:AAC5, AAFF); read by voice_release and la32_int [F]
+|la32_ctrl_hi	equ	0cb51h	; its high byte (voice_start only; the EPROM's init stores 01H) [F]
+|penv_pitch	equ	0cb90h	; {32} [2 * voice], word: the pitch envelope's value in the LA32's pitch unit = penv_value >> 2; voice_start (level 0) and penv_voice write it, partial_pitch adds it for P-ENV mode (+) / (-) [F]
+|penv_pitch_h	equ	0cb91h	; its high byte [F]
+|penv_step	equ	0cbb0h	; {32} [2 * voice], word: what penv_voice adds to penv_value per 10.24 ms tick in the running segment, signed [F]
+|penv_step_h	equ	0cbb1h	; its high byte [F]
+|penv_target	equ	0cbd0h	; {32} [2 * voice], word: the level the running segment goes to, in penv_value's unit [F]
+|penv_target_h	equ	0cbd1h	; its high byte [F]
+|penv_value	equ	0cbf0h	; {32} [2 * voice], word: the pitch envelope's value, signed, 4 * the LA32's pitch unit (level 50 at velocity range 0 = 16380 = one octave) [F]
+|penv_value_h	equ	0cbf1h	; its high byte [F]
+|penv_time_ofs	equ	0cc10h	; {16} [voice]: (-key) >> (5 - P-ENV time key follow), added to every P-ENV time of the note; 0 for key follow 0 (penv_note_setup) [F]
+|penv_velo_factor	equ	0cc20h	; {16} [voice]: 65, (velocity + 65) / 2 or velocity + 2 for P-ENV velocity range 0, 1, 2: the factor of every P-ENV level (voice_start, penv_note_setup) [F]
+|W_CC2F	equ	penv_state-1	; penv_state - 1: the EPROM's init stores 05H with the index 16 ... 1 (B6:82E9); penv_voice turns that into 46H, stopped, in two ticks [F]
+|penv_state	equ	0cc30h	; {16} [voice]: the pitch envelope's state: bit 7 = begin segment n at the next tick, bit 6 = stopped, bits 2-0 = n (0-3). Written by voice_start (44H, 00H, 80H), voice_release (83H) and penv_voice, whose header has all values [F]
+|W_CC3F	equ	ramp0_seg-1	; ramp0_seg - 1: the EPROM's init stores 6 with the index 32 ... 1 (B6:82F3)
+|ramp0_seg	equ	0cc40h	; {32} [LA32 partial number]: segment of the file 0 ramp: 0-2 on the way to point 1-3, 3 to the sustain level and then held, 5 a release or silencing ramp, 6 arrived and at rest (the init value, B6:82F1) [F: la32_int]
+|W_CC5F	equ	ramp2_seg-1	; ramp2_seg - 1, the same (B6:82F7)
+|ramp2_seg	equ	0cc60h	; {32} the same for the file 2 ramp; la32_int reads both as ramp0_seg[partial + 32 * file bit] [F]
+|tvf_env_scale	equ	0cc80h	; {32} [LA32 partial number]: TVF envelope scale, (depth * velocity and key factor) / 64; (scale * level) / 256 is a file 0 level (tvf_env_start) [F]
+|tvf_time_ofs	equ	0cca0h	; {32} [LA32 partial number]: key >> (5 - TVF time key follow), taken off every TVF envelope time (tvf_env_start) [F]
+|tva_base	equ	0ccc0h	; {32} [LA32 partial number]: the level the TVA envelope's levels are added to: TVA level + 31, velocity, bias (tva_env_start) [F]
+|tva_time_ofs	equ	0cce0h	; {32} [LA32 partial number]: the key term of the TVA time key follow, taken off times 2-5 (tva_env_start) [F]
+|W_CCFF	equ	voice_busy-1	; voice_busy - 1: the EPROM indexes it with 16 ... 1 (L:2870, B4:AA24, B6:82E3)
+|voice_busy	equ	0cd00h	; {16} [voice]: one bit per ramp still running down after voice_silence: bits 0 / 1 file 0 of partial 1 / 2, bits 2 / 3 file 2; cleared by la32_int; voice_start and the EPROM (L:2870, B4:AA24, as W_CCFF[16 ... 1]) wait for 0 [F]
+|lfo_phase	equ	0cd10h	; {12} 6 words, [2 * (LFO-1 ... 3 of the upper tone, then of the lower)]: the LFO's phase, counting down by lfo_rate_tab[rate] per 10.24 ms tick (lfo_tick). Behind it, 12 bytes apart each: lfo_out (CD1C), the delay / fade words (CD28), the random waveform's held values (CD34) [F]
+|lfo_phase_lower	equ	0cd16h	; lfo_phase + 6: the lower tone's three [F]
+|lfo_out	equ	0cd1ch	; {12} 6 words: the LFO's value after delay and fade-in, -4000H ... +3FFFH (lfo_fade_apply); read under `di` by pw_mod_word, tvf_mod_word, tva_mod_word [F]
+|lfo_out_h	equ	0cd1dh	; its high byte [F]
+|lfo1_raw	equ	0cd40h	; {4} 2 words [upper, lower tone]: LFO-1's waveform value before delay and fade, -8000H ... +7FFFH (lfo_tick). Behind it, 4 bytes apart each: the vibrato depth from the controllers (CD44), pmod_ctrl (CD48), pmod_lfo (CD4C), the programmed depth after the fade (CD50) [F]
+|lfo1_raw_lower	equ	0cd42h	; lfo1_raw + 2: the lower tone's [F]
+|pmod_ctrl	equ	0cd48h	; {4} [2 * tone], word: lfo1_raw * the depth from lever and aftertouch >> 16 (pmod_ctrl_word): partial_pitch adds it for LFO mode A&L. LA32 pitch units, at most +-2047 [F]
+|pmod_ctrl_h	equ	0cd49h	; its high byte; the EPROM's timer 1 handler walks the four words pmod_ctrl ... pmod_lfo + 2 from here and adds 1 to each negative one (L:27B8-27CC: ax_invert's ones' complement) [F]
+|pmod_lfo	equ	0cd4ch	; {4} [2 * tone], word: lfo1_raw * (programmed depth after LFO-1's delay + the controllers' depth) >> 16 (pmod_lfo_word): the vibrato, added by partial_pitch for LFO mode (+), taken off for (-) [F]
+|pmod_lfo_h	equ	0cd4dh	; its high byte [F]
+|start_wave_lo	equ	0cd54h	; {4} [2 * partial 0/1]: low byte of the LA32 WAVE word of the voice being started (written at L:0805 or L:06A3, read at L:072A) [F]
+|start_wave_hi	equ	start_wave_lo+1	; its high byte (written at L:08E7 or L:06AF, read at L:0734) [F]
+|partial_ctrl_lo	equ	0cd5ch	; {8} [2 * partial + 4 * tone]: low byte of the LA32 CTRL word of each of the four partials (partial_ctrl_set) [F]
+|partial_ctrl_hi	equ	partial_ctrl_lo+1	; its high byte [F]
+|pcm_wave_lo	equ	0cd64h	; {8} [2 * partial + 4 * tone]: WAVE word of a PCM partial, low byte (partial_ctrl_set) [F]
+|pcm_wave_hi	equ	pcm_wave_lo+1	; its high byte [F]
+|pitch_ofs_lo	equ	0cd6ch	; {4} [partial 0-3 = upper 1, upper 2, lower 1, lower 2]: pitch offset from C4 in 1/256 semitone, low byte (tone_values_derive) [F]
+|pitch_ofs_lo_u2	equ	pitch_ofs_lo+1
+|pitch_ofs_lo_l1	equ	pitch_ofs_lo+2
+|pitch_ofs_lo_l2	equ	pitch_ofs_lo+3
+|pitch_ofs_hi	equ	0cd70h	; {4} the same, high byte (signed semitones) [F]
+|pitch_ofs_hi_u2	equ	pitch_ofs_hi+1
+|pitch_ofs_hi_l1	equ	pitch_ofs_hi+2
+|pitch_ofs_hi_l2	equ	pitch_ofs_hi+3
+|structure_upper_now	equ	0cd74h	; {1} the structure in force for the upper voices: FFH from engine_init, then 00H, until the first patch set-up; written by structure_setup and effects_update, read by partial_ctrl_set [F]
+|hf_upper_now	equ	0cd75h	; {1} the high EQ frequency in force for the upper voices: the copy of the temporary area's byte that effects_update last acted on; eq_high_upper indexes eq_high_tab with 240 * this [F].
+|hq_upper_now	equ	0cd76h	; {1} the high EQ Q in force for the upper voices: the copy of the temporary area's byte that effects_update last acted on; + 20 * this [F].
+|hg_upper_now	equ	0cd77h	; {1} the high EQ gain in force for the upper voices: the copy of the temporary area's byte that effects_update last acted on; eq_high_gain_tab + 4 * this [F].
+|lf_upper_now	equ	0cd78h	; {1} the low EQ frequency in force for the upper voices: the copy of the temporary area's byte that effects_update last acted on; eq_low_tab + 16 * this (eq_low_upper) [F].
+|lg_upper_now	equ	0cd79h	; {1} the low EQ gain in force for the upper voices: the copy of the temporary area's byte that effects_update last acted on; eq_low_gain_tab + 4 * this [F].
+|cho_type_upper_now	equ	0cd7ah	; {1} the chorus type in force for the upper voices: the copy of the temporary area's byte that effects_update last acted on; cho_type_tab + 32 * this (chorus_upper, chorus_gains_upper) [F].
+|cho_rate_upper_now	equ	0cd7bh	; {1} the chorus rate in force for the upper voices: the copy of the temporary area's byte that effects_update last acted on; added to the record's rate bytes [F].
+|cho_depth_upper_now	equ	0cd7ch	; {1} the chorus depth in force for the upper voices: the copy of the temporary area's byte that effects_update last acted on; added to the record's depth bytes [F].
+|cho_bal_upper_now	equ	0cd7dh	; {1} the chorus balance in force for the upper voices: the copy of the temporary area's byte that effects_update last acted on; chorus_levels: the dry levels and the chorus return; the registers' gains in output mode 1 [F].
+|structure_lower_now	equ	0cd84h	; {1} the same for the lower voices (in Whole and Whole-S: the upper tone's) [F]
+|hf_lower_now	equ	0cd85h	; {1} the high EQ frequency in force for the lower voices: the copy of the temporary area's byte that effects_update last acted on; eq_high_lower indexes eq_high_tab with 240 * this [F]. In Whole and Whole-S the upper tone's value (L:63B6 ...)
+|hq_lower_now	equ	0cd86h	; {1} the high EQ Q in force for the lower voices: the copy of the temporary area's byte that effects_update last acted on; + 20 * this [F].
+|hg_lower_now	equ	0cd87h	; {1} the high EQ gain in force for the lower voices: the copy of the temporary area's byte that effects_update last acted on; eq_high_gain_tab + 4 * this [F].
+|lf_lower_now	equ	0cd88h	; {1} the low EQ frequency in force for the lower voices: the copy of the temporary area's byte that effects_update last acted on; eq_low_tab + 16 * this (eq_low_lower) [F].
+|lg_lower_now	equ	0cd89h	; {1} the low EQ gain in force for the lower voices: the copy of the temporary area's byte that effects_update last acted on; eq_low_gain_tab + 4 * this [F].
+|cho_type_lower_now	equ	0cd8ah	; {1} the chorus type in force for the lower voices: the copy of the temporary area's byte that effects_update last acted on; cho_type_tab + 32 * this (chorus_lower, chorus_gains_lower) [F].
+|cho_rate_lower_now	equ	0cd8bh	; {1} the chorus rate in force for the lower voices: the copy of the temporary area's byte that effects_update last acted on; added to the record's rate bytes [F].
+|cho_depth_lower_now	equ	0cd8ch	; {1} the chorus depth in force for the lower voices: the copy of the temporary area's byte that effects_update last acted on; added to the record's depth bytes [F].
+|cho_bal_lower_now	equ	0cd8dh	; {1} the chorus balance in force for the lower voices: the copy of the temporary area's byte that effects_update last acted on; chorus_levels: the dry levels and the chorus return; the registers' gains in output mode 1 [F].
+|key_mode_now	equ	0cd94h	; {1} the key mode in force (effects_update compares it with tmp_key_mode every pass; structure_setup stores it): the mask ROM reads it to let all 16 voices play the upper tone in Whole / Whole-S; the effect code tests `and #0FBH` = 0 for those two (whole_test) [F]
+|pbal_upper_now	equ	0cd95h	; {1} the upper tone's partial balance in force (partial_levels) [F]
+|pbal_lower_now	equ	0cd96h	; {1} the lower voices' partial balance in force; in Whole and Whole-S the upper tone's (L:651F) [F]
+|pmute_now	equ	0cd97h	; {1} the partial mutes in force: bit 0 / 1 = the upper tone's partial 1 / 2 sounds, bit 4 / 5 = the lower voices' (in Whole: the upper tone's byte in both halves) [F: effects_update L:647F, L:64DE; partial_levels]
+|tone_bal_now	equ	0cd98h	; {1} the tone balance in force, 0-100: higher = more of the upper tone (partial_levels: 4 * this and 4 * (100 - this), each at most 255); 50 in Whole and Whole-S, where it is not used [F]
+|out_mode_now	equ	0cd99h	; {1} the output mode in force, 0-3; 00H for one pass after the key mode became Whole or Whole-S (L:6290), then the patch's again (L:62D8): the level routines take mode 0 themselves when the key mode is Whole, so only out_mode_test's callers see the difference [F] [E: run fxparam]
+|rev_type_now	equ	0cd9ah	; {1} the reverb type in force: the one reverb_type_step loads in its state 5 [F]
+|rev_bal_now	equ	0cd9bh	; {1} the reverb balance in force, 0-100: the patch's, shifted by the setting set_reverb (rev_output_levels) [F]
+|total_vol_now	equ	0cd9ch	; {1} the total volume in force (volume_words) [F]
+|voice_partials_ptr	equ	0cda4h	; {2} word: the row of voice_partials in force (bank 4, B4:AA80; init B6:82B8) [F]
+|voice_partials_ptr_h	equ	0cda5h	; its high byte [F]
+|partial_voice_ptr	equ	0cda6h	; {2} word: the row of partial_voice in force (bank 4, B4:AA8E; init B6:82C3) [F]
+|partial_voice_ptr_h	equ	0cda7h	; its high byte [F]
+|partial_tva_level	equ	0cda8h	; {4} [partial 0-3]: TVA level + 31 - 1.5 * |velocity range| - (synth partial: resonance / 2), not below 0 (tone_values_derive) [F]
+|start_pitch_hi	equ	0cdach	; {2} [partial 0/1]: high byte of the PITCH word of the voice being started (L:0680), read by partial_wave_word (L:08D2) [F]
+|eq_started	equ	0cdafh	; {1} scratch of effects_update, per tone: bit 0 = the high EQ's machine was started in this pass, bit 1 = the low EQ's: a machine that was not started is stepped if it runs (L:6341, L:6418, L:65FA) [F]
+|smooth_group_swap	equ	0cdb0h	; 00H, or 20H when only the lower tone has ring modulation (bank 4's patch set-up, B4:AAA8, from smooth_swap_tab[row]): smooth_write xors it into the SMOOTH address, because voice_partials' row 2 puts the upper tone into LA32 groups 2, 3 [F]
+|tone_ring_bits	equ	0cdb1h	; bit 0 / 1: the upper / lower tone has ring modulation = the row number of voice_partials (bank 4, B4:AA67); smooth_write: such a tone's two groups get partial 1's words [F]
+|bank_saved	equ	0cdb2h	; P0 & E0H, the three bank bits as patch_bank_select found them; bank_restore puts them back. One writer, one reader, not nested [F]
+|volume_now	equ	0cdb3h	; {1} the copy of volume_upper that volume_words last used [F]
+|compare_buf	equ	0d000h	; {384} D000-D17F: the edited patch while Compare is on: compare_begin copies the temporary area C400-C57F here before it loads the patch as the memory has it; compare_end and compare_recall (Shift + Compare) copy it back. Byte 0 = FFH (set by power_on_cells_init at power-on) = nothing kept: compare_recall tests its bit 7, which no name character (0-63) has [F]
+|sep_modulation	equ	0d300h	; {5} what the second channel of the key modes Separate last sent, five bytes in the order of basic_modulation: modulation (sep_cc_modulation), portamento time 0-100 (sep_cc_porta_time), volume (7FH always: the channel has no volume message), aftertouch (sep_pressure), bender range (sep_cc_data_msb); preset by sep_reset (00H, the patch's time, 7FH, 00H, the patch's range). Each message also writes the upper tone's own cell (modulation_upper ...); these copies are for upper_from_basic / lower_from_basic, which give the upper tone one set or the other when the key mode changes [F: first level]
+|sep_porta_time	equ	0d301h	; its second byte: the portamento time [F]
+|sep_volume	equ	0d302h	; its third byte: 7FH (sep_reset) [F]
+|sep_aftertouch	equ	0d303h	; its fourth byte: the aftertouch [F]
+|sep_bender_range	equ	0d304h	; its fifth byte: the bender range 0-12; also written by bender_range_set with the patch's range [F]
+|sep_bender_lo	equ	0d305h	; {2} word: the bender value the second channel last sent, in the scale of bender_value_lo, centre 8000H (sep_bender; 8000H from sep_reset) [F]
+|sep_bender_hi	equ	0d306h	; its high byte [F]
+|basic_modulation	equ	0d308h	; {5} the controller values of the basic channel as last received, five bytes in the order of the tones' cells: modulation (cc_modulation), portamento time, volume, aftertouch, bender range; preset by the controller reset basic_ctrl_reset (00H, the patch's time, 7FH, 00H, the patch's range). upper_from_basic copies the five to modulation_upper ..., lower_from_basic to modulation_lower ... [F]; when: key_mode_set, when Separate ends (both tones then follow the basic channel) [F]. D300-D306 are the second channel's (L:5C6C ..., sep_reset)
+|basic_porta_time	equ	0d309h	; its second byte: the portamento time 0-100 (cc_porta_time; L:59CD) [F]
+|basic_volume	equ	0d30ah	; its third byte: the main volume (cc_volume) [F]
+|basic_aftertouch	equ	0d30bh	; its fourth byte: the channel pressure (midi_data1) [F]
+|basic_bender_range	equ	0d30ch	; its fifth byte: the bender range 0-12 (cc_data_msb; bender_range_set) [F]
+|basic_bender_lo	equ	0d30dh	; {2} word: the bender value of the basic channel as last received, centre 8000H (bender_store, bender_store_voice; 8000H from basic_reset); put back into the bender values by bender_restore, bender_eight_from_basic and bender_ninth_from_basic [F]
+|basic_bender_hi	equ	0d30eh	; its high byte [F]
+|after_term_upper	equ	0d310h	; {2} word: the upper tone's aftertouch term of the bend word: 2 x aftertouch x (After Bend Range - 12), signed, 1/256 semitone (after_bend_upper); read by bend_words_upper [F]
+|after_term_upper_h	equ	0d311h	; its high byte [F]
+|after_term_lower	equ	0d312h	; {2} word: the same for the lower tone (after_bend_lower, bend_words_lower) [F]
+|after_term_lower_h	equ	0d313h	; its high byte [F]
+|W_D315	equ	bender_term_lo-1	; the base of bender_term_lo for an index from 1 (L:309D, L:30DE) [F]
+|bender_term_lo	equ	0d316h	; {9} [voice group 0-8], low byte: the group's bender term of the bend word: bender range x (bender value - centre) / 128, signed, 1/256 semitone (bender_term_set, indexed 1-9 through W_D315); bend_word_set adds the aftertouch term. Cleared with the high bytes by bender_terms_clear [F]
+|bender_term_hi	equ	0d31fh	; {9} the same, high byte (bender_term_set, bend_word_set) [F]
+|W_D31E	equ	bender_term_hi-1	; the base of the high bytes, D31F-D327, for an index from 1 (L:3098, L:30E4) [F]
+|W_D3BF	equ	bend_word_lo-1	; the base of bend_word_lo for an index from 1 and
+|bend_word_lo	equ	0d3c0h	; {9} [bend_index 0-8]: the bend word of a group of voices, low byte: bender term + aftertouch term, -0C00H ... +0BFFH = -12 ... +12 semitones in 1/256 (bend_word_set, stored as W_D3BF[1-9]); read by partial_pitch for the parameter "Bender Mode" [F]
+|W_D3C8	equ	bend_word_hi-1	; of bend_word_hi: bend_word_set stores the bend word through them with the group 1-9 in B (L:30FF, L:3104); the mask ROM reads bend_word_lo / bend_word_hi [bend_index 0-8] (partial_pitch) [F]
+|bend_word_hi	equ	0d3c9h	; {9} the same, high byte [F]
+|W_D3D1	equ	bender_value_lo-1	; the base of bender_value_lo for an index from 1 (L:3083) [F]
+|bender_value_lo	equ	0d3d2h	; {9} [voice group 0-8], low byte: the bender's value, a word 0000H-FFFFH with the centre at 8000H: the 14 bits of a bender message x 4, (MSB << 9) or (LSB << 2) (bender_msg). bender_store stores group 0 (L:4D42) and, unless the key mode is Separate, group 8 (L:4D49); in mono mode with omni off bender_store_voice stores the group of the message's channel; bender_spread copies group 0 to groups 1-7 otherwise; bender_term_set reads it (indexed 1-9 through W_D3D1). Not Separate: groups 0-7 are the upper tone's, group 8 the lower tone's; Separate: the other way round [F]; the resets: bender_eight_centre / bender_ninth_centre (upper_reset, lower_reset choose by key_mode_flags.0), bender_eight_from_basic / bender_ninth_from_basic (key_mode_set), bender_restore (findings B5) [F]; the second channel's writer sep_bender [F]
+|W_D3DA	equ	bender_value_lo+8	; bender_value_lo + 8: the low byte of the ninth bender value (L:4D49). The same address is the base of the high bytes bender_value_hi for an index from 1: bender_term_set has it as `bender_value_hi-1` [F]
+|bender_value_hi	equ	0d3dbh	; {9} the same, high byte (L:4D52; group 8: W_D3E3, L:4D59) [F]
+|W_D3E3	equ	bender_value_hi+8	; bender_value_hi + 8: the high byte of the ninth bender value (L:4D59) [F]
+|rev_word1	equ	0dc00h	; {256} [2 * step], step = 00H-7FH: word 1 of each program step of the reverb chip (the step's 14-bit address), low byte first; bit 7 of the high byte is the mark: 0 = to send, 1 = sent. The reverb work area, of which the chip is a copy: filled from rev_work_image at power-on (reverb_init), written by the parameter code (a reverb type's record: L:60FB / L:6100), sent and marked by reverb_update; also written raw by reverb_work_store (findings D8) and by the chip test. Step 00H has no word: its first byte is rev_sent, its second is unused [F]
+|rev_sent	equ	rev_word1	; 00H = a word of rev_word1 / rev_word2 is marked "to send": every writer stores it behind its words (B4:B1A6), and it is 00H from the image, from engine_init (B6:8318) and from the chip test; FFH = none is (reverb_update, at its end). reverb_update does nothing while it is not 00H [F]
+|rev_word1_h	equ	rev_word1+1	; rev_word1 + 1: the high bytes, with the marks (reverb_update indexes both with 2 * step)
+|rev_word2	equ	0dd00h	; {256} [2 * step]: word 2 of each step (the coefficient: bits 13-12 exponent, bits 11-0 mantissa [D: mb87126.md, "Register writes"]), low byte first, bit 7 of the high byte the mark as in rev_word1. Bit 14 and the parity bit of the word on the wire are made when it is sent (reverb_update). Written by the parameter code: the EQ (through eq_hi_upper_steps ...), the levels, a reverb type's record (L:6118 / L:611D) [F]
+|rev_word2_h	equ	rev_word2+1	; rev_word2 + 1: the high bytes, with the marks
+|s10_word2	equ	rev_word2+2*10h	; the low byte of step 10H's second word: the lower voices' partial 2 level, stored by name by partial_levels [F]
+|s10_word2_h	equ	rev_word2+2*10h+1	; its high byte, with the mark
+|s21_word2	equ	rev_word2+2*21h	; the low byte of step 21H's second word: the chorus return of the lower voices, stored by name by cho_return_lower_off (and chorus_levels through its step list) [F]
+|s21_word2_h	equ	rev_word2+2*21h+1	; its high byte, with the mark
+|s30_word2	equ	rev_word2+2*30h	; the low byte of step 30H's second word: the lower voices' partial 1 level, stored by name by partial_levels [F]
+|s30_word2_h	equ	rev_word2+2*30h+1	; its high byte, with the mark
+|s36_word2	equ	rev_word2+2*36h	; the low byte of step 36H's second word: the dry gain behind the reverb balance (with step 76H), stored by name by rev_output_levels [F]
+|s36_word2_h	equ	rev_word2+2*36h+1	; its high byte, with the mark
+|s50_word2	equ	rev_word2+2*50h	; the low byte of step 50H's second word: the upper tone's partial 2 level, stored by name by partial_levels [F]
+|s50_word2_h	equ	rev_word2+2*50h+1	; its high byte, with the mark
+|s61_word2	equ	rev_word2+2*61h	; the low byte of step 61H's second word: the chorus return of the upper tone, stored by name by cho_return_upper_off (and chorus_levels) [F]
+|s61_word2_h	equ	rev_word2+2*61h+1	; its high byte, with the mark
+|s70_word2	equ	rev_word2+2*70h	; the low byte of step 70H's second word: the upper tone's partial 1 level, stored by name by partial_levels [F]
+|s70_word2_h	equ	rev_word2+2*70h+1	; its high byte, with the mark
+|s76_word2	equ	rev_word2+2*76h	; the low byte of step 76H's second word: the dry gain behind the reverb balance (with step 36H), stored by name by rev_output_levels [F]
+|s76_word2_h	equ	rev_word2+2*76h+1	; its high byte, with the mark
+|cho_word	equ	0de00h	; {168} [2 * i], i = 00H-53H: the chorus chip's 84 registers as the firmware last set them, twelve bits, low byte first; bit 7 of the high byte is the mark: 0 = to send. i = 00H-3FH: registers 80H-BFH, 40H-4FH: D0H-DFH, 50H / 51H: C0H / C1H, 52H / 53H: C4H / C5H (chorus_update). Filled from cho_work_image at power-on (chorus_init), written by bank 4's chorus code (B4:B9C2 / B9C7), sent and marked by chorus_update; DEA8-DEAE behind it are unused [F]
+|cho_word_h	equ	cho_word+1	; cho_word + 1: the high bytes, with the marks
+|cho_sent	equ	0deafh	; 00H = a word of cho_word is marked "to send" (B4:B9A4; and from the image), FFH = none is (chorus_update, at its end; it does nothing while this is not 00H) [F]
+|ctest_slot_ram	equ	0dec0h	; {57} the chip test's nineteen slots in RAM (DEC0-DEF8): ctest_slots (E:0040-0078) copied by chip_test (E:008B); the low image's vectors point here, RESET's excepted. Written only with /EA low; the main firmware does not name the cells [F]
+|W_DFFF	equ	0dfffh	; the last byte of the work RAM: power_on loads SP with this address; a push writes below SP, so the stack begins at DFFEH and DFFFH itself is never written [F]. Depth: docs/firmware-ram.md
+|
+|; tone RAM in the window 8000H-BFFFH (bank 0 / 1, IC24)
+|T1_BF00	equ	0bf00h	; {19} tone RAM, high bank (P0 = 4xH): the 19 system settings as the battery keeps them; `settings` is the working copy (settings_load, settings_default) [F]
+|T1_BF10	equ	T1_BF00+16	; its byte 16: the patch last selected (patch_load stores it at every patch change) [F]
+|edit_programs	equ	0bf40h	; {32} tone RAM: the eight edit programs, four bytes each: the page (BFH-E8H), the cursor's field, page_flags; the fourth byte is not used. Written by edit_program_store (Edit + Write + PATCH NUMBER n), read by edit_program_call; checked against edit_program_limits and preset from edit_program_defaults at power-on [F][M: owner's manual PDF 30]
+|T1_BF41	equ	0bf41h	; byte 1 of an edit program's record: the field 0-4 (the code indexes it with B = 4 x (n - 1)) [F]
+|T1_BF42	equ	0bf42h	; byte 2 of an edit program's record: page_flags, the page's flags [F]
+|
+|; memory card in the window (bank 2 / 3)
+|C2_8000	equ	08000h	; {32} the card's low half (P0 = 8xH), its first bytes: the header card_header that Int~Crd writes (card_header_write) and card_header_test compares (twelve bytes, "Roland D-50 ") [F]. A card has the tone RAM's layout from 8040H on (docs/firmware.md, "The memory")
+|C2_8010	equ	08010h	; with the card's low half in the window (bank 2): the 16 bytes a card program must hold, "D-50 Application", compared by the chip test's exit (ctest_exit E:0484); its entry is 8020 [F]
+|card_status	equ	0bfffh	; the card's high half (P0 = CxH), its last address: **not memory but a status byte**: bit 1 = a card is ready (card_ready), bit 0 = it may be written (card_writable); the test mode reads the same two bits (test_card: "Not Rdy" / "Prtcted") and forgives a read / write error at this address (ram_bank_test, L:4352) [F] [S: service notes PDF 11, the memory test's three answers]. Who makes the byte (IC27 from the connector's one status line CST?) and what its other bits read [O: board: the clone emulates the card (docs/system.md); T1 on the : no card, F8H; docs/firmware.md, "What the firmware requires of the card and of IC27"]
+|
+|; RAM in the window, tone RAM or card (the code runs with either selected)
+|WR_8000	equ	08000h	; the window's first byte with the tone RAM or the card selected, either half: the start of the high half's 15552 bytes in memory_copy / memory_compare (patches 37-64 and the reverb types); the test mode writes and reads the whole window from here (ram_bank_test, ram_bank_differ) and card_pattern_test reads the card through it [F]
+|WR_8040	equ	08040h	; the window at 8040H with the tone RAM or the card selected, low half: the first patch, behind the 64 bytes the card's header has its place in; the start of the low half's 16128 bytes in memory_copy / memory_compare [F]
+|
+|; LA32 (IC31), E000H-E7FFH: register offset = (A and 3FH) or ((A >> 8) and 7) << 6
+|LA32_E000	equ	0e000h	; the LA32: file 0 (ramp 0) of partial 0. Two bytes per partial, the files 100H apart: E000 ramp 0, E100 WAVE, E200 ramp 2, E300 PITCH, E400 CTRL, E500 SMOOTH; a read gives the interrupt status [D: la32_registers.md][S]
+|LA32_E200	equ	0e200h	; the LA32's file 2 (ramp 2) of partial 0, two bytes per partial [D: la32_registers.md]
+|LA32_E300	equ	0e300h	; the LA32's PITCH file [D]
+|LA32_E400	equ	0e400h	; the LA32's CTRL file, low byte of partial 0 (the chip test's handler indexes it with B) [D]
+|LA32_E401	equ	0e401h	; its high byte [D]
+|LA32_E500	equ	0e500h	; the LA32's SMOOTH file: three targets per 8-slot group, the groups 10H apart [D]
+|LA32_E530	equ	0e530h	; the SMOOTH file's group 3, target 0, low byte (LA32_E500 + 30H); written once by chip_test (E:00C3) with whatever A holds [F][D]
+|LA32_E531	equ	0e531h	; its high byte (chip_test E:00C7) [F]
+|LA32_E700	equ	0e700h	; LA32 control register 1C0 [D: la32_registers.md, "Bus interface"]; engine_init writes 55H
+|LA32_E701	equ	0e701h	; LA32 control register 1C1; engine_init writes E1H
+|LA32_E702	equ	0e702h	; LA32 control register 1C2; reverb_init (B4:ADD8) and engine_init write 00H
+|LA32_E703	equ	0e703h	; LA32 control register 1C3; reverb_init writes 00H (B4:ADDC), engine_init 110 ms later 60H (the file 2 level of a partial held in reset)
+|
+|; chorus MB87137 (IC8)
+|CHO_F000	equ	0f000h	; chorus chip MB87137 (IC8), write: the high byte of a register's value (its bits 11-8), the second of chorus_write's three writes [F] [D: mb87137.md, "CPU interface"]
+|CHO_F001	equ	0f001h	; write: the low byte, the third: the write that takes the word over [D: mb87137.md, "Write timing against the CPU's write strobe"]
+|CHO_F007	equ	0f007h	; write: the register number 80H-DFH, the first of the three; read: bit 7 = busy: chorus_write reads it in front of each write until it is 0, 256 times at most [F]; never seen set on the instrument [D: mb87137.md]
+|
+|; reverb port, gate array IC28
+|REV_F800	equ	0f800h	; the reverb port of the gate array IC28 (write only): the step number 00H-7FH, the first of a word's five writes (reverb_update writes it for every step it looks at, with or without data behind it). Also written, with a value that means nothing, behind every answer of the port and behind the reads of the status in reverb_init (B4:ADFD, AE3F, AE53, AF0D, AF14) [F]; it clears the status bits and leaves INT2 low [D: docs/firmware.md, "The effect chips", row R7]
+|REV_F801	equ	0f801h	; word 1 of the step, low byte [F]
+|REV_F802	equ	0f802h	; word 1, high byte: six bits (reverb_update masks the mark off) [F]
+|REV_F803	equ	0f803h	; word 2, low byte [F]
+|REV_F804	equ	0f804h	; word 2, high byte: bit 6 = 1, bit 7 = the parity (the five bytes together have an odd number of ones). **This write starts the transfer to the reverb chip**; the port answers with INTE1 and GA_F9BF bit 1 ("go on") or bit 0 ("again") [F] [D: mb87126.md, "Register writes"]
+|
+|; LCD buffer, gate array
+|LCD_F840	equ	0f840h	; {63} the gate array's LCD buffer, F840-F87E: first byte = an instruction for the display, the rest data (lcd_send, lcd_command) [D: hardware.md][F] lcd_char_at sends an instruction and one character [F]
+|LCD_F841	equ	0f841h	; the LCD buffer's first data byte (LCD_F840 + 1): where the senders copy a line or field in [F]
+|LCD_F87F	equ	0f87fh	; any write sends the LCD buffer; the end is reported by INTE1 with GA_F9BF.2 [D][F]
+|
+|; panel key matrix
+|KEY_F93F	equ	0f93fh	; the panel's key matrix behind the gate array IC28: a write latches the scan lines (bits 0-4 = S0-S4, a 0 selects a line; the firmware walks a 0 through all eight bits), a read gives the return lines R0-R7, 0 = a pressed key of a selected line [F: key_scan, the only user][S: service notes PDF 13, 14: 36 keys, a diode each, 15 k pull-ups]; docs/firmware.md, "The key matrix" and rows K1-K6
+|
+|; gate array status
+|GA_F9BF	equ	0f9bfh	; the gate array's status (IC28), read only: bit 0 = the reverb chip refused the last word ("again": its parity error output BUSY [S: service notes p. 6]), bit 1 = it took it ("go on"), bit 2 = an LCD send has ended (an event flag, cleared by the read; one report per read, INT2 low while one is pending; bits 3-7 read 0 [D: docs/system.md 4.1]). Read by ga_int into ga_status, by reverb_init (polled, B4:ADF9-AE4F) and once by lcd_init; bits 3-7 are never tested [D: hardware.md][F]

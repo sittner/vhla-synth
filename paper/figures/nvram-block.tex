@@ -1,0 +1,40 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The flash CPU and what it is wired to. Drawn by hand from docs/system.md 7.4.2 (the table of parts, "The save",
+% "The power-fail input", "The command channel"), hdl/flash_cpu/README.md 1, 2, 6 and 6.1 (the block's entities and
+% ports) and fw/flash/README.md "The modules". No content of any image.
+\begin{tikzpicture}[x=1cm, y=1cm]
+  % ---- the flash CPU block
+  \node[draw, thick, rounded corners=2pt, fill=faint!15, minimum width=66mm, minimum height=58mm] (blk) at (0.05,-0.25) {};
+  \node[font=\small\sffamily\bfseries, anchor=north] at (blk.north) {flash CPU};
+  \draw[bus] (0.12,1.2) -- (0.12,-2.6);
+  \node[chip, minimum width=27mm, minimum height=10mm] (core) at (-1.5,1.6) {NEORV32\\[-1pt]\scriptsize RV32IC, 98.304\,MHz};
+  \node[mem, minimum width=24mm, minimum height=10mm] (pram) at (1.6,1.6) {program RAM\\[-1pt]\scriptsize 12\,KiB, our C};
+  \draw[bus] (core) -- (pram);
+  \node[mem, minimum width=27mm, minimum height=8mm] (cnt) at (-1.5,0.3) {two write counters\\[-2pt]\scriptsize 32 bit; a timer};
+  \node[mem, minimum width=24mm, minimum height=8mm] (spi) at (1.6,0.3) {SPI master\\[-2pt]\scriptsize address gate, CRC32};
+  \node[mem, minimum width=27mm, minimum height=8mm] (reg) at (-1.5,-0.9) {card base, card\\[-2pt]register, settings};
+  \node[mem, minimum width=24mm, minimum height=8mm] (hr) at (1.6,-0.9) {HyperRAM client};
+  \node[mem, minimum width=27mm, minimum height=8mm] (chan) at (-1.5,-2.1) {command channel\\[-2pt]\scriptsize mailbox, page buffer 256\,B};
+  \node[mem, minimum width=24mm, minimum height=8mm] (pf) at (1.6,-2.1) {power-fail input\\[-2pt]\scriptsize filtered \SI{1}{ms}};
+  % ---- the flash and the memories (right)
+  \node[chip, minimum width=31mm, minimum height=10mm] (flash) at (7.2,0.3) {SPI flash, 8\,MiB\\[-1pt]\scriptsize bitstream, images, slot store};
+  \node[chip, minimum width=31mm, minimum height=10mm] (hram) at (7.2,-0.9) {HyperRAM, 8\,MiB\\[-1pt]\scriptsize copies, 64 cards, staging};
+  \node[mem, minimum width=31mm, minimum height=8mm] (brom) at (7.2,-2.3) {mask ROM, EPROM\\[-2pt]\scriptsize block RAM, second ports};
+  \draw[sigflow, <->] (spi.east) -- node[lbl, above, align=center] {SPI $\times$1, SCK\\through STARTUPE2} (flash.west);
+  \draw[sigflow, <->] (hr.east) -- node[lbl, above] {arbiter's 3rd port} (hram.west);
+  \draw[sigflow] ([yshift=-2mm]hr.east) -- ++(0.9,0) |- node[lbl, pos=0.75, below] {load at power-on} (brom.west);
+  % ---- the main CPU side (left)
+  \node[chip, minimum width=31mm, minimum height=10mm] (cpu) at (-7.5,1.6) {main CPU (\upd{} core)\\[-1pt]\scriptsize boot ROM, then the stock firmware};
+  \node[mem, minimum width=31mm, minimum height=8mm] (bus) at (-7.5,0.3) {bus decode\\[-2pt]\scriptsize tone RAM, card window, FC10--FC1F};
+  \draw[bus] (cpu) -- (bus);
+  \draw[ctl] (core.west) -- node[lbl, above] {reset hold, reboot} (cpu.east);
+  \draw[ctl] (bus.east) -- node[lbl, above] {store strobes} (cnt.west);
+  \draw[ctl] (reg.west) -- ++(-1.9,0) |- ([yshift=-1.5mm]bus.east);
+  \draw[ctl, <->] (chan.west) -| node[lbl, pos=0.25, below] {8 bit, polled} ([xshift=6mm]bus.south);
+  % ---- the power-fail line and the failure LED
+  \node[analog, minimum width=34mm, minimum height=8mm] (sup) at (2.0,-4.4) {supervisor (carrier)\\[-2pt]\scriptsize low when 5\,V $<$ 4.38\,V};
+  \draw[ctl] (pf.south |- sup.north) -- node[lbl, right] {J2-18} (pf.south);
+  \node[mem, minimum width=31mm, minimum height=8mm] (led) at (-1.9,-4.4) {MIDI MESSAGE LED\\[-2pt]\scriptsize 5.9\,Hz blink, XOR the CPU's pin};
+  \draw[ctl] (led.north |- chan.south) -- node[lbl, left] {failure state} (led.north);
+\end{tikzpicture}

@@ -1,0 +1,53 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The emulator d550emu as built: whose code each block is, how time couples them, what goes in and what comes out.
+% Drawn by hand from model/emu (d550.cpp, cpu78k3*.cpp, busq.h, decode.cpp, extint.h, sertx.h, la32/, mb87126_step.h,
+% mb87137_rom.h) and docs/firmware.md "Emulator"; the options are those of build/d550emu --help.
+% The output high pass: pole 1 - 1/256, 19.93 Hz, the clone's (model/emu/d550.cpp, the analog output coupling;
+% hdl/audio_out/README.md); 25 Hz before the treble refit.
+\begin{tikzpicture}[node distance=6mm and 8mm]
+  % CPU
+  \node[mem, minimum width=26mm] (dec) {decoder\\[-1pt]\scriptsize MAME's 78K/3 disassembler};
+  \node[chip, below=3mm of dec, minimum width=26mm] (exe) {execution\\[-1pt]\scriptsize semantics from NEC's manuals};
+  \node[mem, below=3mm of exe, minimum width=26mm] (cyc) {cycle mode\\[-1pt]\scriptsize bus / queue model, fitted};
+  \node[mem, below=3mm of cyc, minimum width=26mm] (per) {peripherals\\[-1pt]\scriptsize timers, serial, A/D, INTC,\\[-1pt]\scriptsize pin noise remover};
+  \begin{scope}[on background layer]
+    \node[draw, dashed, rounded corners=2pt, fit=(dec)(exe)(cyc)(per), inner sep=2.5mm,
+      label={[lbl]above:CPU \upd{} (ours)}] (cpu) {};
+  \end{scope}
+  % board
+  \node[chip, right=14mm of exe, minimum width=30mm] (board) {board model\\[-1pt]\scriptsize memory map, bank window,\\[-1pt]\scriptsize IC28 ports, LCD, keys, card};
+  \node[mem, above=5mm of board] (roms) {mask ROM, EPROM,\\[-1pt]RAM, tone RAM};
+  \node[chip, right=12mm of board] (la32) {\lathirtytwo\\[-1pt]\scriptsize Nuked-MT32, adapted};
+  \node[mem, above=5mm of la32] (pcm) {PCM ROMs};
+  \node[chip, below=9mm of la32] (rev) {reverb\\[-1pt]\scriptsize step machine (ours)};
+  \node[chip, below=9mm of board] (cho) {chorus\\[-1pt]\scriptsize ROM interpreter (ours)};
+  \node[analog, right=6mm of rev] (mix) {output stage\\[-1pt]\scriptsize 19.93\,Hz high pass,\\[-1pt]\scriptsize 32\,kHz};
+
+  \draw[bus] (exe.east) -- (board.west);
+  \draw[ctl] (dec) -- (exe);
+  \draw[ctl] (exe) -- (cyc);
+  \draw[ctl, <->] (board) -- (roms);
+  \draw[ctl] (board) -- node[lbl, above] {writes} (la32);
+  \draw[ctl] ([yshift=-3mm]la32.west) -- node[lbl, below] {/INT, status} ([yshift=-3mm]board.east);
+  \draw[ctl] (pcm) -- (la32);
+  \draw[ctl] (board) -- node[lbl, left] {port words} (cho);
+  \draw[ctl] (board.south east) -- (rev.north west);
+  \draw[sigflow] (la32) -- node[lbl, right] {4 words, 16 bit} (rev);
+  \draw[sigflow] ([yshift=1.5mm]rev.west) -- node[lbl, above] {send} ([yshift=1.5mm]cho.east);
+  \draw[sigflow] ([yshift=-1.5mm]cho.east) -- node[lbl, below] {return} ([yshift=-1.5mm]rev.west);
+  \draw[sigflow] (rev) -- (mix);
+
+  % time
+  \node[lbl, align=left, text width=34mm, above=2mm of pcm] (time) {time: the \lathirtytwo{} runs the slots;\\
+    the CPU catches up after each slot (46.875 states per sample)};
+
+  % inputs and outputs
+  \node[lbl, align=right, anchor=east] (in) at ($(cpu.west)+(-3mm,0)$) {MIDI script\\key script\\tone RAM, card\\A/D inputs\\fault options};
+  \draw[ctl] (in.east) -- (cpu.west);
+  \node[lbl, align=left, anchor=north west, text width=95mm] (out) at ($(cpu.south -| cho.west)+(0,-4mm)$) {logs:
+    \lathirtytwo, effect ports, LCD, MIDI out, bus cycles, board events, memory watch, calls and marks, coverage,
+    tone RAM / card writes, TxD pins; WAV};
+  \draw[ctl, dashed] (cpu.south) |- (out.west);
+  \draw[ctl, dashed] (mix.south) |- (out.east);
+\end{tikzpicture}

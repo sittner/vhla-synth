@@ -1,0 +1,4494 @@
+# fwann 1 irom.asm view L 0000-2000
+|; mask ROM uPD78312G-022, 0000-1FFF
+|;
+|; What is here: the CPU's two tables, tables of the sound engine, the reset
+|; entry (six bytes: the mask ROM has no other power-on code) and the first routines of the sound engine, the ones
+|; the EPROM calls for a voice. The EPROM is IC22; "the EPROM calls" means code in main.asm / bank4.asm / bank6.asm.
+|; What a sounding note needs, L:08FB-0FF7 with its patch at L:1971: the envelope starts (tvf_env_start,
+|; tva_env_start), the releases (tvf_env_release, tva_env_release), the LA32's interrupt handler (la32_int, with
+|; tvf_env_segment), the pitch (partial_pitch) and voice_silence.
+|; What moves while a note sounds, L:0FF8-1948. In the timer 1 handler, every 10.24 ms: portamento_tick,
+|; penv_tick (the pitch envelope) and lfo_tick (six LFOs and the pitch modulation words); in the voice update, once per
+|; pass of the main loop: the LFO restarts (lfo_restart_upper / _lower, lfo1_key_sync_upper / _lower) and smooth_write,
+|; the LA32's twelve SMOOTH words. The PITCH words come from partial_pitch, which reads what these routines leave in
+|; RAM.
+|; What lies behind the code, from L_1A26: rows of 00 / FF that nothing reads, the message lines, fill,
+|; two unreached jump stubs. What the EPROM may rely on, as one checked list: docs/firmware.md, "Power-on and the
+|; mask ROM's fixed interface" (make check-fw-interface).
+|
+|; rigid: the CPU reads its vector and CALLT tables at these addresses (manual 3.1)
+|
+|L_0000:
+|; Vector table. The CPU loads the PC from the word of the source it acknowledges [M: manual 3.1, Table 3-1, p. 3-2;
+|; default priorities and macro service: Table 5-2, p. 5-6]. Every word but RESET's points at its own 3-byte slot of
+|; the EPROM, L_2000 + 3 * (vector / 2) in main.asm, where the EPROM holds `br !handler` or FF FF FF [F]. The slots
+|; are fixed for the EPROM: `fixed` checks in d550.asm. A source whose slot is erased must never be acknowledged:
+|; FF is `CALLT [7EH]`, and the CALLT word at 007E is FFFF [F][M: 10-179].
+|; "masked" below: the source's interrupt control register keeps its reset value 47H (masked) [M: Table 7-1] because
+|; no instruction writes it, or is written with bit 6 set [F: every write to an xxIC register in the five files].
+dw L:0000 2 op1={reset_entry}	; 0000 RESET -> the mask ROM's own entry, the only vector that stays in the mask ROM [F]
+dw L:0002 2 op1={L_2003}	; 0002 NMI pin (nonmaskable): slot erased [F]; the pin has a pull-up and no source [S: system.md 3.2]
+dw L:0004 2 op1={L_2006}	; 0004 INTE0 (EXIF0), priority 4: slot = br !la32_int, the LA32's interrupt [F][D: la32_registers.md]
+dw L:0006 2 op1={L_2009}	; 0006 INTE1 (EXIF1), priority 5: slot = br !ga_int, gate array IC28 "INT2": effect port / LCD done [F][S]
+dw L:0008 2 op1={L_200C}	; 0008 INTE2 (EXIF2), priority 6: slot erased, but EXIC2 = 07H at L:2269 enables it [F]: findings S3
+dw L:000A 2 op1={L_200F}	; 000A watchdog timer (nonmaskable): slot erased; WDM is never written, the watchdog does not run [F][M: 4.6.3]
+dw L:000C 2 op1={L_2012}	; 000C time base counter (TBF), priority 14: slot erased; masked (TBIC never written) [F]
+dw L:000E 2 op1={L_2015}	; 000E timer unit (TMF0), priority 7: slot = br !tick_int, the 10 ms tick [F][D: hardware.md]
+dw L:0010 2 op1={L_2018}	; 0010 timer unit (TMF1), priority 8: slot = br !timer1_int [F]
+dw L:0012 2 op1={L_201B}	; 0012 timer unit (TMF2), priority 9: slot erased; masked (TMIC2 never written) [F]
+dw L:0014 2	; 0014 no source in the manual [M]
+dw L:0016 2	; 0016 no source in the manual [M]
+dw L:0018 2	; 0018 no source in the manual [M]
+dw L:001A 2 op1={L_201E}	; 001A count unit (CRF00), priority 0: slot erased; masked (only CRIC00.7, the request flag, is cleared: B6:8313) [F]
+dw L:001C 2 op1={L_2021}	; 001C count unit (CRF01), priority 1: slot erased; masked (CRIC01 never written) [F]
+dw L:001E 2 op1={L_2024}	; 001E count unit (CRF10), priority 2: slot erased; masked (CRIC10 never written) [F]
+dw L:0020 2 op1={L_2027}	; 0020 count unit (CRF11), priority 3: slot erased; masked (CRIC11 = 47H at L:225B) [F]
+dw L:0022 2 op1={L_202A}	; 0022 serial reception error (SEF), priority 10: slot = br !rx_error_int (MIDI in) [F]
+dw L:0024 2 op1={L_202D}	; 0024 serial reception completion (SRF), priority 11: slot = br !rx_int (MIDI in) [F]
+dw L:0026 2 op1={L_2030}	; 0026 serial transmission completion (STF), priority 12: slot = br !tx_int (MIDI out) [F]
+dw L:0028 2 op1={L_2033}	; 0028 A/D converter (ADF), priority 13: slot erased; masked (ADIC = 47H at L:2E92: the converter is polled) [F]
+dw L:002A 2	; 002A no source in the manual [M]
+dw L:002C 2	; 002C no source in the manual [M]
+dw L:002E 2	; 002E no source in the manual [M]
+dw L:0030 2	; 0030 no source in the manual [M]
+dw L:0032 2	; 0032 no source in the manual [M]
+dw L:0034 2	; 0034 no source in the manual [M]
+dw L:0036 2	; 0036 no source in the manual [M]
+dw L:0038 2	; 0038 no source in the manual [M]
+dw L:003A 2	; 003A no source in the manual [M]
+dw L:003C 2	; 003C no source in the manual [M]
+dw L:003E 2 op1={L_2036}	; 003E break instruction (BRK; taken also in the DI state [M: 5.1.4]): slot erased; no BRK in the firmware [F]
+|
+|L_0040:
+|; CALLT table, 32 words: `CALLT [addr5]` (opcodes E0-FF) calls the address in word 0040 + 2 * (opcode and 1FH)
+|; [M: 3.1 p. 3-2, 10-179]. No word is an address and the firmware has no CALLT: the table is unused [F]. The words
+|; are 0000 and FFFF in blocks of eight [F]: 00 where address bit 4 is 0, as the unused words of the vector table
+|; (0014-0018 FFFF, 002A-002E 0000, 0030-003C FFFF); the rows at L_1A26 follow the same kind of rule. Why [O: image: see
+|; L_1A26]. CCW.1 (TPF) would
+|; move both tables to 8000-807F [M]; CCW is never written [F].
+dw L:0040 2	; CALLT [40H]: unused [F]
+dw L:0042 2	; CALLT [42H]: unused [F]
+dw L:0044 2	; CALLT [44H]: unused [F]
+dw L:0046 2	; CALLT [46H]: unused [F]
+dw L:0048 2	; CALLT [48H]: unused [F]
+dw L:004A 2	; CALLT [4AH]: unused [F]
+dw L:004C 2	; CALLT [4CH]: unused [F]
+dw L:004E 2	; CALLT [4EH]: unused [F]
+dw L:0050 2	; CALLT [50H]: unused [F]
+dw L:0052 2	; CALLT [52H]: unused [F]
+dw L:0054 2	; CALLT [54H]: unused [F]
+dw L:0056 2	; CALLT [56H]: unused [F]
+dw L:0058 2	; CALLT [58H]: unused [F]
+dw L:005A 2	; CALLT [5AH]: unused [F]
+dw L:005C 2	; CALLT [5CH]: unused [F]
+dw L:005E 2	; CALLT [5EH]: unused [F]
+dw L:0060 2	; CALLT [60H]: unused [F]
+dw L:0062 2	; CALLT [62H]: unused [F]
+dw L:0064 2	; CALLT [64H]: unused [F]
+dw L:0066 2	; CALLT [66H]: unused [F]
+dw L:0068 2	; CALLT [68H]: unused [F]
+dw L:006A 2	; CALLT [6AH]: unused [F]
+dw L:006C 2	; CALLT [6CH]: unused [F]
+dw L:006E 2	; CALLT [6EH]: unused [F]
+dw L:0070 2	; CALLT [70H]: unused [F]
+dw L:0072 2	; CALLT [72H]: unused [F]
+dw L:0074 2	; CALLT [74H]: unused [F]
+dw L:0076 2	; CALLT [76H]: unused [F]
+dw L:0078 2	; CALLT [78H]: unused [F]
+dw L:007A 2	; CALLT [7AH]: unused [F]
+dw L:007C 2	; CALLT [7CH]: unused [F]
+dw L:007E 2	; CALLT [7EH]: unused [F]; the word a stray FF byte would call through (see L_0000)
+|; end rigid
+|
+|
+|L_0080:
+|; Twelve bytes that nothing in this firmware reads [F: no operand names 0080-008B] [E: no data read of them in the 16
+|; coverage runs (--watch-sum)]. They equal B4:AB18-AB23
+|; of the EPROM byte for byte [F], which bank 4's patch set-up reads (B4:AA92, AA9A, AAA4): four pairs, the LA32
+|; control registers 1C0 / 1C1 for the four combinations of ring / no ring in the two tones [D: la32_registers.md,
+|; "Bus interface"], then four more bytes. A copy the D-550's EPROM does not use; the D-50's v2.22
+|; does not either: no traced instruction of its EPROM names 0080H-008BH as data (only its `br !0080H` at image 2163,
+|; the chip test's entry, as L:21B3 here), and its bank 4 has the same twelve bytes at B4:AB18 [F: the D-50's v2.22 image].
+|; (The label is here because L:21B3 `br !0080H` names the address: with /EA low it is chip_test.)
+db L:0080 12
+|
+|dist_speed_tab:
+|; Level distance -> speed steps: entry n = 8 * log2(100 / n), rounded up from .65 (every entry for n = 1 ... 100 is
+|; floor(8 * log2(100 / n) + 0.35): checked by a script), entry 0 = 1 [F]. Eight speed steps double the
+|; rate of an LA32 ramp [D: la32_registers.md, "Register files"], so a ramp over n levels that is this many steps
+|; slower takes as long as one over 100: the envelope times do not depend on the distance. Index: a level
+|; difference 0-100 (scaled for the TVF). Readers: tva_env_start (L:0A5A), la32_int (L:0D1B), tvf_env_segment
+|; (L:0D6C), tvf_env_start (L:19F0); and the two releases, which do not use what they read (L:0AE8, 0B53: findings S4).
+db L:008C 16
+db L:009C 16
+db L:00AC 16
+db L:00BC 16
+db L:00CC 16
+db L:00DC 16
+db L:00EC 5
+|
+|voice_partials:
+|; The LA32 partial numbers of each voice: 4 rows of 32 bytes, [2 * voice + i] = the partial number (0-31) of
+|; partial i + 1 of the voice [F: voice_start, voice_pitch_write, voice_release, voice_silence walk it with VP].
+|; Row = (upper tone has ring modulation) + 2 * (lower tone has it): bank 4 makes the number from structure_bits
+|; (B4:AA55-AA6C), adds 32 * row to this address and keeps the pointer in voice_partials_ptr; the EPROM names the
+|; address at L:27D2 too [F]. A pair with ring modulation needs neighbouring slots n, n + 1 (the ring slot
+|; multiplies with the slot before it), a pair without is n, n + 8; the LA32's control registers 1C0 / 1C1 are set
+|; to the same choice [D: la32_registers.md, "Bus interface"; B4:AA92-AAA4]. Every row is a permutation of 0-31
+|; (checked by a script). The eight lines below are four rows.
+db L:00F1 16	; row 0, no ring: voices 0-7 = n, n + 8 from 0; voices 8-15 = n, n + 8 from 16 [F]
+db L:0101 16
+db L:0111 16	; row 1, upper tone ring: voices 0-7 = n, n + 1 from 0; voices 8-15 = n, n + 8 from 16 [F]
+db L:0121 16
+db L:0131 16	; row 2, lower tone ring: voices 0-7 = n, n + 8 from 16; voices 8-15 = n, n + 1 from 0 [F]
+db L:0141 16
+db L:0151 16	; row 3, both: voices 0-7 = n, n + 1 from 0; voices 8-15 = n, n + 1 from 16 [F]
+db L:0161 16
+|
+|partial_voice:
+|; The inverse of voice_partials, row for row: 4 rows of 32 bytes, [partial number] = 2 * voice + i (checked by a
+|; script) [F]. Bank 4 keeps the pointer to the row in force in partial_voice_ptr (B4:AA8E; the address is
+|; also named at L:27D5); read by la32_int (L:0C3D), which gets a partial number from the LA32 and needs the voice
+|; and the partial's block [F].
+db L:0171 16
+db L:0181 16
+db L:0191 16
+db L:01A1 16
+db L:01B1 16
+db L:01C1 16
+db L:01D1 16
+db L:01E1 16
+|
+|keyfollow_tab:
+|; Key follow, 17 words, index = 2 * the parameter value (PP_WG_PITCH_KEYFOLLOW 0-16; PP_TVF_KEYFOLLOW 0-14 uses the
+|; first 15) [F]. Word = |k| * 65536 / 3, rounded up (1 = 5555H); the sign is not in the table: the readers treat
+|; values 0-2 as negative (`cmp A,#06H` on the doubled index) [F]. Values of k: [M: MIDI impl. p. 10]. Readers:
+|; partial_pitch takes the word (L:0E99 / 0EA0, L:0EFC / 0F03); partial_wave_word (L:084E, 085E, 0876) takes the high
+|; byte only, keyfollow_tab+1, where 1 = 55H = 85 [F]. A third, because partial_pitch multiplies a pitch in 1/256
+|; semitone (3072 per octave) by it and then by 4: 4/3 of the value is the LA32's 4096 per octave [F][D: PITCH].
+dw L:01F1 2	; 0: -1 [M]
+dw L:01F3 2	; 1: -1/2 [M]
+dw L:01F5 2	; 2: -1/4 [M]
+dw L:01F7 2	; 3: 0 [M]
+dw L:01F9 2	; 4: 1/8 [M]
+dw L:01FB 2	; 5: 1/4 [M]
+dw L:01FD 2	; 6: 3/8 [M]
+dw L:01FF 2	; 7: 1/2 [M]
+dw L:0201 2	; 8: 5/8 [M]
+dw L:0203 2	; 9: 3/4 [M]
+dw L:0205 2	; 10: 7/8 [M]
+dw L:0207 2	; 11: 1 [M]
+dw L:0209 2	; 12: 5/4 [M]
+dw L:020B 2	; 13: 3/2 [M]
+dw L:020D 2	; 14: 2 [M]
+dw L:020F 2	; 15: s1 (pitch only): 1 + 19 / 21845, slightly stretched [M]
+dw L:0211 2	; 16: s2 (pitch only): 1 + 92 / 21845 [M]
+|
+|lfo_rate_tab:
+|; Rate table, 101 words (the low bytes from here, the high bytes from lfo_rate_tab_h), index 2 * n: entry n =
+|; min(3FFFH, round(16 * 2^(n / 10))): all 101 entries checked by a script (rounding down misses 46) [F].
+|; It doubles every 10 steps. Reader: lfo_tick, twice: the phase step of an LFO per 10.24 ms tick with n = the LFO's
+|; rate (L:1523 / 1528: 16 = a period of 41.9 s, 3FFFH = 41 ms), and the step of the delay counter with n = 100 - delay
+|; time (L:15B1 / 15B6) [F].
+db L:0213 1
+|
+|lfo_rate_tab_h:
+|; lfo_rate_tab from its second byte on: the label for the high bytes (see there) [F]
+db L:0214 16
+db L:0224 16
+db L:0234 16
+db L:0244 16
+db L:0254 16
+db L:0264 16
+db L:0274 16
+db L:0284 16
+db L:0294 16
+db L:02A4 16
+db L:02B4 16
+db L:02C4 16
+db L:02D4 9
+|
+|walking_zero:
+|; Eight bytes with one bit clear: bit n in entry n [F]. partial_ctrl_set makes a two-bit mask out of two
+|; neighbours (entry xor the next: L:0464 / 0468); la32_int (L:0C76) reads single entries to clear a bit of voice_busy.
+db L:02DD 8
+|
+|structure_bits:
+|; What the two partials of a tone are, by structure number (CP_STRUCTURE, 0-6 = structures 1-7): bits 1-0 partial
+|; 1, bits 3-2 partial 2; in each pair bit 1 = PCM sound generator (0 = synthesizer), bit 0 = ring modulation [F:
+|; partial_ctrl_set turns them into CTRL bits 7 and 5]. Agrees with the D-550 owner's manual's table of structures,
+|; p. 63 [M]. Readers: partial_ctrl_set (L:047B), bank 4's patch set-up (B4:AA55, AA5B: bit 2, the ring bit).
+db L:02E5 1	; structure 1: S + S [M]
+db L:02E6 1	; structure 2: S + S, ring modulation [M]
+db L:02E7 1	; structure 3: P + S [M]
+db L:02E8 1	; structure 4: P + S, ring modulation [M]
+db L:02E9 1	; structure 5: S + P, ring modulation [M]
+db L:02EA 1	; structure 6: P + P [M]
+db L:02EB 1	; structure 7: P + P, ring modulation [M]
+|
+|pct_to_byte:
+|; A parameter value 0-100 as a byte 0-255: entry n = (256 * n + 50) / 100 rounded down, 100 -> 255 (all 101
+|; entries checked against this formula) [F]. So 50, the centre of a -50 ... +50 parameter, is 80H.
+|; Readers: tone_values_derive, partial_wave_word (L:07E9), the EPROM (L:2888: master tune, settings).
+db L:02EC 16
+db L:02FC 16
+db L:030C 16
+db L:031C 16
+db L:032C 16
+db L:033C 16
+db L:034C 5
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; reset_entry  (L:0351)  where the CPU starts: switches the bus pins on and enters the EPROM
+|;   In       the CPU's state after reset [M: manual chapter 7, Table 7-1]: PSW = 00H (interrupts disabled, register
+|;            bank 0), SP undefined, MM = 30H (P4 an input port, P5 a port: no external bus), PM0 = FFH (P0.4 an
+|;            input, so R40 holds /EA high and 0000-1FFF is this ROM [S]), STBC = 2xH (fCLK = fXX / 8).
+|;   Out      MM = 07H; continues at L_2000 (the EPROM's first slot, `br !power_on`) and does not return [F]
+|;   Changes  nothing else: SP is still undefined; the EPROM sets it (L:20D9) and writes MM once more (L:20DD) [F]
+|;   Calls    -
+|;   Callers  the reset vector 0000 [M]. (The chip test's "Exit" re-enters the firmware at L_2000 directly, E:0493
+|;            and so do the unused slots of its own table. power_on's second MM write is needed on neither way: the chip test
+|;            runs with the 07H written here and no instruction of it writes MM [F]; why it is there [O: why].)
+|;   Runs     all 42 [E]
+|;   Notes    This is the reason the mask ROM must hold the reset entry: until MM is written the CPU cannot read the
+|;            EPROM [M: 8.1.1 "When RESET is input, the MM register is set to 30H; P47 to P40 are used as input port
+|;            (output high impedance)"]. L_2000 is fixed for the EPROM (d550.asm, `fixed`).
+|reset_entry:
+code L:0351 3	; MM2-0 = 111: P4 = AD0-7, P5 = A8-15, "expansion mode, 56K bytes"; PW1-0 = 00: no wait in an external cycle [M: Figure 8-2]
+code L:0354 3	; the EPROM's slot of the reset: br !power_on [F]
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; tone_values_derive  (L:0357)  from the tone parameters of the temporary area: per partial the pitch offset, the
+|;                               LA32 CTRL / WAVE bytes and a TVA level value
+|;   In       the temporary area tmp_upper_p1 ... tmp_patch (read only) [F]; the EPROM bank the caller has selected:
+|;            partial_ctrl_set reads the window (bank 6 at the one call site) [F]
+|;   Out      pitch_ofs_lo / pitch_ofs_hi [0-3]: for upper partial 1, 2, lower partial 1, 2 the word
+|;              256 * coarse + pct_to_byte(fine) - 2480H + pct_to_byte(tone fine tune) - 0080H
+|;            = the partial's pitch relative to C4 (coarse 36 [M]) in 1/256 semitone, signed [F]
+|;            partial_ctrl_lo / _hi, pcm_wave_lo / _hi [0, 2, 4, 6]: see partial_ctrl_set [F]
+|;            partial_tva_level [0-3] = TVA level + 31 - 1.5 * |TVA velocity range - 50| - (synth partial: resonance / 2),
+|;            0 if that is negative (halves rounded down) [F]. Read by tva_env_start (L:0A0B), which adds a
+|;            velocity term, takes the bias off and puts the envelope's levels on top: the 31 makes the largest
+|;            such sum 255, the LA32's full level [F: tva_env_start, Notes]
+|;   Changes  A, X, B, C, R4, R5 (by partial_ctrl_set), RP3, DE = tmp_lower_p1, cur_partial = 1, UF = 1, flags [F]
+|;   Calls    partial_ctrl_set, four times
+|;   Callers  L:2898, the EPROM's voice update voice_update, once per pass, before it starts or updates any voice
+|;            (voice_loop) [F]
+|;   Runs     all 42, every instruction [E] (L:0448-0449, the clamp at 0, in the run separate only)
+|;   Notes    Everything is recomputed on every pass, whether a parameter changed or not [F]. The code from the byte 0400H on
+|;            is also data: L:16DC reads the bytes 0400-0601 as random numbers (findings O1); a change here changes
+|;            them. The label L_03FE exists only because that read is written `L_03FE+2`.
+|tone_values_derive:
+code L:0357 4 op2={tmp_upper_fine_tune}	; the upper tone's fine tune, 0-100 [M]
+code L:035B 4 op2={pct_to_byte}	; -> 0-255, 50 -> 80H [F]
+code L:035F 1
+code L:0360 2	; AX = that byte as a word [F]
+code L:0362 3	; centre: -128 ... +127 = -1/2 ... +1/2 semitone in 1/256 [F]
+code L:0365 2	; RP3 = the tone's fine tune, added to both partials below [F]
+code L:0367 3 op2={tmp_upper_p1}
+code L:036A 3 op2={PP_WG_PITCH_FINE}
+code L:036D 4 op2={pct_to_byte}
+code L:0371 1	; X = fine as 0-255 [F]
+code L:0372 3 op2={PP_WG_PITCH_COARSE}	; AX = 256 * coarse (semitones [M]) + fine [F]
+code L:0375 3	; 2480H = 36 * 256 + 80H: coarse 36 (C4) with fine 50 gives 0 [F][M]
+code L:0378 2
+code L:037A 4 op1={pitch_ofs_hi}	; high byte: semitones, signed [F]
+code L:037E 1
+code L:037F 4 op1={pitch_ofs_lo}	; low byte: 1/256 semitone [F]
+code L:0383 3 op2={tmp_upper_p2}
+code L:0386 3 op2={PP_WG_PITCH_FINE}	; upper partial 2: the same [F]
+code L:0389 4 op2={pct_to_byte}
+code L:038D 1
+code L:038E 3 op2={PP_WG_PITCH_COARSE}
+code L:0391 3
+code L:0394 2
+code L:0396 4 op1={pitch_ofs_hi_u2}
+code L:039A 1
+code L:039B 4 op1={pitch_ofs_lo_u2}
+code L:039F 4 op2={tmp_lower_fine_tune}	; the lower tone's fine tune [M]: the same for the lower tone's two partials [F]
+code L:03A3 4 op2={pct_to_byte}
+code L:03A7 1
+code L:03A8 2
+code L:03AA 3
+code L:03AD 2
+code L:03AF 3 op2={tmp_lower_p1}
+code L:03B2 3 op2={PP_WG_PITCH_FINE}
+code L:03B5 4 op2={pct_to_byte}
+code L:03B9 1
+code L:03BA 3 op2={PP_WG_PITCH_COARSE}
+code L:03BD 3
+code L:03C0 2
+code L:03C2 4 op1={pitch_ofs_hi_l1}
+code L:03C6 1
+code L:03C7 4 op1={pitch_ofs_lo_l1}
+code L:03CB 3 op2={tmp_lower_p2}
+code L:03CE 3 op2={PP_WG_PITCH_FINE}
+code L:03D1 4 op2={pct_to_byte}
+code L:03D5 1
+code L:03D6 3 op2={PP_WG_PITCH_COARSE}
+code L:03D9 3
+code L:03DC 2
+code L:03DE 4 op1={pitch_ofs_hi_l2}
+code L:03E2 1
+code L:03E3 4 op1={pitch_ofs_lo_l2}
+code L:03E7 2	; UF = 0: the upper tone (partial_ctrl_set's In) [F]
+code L:03E9 3 op2={tmp_upper_p1}
+code L:03EC 3 op1={cur_partial}	; partial 1 [F]
+code L:03EF 3 op1={partial_ctrl_set}
+code L:03F2 2 op1={cur_partial}	; partial 2 [F]
+code L:03F4 3 op2={tmp_upper_p2}
+code L:03F7 3 op1={partial_ctrl_set}
+code L:03FA 2 op1={cur_partial}	; partial 1 again, for the lower tone [F]
+code L:03FC 2	; UF = 1: the lower tone [F]
+|
+|; (label only for `L_03FE+2` = 0400H, the base of the random read at L:16DC; findings O1)
+|L_03FE:
+code L:03FE 3 op2={tmp_lower_p1}
+code L:0401 3 op1={partial_ctrl_set}
+code L:0404 2 op1={cur_partial}
+code L:0406 3 op2={tmp_lower_p2}
+code L:0409 3 op1={partial_ctrl_set}
+code L:040C 3 op2={tmp_upper_p1}	; third part: the TVA level value of the four partials, B = partial 0-3 [F]
+code L:040F 2
+|
+|L_0411:
+code L:0411 2	; two partials per tone [F]
+|
+|L_0413:
+code L:0413 3 op2={PP_TVA_LEVEL}	; 0-100 [M]
+code L:0416 2	; + 31: so that level 100 + envelope level 100 + the largest velocity term (24) is 255, the top of the LA32's level (tva_env_start) [F]
+code L:0418 1	; R4 = level + 31 [F]
+code L:0419 3 op2={PP_TVA_VELO_RANGE}	; 0-100 = -50 ... +50 [M]
+code L:041C 2	; signed range; N set if it is negative [F]
+code L:041E 2
+code L:0420 2	; X = range (not negative) [F]
+code L:0422 2
+|
+|; a negative velocity range: its magnitude [F][E: run envelopes]
+|L_0424:
+code L:0424 2
+code L:0426 2
+code L:0428 1
+|
+|L_0429:
+code L:0429 2	; A = |range| / 2 ... [F]
+code L:042B 2	; ... X = 1.5 * |range| (0-75) [F]
+code L:042D 2	; B = 2 * partial, the index of the CTRL bytes of the two tones (0, 2 / 4, 6) [F]
+code L:042F 4 op2={partial_ctrl_lo}	; the partial's CTRL low byte (set by partial_ctrl_set just before) [F]
+code L:0433 2
+code L:0435 3	; bit 7 = PCM partial [F][D: la32_registers.md, CTRL b7]: no resonance, nothing more to take off
+code L:0438 2
+code L:043A 2
+|
+|L_043C:
+code L:043C 3 op2={PP_TVF_RESONANCE}	; a synthesizer partial: 0-30 [M] ...
+code L:043F 2	; ... half of it comes off the level [F]. The LA32's resonance path has a gain, the constant that CTRL b15-13 selects (L:04D4); the reduction does not balance it: 0.375 dB less level per two resonance steps, about 5.6 dB at resonance 30, of which the resonance gives back 0.5-1.6 dB [D: la32_registers.md "Resonance gain on the bench"]; why the firmware takes it off is [O: why]
+|
+|L_0441:
+code L:0441 2
+code L:0443 1
+code L:0444 2	; A = level + 31 - 1.5 * |range| - resonance / 2 [F]
+code L:0446 2
+code L:0448 2	; not below 0 [E: run separate]
+|
+|L_044A:
+code L:044A 4 op1={partial_tva_level}
+code L:044E 3 op2={PARTIAL_SIZE}	; the next partial block of this tone [F]
+code L:0451 2
+code L:0453 1
+code L:0454 2
+code L:0456 3 op2={tmp_lower_p1}	; after the upper tone's two partials: the lower tone (set again, harmlessly, after the lower two) [F]
+code L:0459 1
+code L:045A 3	; B = 4: all four done [F]
+code L:045D 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; partial_ctrl_set  (L:045E)  the LA32 CTRL word of one partial, and for a PCM partial its WAVE word
+|;   In       DE -> the partial's block in the temporary area; cur_partial = 0 / 1: partial 1 / 2 of its tone; UF = 0 /
+|;            1: upper / lower tone; structure_upper_now / structure_lower_now: the structure number in force for the upper / lower voices
+|;            (set by bank 4's patch set-up from tmp_upper_structure / tmp_lower_structure, B4:AA3A, B4:AA51) [F];
+|;            the EPROM bank the caller has selected, for a PCM partial (see Notes)
+|;   Out      with i = 2 * cur_partial + 4 * UF:
+|;            partial_ctrl_lo[i] (also R4) = CTRL low byte [D: la32_registers.md, "Register files", file 4]:
+|;              bit 7 PCM, bit 5 ring modulation (partial 2 of structures 2, 4, 5, 7), bit 6 = synth: waveform
+|;              (1 = sawtooth), PCM: not ring; bits 4-0 = 00H for partial 1, 17H for partial 2 (output channel 0 /
+|;              2, pan 0 / 7; voice_start flips the pan bits for voices 8-15) [F]
+|;            partial_ctrl_hi[i] = CTRL high byte: synth: resonance + 1 in bits 4-0, its bits 4-2 again in bits 7-5;
+|;              PCM: (pcm_length_tab[wave number] << 4) or 08H [F]
+|;            pcm_wave_lo[i] = pcm_wave_hi[i] = pcm_start_tab[wave number], PCM only [F]
+|;   Changes  A, X, B (= i), R4, R5 (synth only: = partial_ctrl_hi[i]), CY, flags [F]
+|;   Calls    -
+|;   Callers  L:03EF, L:03F7, L:0401, L:0409 (tone_values_derive, bank 6 selected: L:287E-2881);
+|;            B4:AAB4, B4:AABE, B4:AAE4, B4:AAEE (bank 4's patch set-up structure_setup, bank 4 selected; it uses R4 and, at
+|;            B4:AAF1, R5: findings S2) [F]
+|;   Runs     all 42, every instruction [E]
+|;   Notes    The two window tables exist in bank 6 only; in bank 4 BF00-BFFF is erased. Called from bank 4 with a
+|;            PCM partial the routine stores F8H and FFH FFH; they do no harm because the next pass of the voice
+|;            update rewrites all three before a note start reads them (findings: S1 settled as oddity O7) [F]: voice_update
+|;            selects bank 6 (L:287E-2881) and calls tone_values_derive at the start of every pass, before voice_loop
+|;            starts a note (B6:8027) [F]; [E: tonecheck run tone_ctrl: structure_setup's calls stored CTRL
+|;            F8H 92 times and WAVE FFH 184 times, and every CTRL / WAVE written at a note start (738 each) is the one
+|;            computed from bank 6's tables]. Workaround 33 settled.
+|;            pcm_length_tab and pcm_start_tab are fixed for the EPROM (d550.asm, `fixed`). The code is inside 0400-0601, which
+|;            L:16DC reads as random numbers (O1).
+|partial_ctrl_set:
+code L:045E 2 op2={cur_partial}
+code L:0460 2	; A = 2 * partial (0 / 2) [F]
+code L:0462 2	; B = 0 / 2 [F]
+code L:0464 4 op2={walking_zero}	; entry n and ... [F]
+code L:0468 4 op2={walking_zero+1}	; ... entry n + 1 differ in two bits: 03H for partial 1, 0CH for partial 2 [F]
+code L:046C 2	; X = the mask of this partial's two structure bits [F]
+code L:046E 3	; which tone's structure [F]
+code L:0471 4 op2={structure_lower_now}
+code L:0475 2
+|
+|L_0477:
+code L:0477 4 op2={structure_upper_now}
+|
+|L_047B:
+code L:047B 4 op2={structure_bits}	; bits 1-0 partial 1, bits 3-2 partial 2: bit 1 PCM, bit 0 ring [F]
+code L:047F 2	; this partial's two bits ... [F]
+code L:0481 4 op1={cur_partial}
+code L:0485 2	; ... in bits 1-0 [F]
+|
+|L_0487:
+code L:0487 2	; X will be the CTRL low byte [F]
+code L:0489 2
+code L:048B 2	; bit 7 = PCM [D: CTRL b7]
+code L:048D 2
+code L:048F 2	; bit 5 = ring [D: CTRL b5]
+code L:0491 1
+code L:0492 2	; bit 6 = not ring, for a PCM partial ("PCM: interpolate" [D: CTRL b6])
+code L:0494 3	; PCM: done [F]
+code L:0497 3 op2={PP_WG_WAVEFORM}	; a synthesizer partial: bit 6 = the waveform, 0 square, 1 sawtooth [M][D]
+code L:049A 2
+code L:049C 2
+|
+|L_049E:
+code L:049E 1
+code L:049F 4 op1={cur_partial}
+code L:04A3 2	; partial 2: bits 4-0 = 17H (bit 4 and bits 2-0 are 0 before; bit 6 unchanged) [F]: output channel 2, pan 7 [D: CTRL b4-3, b2-0]
+|
+|L_04A5:
+code L:04A5 2	; R4 = the CTRL low byte: also the result the callers take [F]
+code L:04A7 3	; synth partial [F]
+code L:04AA 1	; PCM partial: [F]
+code L:04AB 2
+code L:04AD 2	; B = 2 * partial + 4 * tone [F]
+code L:04AF 1
+code L:04B0 3 op2={PP_WG_PCM_WAVE}	; 0-99 [M]
+code L:04B3 4 op2={pcm_length_tab}	; the window table in bank 6 (in bank 4: FF, see Notes); the mask ROM names this EPROM address [F]
+code L:04B7 2	; into CTRL b15-12, the wave's length code [D: CTRL b15-12] ...
+code L:04B9 2	; ... with 8 in b11-8 [F]; [D: "second length code (loop)"]
+code L:04BB 4 op1={partial_ctrl_hi}
+code L:04BF 1
+code L:04C0 4 op1={partial_ctrl_lo}
+code L:04C4 3 op2={PP_WG_PCM_WAVE}
+code L:04C7 4 op2={pcm_start_tab}	; the wave's start in the PCM ROM in 4 KiB units, bit 7 = A19 [D: file 1, WAVE] ...
+code L:04CB 4 op1={pcm_wave_lo}
+code L:04CF 4 op1={pcm_wave_hi}	; ... as start address and as loop start [F][D]
+code L:04D3 1
+|
+|; a synthesizer partial: the resonance goes into the CTRL high byte [F][D: la32_registers.md, "Register files", file 4]
+|L_04D4:
+code L:04D4 1
+code L:04D5 2
+code L:04D7 2
+code L:04D9 1	; B = 2 * partial + 4 * tone [F]
+code L:04DA 3 op2={PP_TVF_RESONANCE}	; 0-30 [M]
+code L:04DD 1	; 1-31 [F]
+code L:04DE 2
+code L:04E0 2	; ...
+code L:04E2 2	; ... bits 4-2 of it into bits 7-5 ... [F]
+code L:04E4 2	; ... R5 = (resonance + 1) or that: the 5-bit value with its top three bits repeated above it [F]. b12-8 is the LA32's resonance amount [D: bench, b12-8 = 00 / 01 / 08 / 0F / 1F]; b15-13 = (resonance + 1) >> 2 selects one of eight constants of the resonance path (127, 64, 48, 32, 20, 12, 8, 4; la32.cpp, from Nuked): a coarse gain that falls as the resonance rises. Index 0 = 127 (resonance 0-2) [D: s_open / s_hi2: 126 in its place fails both] and index 5 = 12 (resonance 19-22) [D: the capture set 2026-11-12/la32, m_res: resonance 20, CTRL B540H, 10 / 10 windows; 11 or 13 in its place: 0 / 10]; indices 1-4, 6, 7 = 64, 48, 32, 20, 8, 4 [D: audio over MIDI with the stock firmware, la32_registers.md "Resonance gain on the bench": the neighbour constants fail by 8-250 x the spread]. The whole table is the chip's
+code L:04E6 1
+code L:04E7 4 op1={partial_ctrl_lo}
+code L:04EB 1
+code L:04EC 4 op1={partial_ctrl_hi}
+code L:04F0 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; voice_pitch_write  (L:04F1)  write the PITCH word of a voice's two partials to the LA32
+|;   In       cur_voice = the voice, 0-15; UF = 0 / 1: the voice plays the upper / lower tone; VP -> the voice's two
+|;            LA32 partial numbers (0-31), in the row of voice_partials that the EPROM selected (B6:8006-800E) [F];
+|;            partial_ctrl_lo[] (tone_values_derive ran before); key_mode_now = the key mode (copy of tmp_key_mode,
+|;            B4:AA2E-AA32) [F]; whatever partial_pitch reads
+|;   Out      LA32 PITCH (file 3, E300 + 2 * partial number [D]) of both partials = the word partial_pitch returns in AX
+|;            with bit 15 inverted [F]; VP advanced by 2 (the caller's loop relies on it) [F]
+|;            bend_index = L_2049[16 * key mode + voice]; pitch_ctrl = the partial's CTRL low byte; cur_partial = 2 [F]
+|;   Changes  A, X, B, RP2, RP3, UP, HL, pitch_tmp, flags; DE is kept (push / pop) [F]
+|;   Calls    partial_pitch (In: B = voice, DE -> the partial's block, pitch_ctrl, bend_index, cur_partial): the pitch of
+|;            the partial in the LA32's unit, signed [F]
+|;   Callers  B6:8078 (the EPROM's voice loop voice_loop: for every voice whose bit in voices_starting is clear, i.e. that
+|;            does not start in this pass; the others go to voice_start) [F]
+|;   Runs     all 42, every instruction [E]
+|;   Notes    L_2049 is a table in the EPROM that the mask ROM names: fixed (d550.asm). The two bytes of a word go
+|;            out low byte first, the high byte commits, with interrupts disabled in between: the LA32's interrupt
+|;            handler writes register words too [D: la32_registers.md "Bus interface"][F]. The code is inside
+|;            0400-0601 (O1).
+|voice_pitch_write:
+code L:04F1 2
+code L:04F3 3 op2={tmp_upper_p1}	; the tone's first partial block: upper ... [F]
+code L:04F6 3
+code L:04F9 3 op2={TONE_LOWER}	; ... or lower [F]
+|
+|L_04FC:
+code L:04FC 2
+code L:04FE 3 op1={cur_partial}	; partial 1 [F]
+code L:0501 4 op2={key_mode_now}	; key_mode_now: the key mode 0-8 [F: copied from tmp_key_mode at B4:AA32] ...
+code L:0505 2
+code L:0507 2 op2={cur_voice}	; ... 16 * key mode + voice [F]
+code L:0509 4 op2={L_2049}	; the EPROM's table: 9 rows of 16, value 0-7 or 8 (main.asm) [F]
+code L:050D 2 op1={bend_index}	; for partial_pitch (it indexes the 9-entry arrays bend_word_lo / bend_word_hi with it, L:0E57) [F]
+|
+|L_050F:
+|; per partial of the voice
+code L:050F 2 op2={cur_partial}
+code L:0511 2
+code L:0513 2
+code L:0515 2	; A = 2 * partial + 4 * tone [F]
+code L:0517 4 op2={partial_ctrl_lo}
+code L:051B 2 op1={pitch_ctrl}	; for partial_pitch [F]
+code L:051D 2 op2={cur_voice}
+code L:051F 1	; B = the voice [F]
+code L:0520 3 op1={partial_pitch}	; AX = the pitch, signed, 4096 per octave, 8000H ... 6800H [F]
+code L:0523 2	; bit 15 inverted: the signed value as the LA32's unsigned word, 0000H ... E800H (never Fxxx, the reset hold) [F][D: PITCH]
+code L:0525 2
+code L:0527 2	; the partial number 0-31 [F]
+code L:0529 2
+code L:052B 1
+code L:052C 2 op2={LA32_E300>>8}	; H = E3H: HL = E300 + 2 * partial number, its PITCH word [D: file 3]
+code L:052E 2
+code L:0530 1
+code L:0531 1	; no LA32 interrupt between the two bytes [F]
+code L:0532 1
+code L:0533 1
+code L:0534 1	; the high byte commits the word [D]
+code L:0535 1
+code L:0536 3 op2={PARTIAL_SIZE}
+code L:0539 2	; partial 2 of the tone [F]
+code L:053B 1	; its partial number [F]
+code L:053C 2 op1={cur_partial}
+code L:053E 4 op1={cur_partial}	; until cur_partial = 2 [F]
+code L:0542 2
+code L:0544 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; voice_start  (L:0545)  start a note on one voice: both partials are set up and released from reset together
+|;   In       cur_voice = the voice, 0-15; UF = 0 / 1: upper / lower tone; DE -> the tone's partial 1 block
+|;            (tmp_upper_p1 / tmp_lower_p1); VP -> the voice's two LA32 partial numbers (as voice_pitch_write) [F]
+|;            panel_keys[voice] = the key (bits 6-0; used as a note number: 3CH = C4), voice_velocity[voice] = the velocity
+|;            (used with every "velocity range" parameter): both written by the EPROM [F: by their use]
+|;            key_mode_now = key mode; partial_ctrl_lo / _hi, pcm_wave_lo / _hi (tone_values_derive ran in this pass);
+|;            hold_porta bit 0 / 1 = portamento on for the upper / lower tone, porta_time_upper / porta_time_lower = its portamento time
+|;            0-100 (the EPROM; portamento_tick's header says where): with the bit set and a time other than 0 the
+|;            new pitch is not taken at once [F]
+|;            interrupts enabled: it waits for voice_busy[voice], which the LA32's interrupt handler clears (L:0C7A) [F]
+|;   Out      in RAM, with v = voice: bend_index (as voice_pitch_write); cur_velocity = velocity; cur_key = voice_key[v] =
+|;            the key after key shift relative to C4, -48 ... +48, folded into that range by octaves; key_pitch_target[2v]
+|;            = 256 * that (the pitch to reach); key_pitch[2v] = the same unless portamento (then portamento_tick
+|;            moves it there); penv_velo_factor[v] = the P-ENV velocity factor; penv_value[2v] = the pitch envelope's value at
+|;            level 0 (+- penv_level_tab[|level 0|] * factor), penv_pitch[2v] = a quarter of it;
+|;            start_pitch_hi[0, 1]; start_wave_lo / _hi[0, 2]; la32_ctrl_lo / la32_ctrl_hi[2 * partial number] = the CTRL word
+|;            written; penv_state[v] = 44H, then 00H, at the end 80H [F]
+|;            in the LA32, for the voice's partial numbers n1, n2 [D: la32_registers.md for the files]:
+|;              voice_silence's two ramp words for both; PITCH[n1] = FFFFH (reset hold; n2 follows its
+|;              leader); CTRL[n] and WAVE[n] for both; what tvf_env_start and tva_env_start write; last PITCH[n2], then
+|;              PITCH[n1], which lets both start in the same frame [F][D]
+|;            VP advanced by 2; DE kept [F]
+|;   Changes  A, X, B, C, RP2, RP3, HL, pitch_ctrl, cur_partial (= 2), flags, and what the called routines change
+|;   Calls    voice_silence (RP2 = 60FFH: two ramp words for both partials and voice_busy[v] = 0FH), partial_pitch (pitch
+|;            word, twice), partial_wave_word (synth partial), tvf_env_start (synth partial; = L_1971), tva_env_start
+|;   Callers  B6:8027 (the EPROM's voice loop voice_loop: for every voice whose bit in voices_starting is set) [F]
+|;   Runs     play, pchange, params, envelopes, overflow, bulkload, bulkload1, chase, channels, control, rxerror,
+|;            separate, sepoff, uikeys, uiedit, voices [E]. In no run: L:0609-0610 (P-ENV velocity range 1 with a
+|;            negative level 0) [F only]; the bytes L:0574-0591 are reached by nothing
+|;   Notes    The routine continues at L_1949 (the end of the mask ROM's code) and comes back to L_0592: a patch
+|;            of the mask (findings O6). L:0545-0601 is inside 0400-0601, read as random numbers (O1). The order
+|;            of the LA32 writes is the point of the routine: reset hold first, CTRL and WAVE and the envelope
+|;            starts while held, the two PITCH words last.
+|;            penv_state[voice] is the pitch envelope's state; all its values are in penv_voice's header. This routine
+|;            writes [F]:
+|;              44H    L:05D6, before the voice is set up      bit 6: penv_voice leaves the voice alone
+|;              00H    L:06CF, after the old sound has gone    read by penv_voice as "segment 0 running", with the
+|;                                                             step and target of the voice's previous note: a tick
+|;                                                             of timer 1 before L:0773 moves the level 0 just set
+|;                                                             (docs/firmware-findings.md, B3)
+|;              80H    L:0773, when both partials are started  bit 7: segment 0 begins at the next tick
+|voice_start:
+code L:0545 2
+code L:0547 4 op2={key_mode_now}	; bend_index = L_2049[16 * key mode + voice], as in voice_pitch_write [F]
+code L:054B 2
+code L:054D 2 op2={cur_voice}
+code L:054F 4 op2={L_2049}
+code L:0553 2 op1={bend_index}
+code L:0555 2
+code L:0557 3	; R4 = FFH: down, speed 127; R5 = 60H: the target of the level ramps, the level of a held partial (voice_silence) [F]
+code L:055A 3 op1={voice_silence}	; both ramps of both partials down, fastest; voice_busy[voice] = 0FH until the four have arrived [F]
+code L:055D 2
+code L:055F 2 op2={cur_voice}
+code L:0561 1
+code L:0562 4 op2={voice_velocity}	; the velocity [F: by use]
+code L:0566 2 op1={cur_velocity}
+code L:0568 4 op2={panel_keys}	; the key; bit 7 = the panel does not hold the voice: voice_take writes the key for both sources, so the low bits are the voice's last key whoever played it [F]
+code L:056C 2
+code L:056E 2	; 3CH = 60 = C4 [M: MIDI]: X = key - C4
+code L:0570 1
+code L:0571 3	; the key shift, at the end of the ROM; back at L_0592 with A = key [F]
+|
+|; unreached: 30 bytes of an older version of what L_1949 does now [F: no branch, call or table word leads here;
+|; O: the history]. `br !L_1949` above stands where a 3-byte `bt UF,$+0BH` would select the second load. The old
+|; code clamps the shifted key to C4 +- 48 semitones; L_1949 folds it back by octaves instead. Findings O6.
+code L:0574 4 op2={tmp_upper_key_shift}
+code L:0578 2
+code L:057A 2
+code L:057C 4 op2={tmp_lower_key_shift}
+code L:0580 2
+|
+|L_0582:
+code L:0582 2
+code L:0584 2
+code L:0586 3
+code L:0589 2
+|
+|L_058B:
+code L:058B 2
+code L:058D 3
+code L:0590 2
+|; end unreached
+|
+|; back from L_1949: A = the key after key shift, relative to C4, signed, -48 ... +48; B = the voice [F]
+|L_0592:
+code L:0592 2 op1={cur_key}	; for partial_wave_word, tva_env_start, L_1971 [F]
+code L:0594 4 op1={voice_key}
+code L:0598 2	; B = 2 * voice: the word arrays [F]
+code L:059A 2	; AX = 256 * key: 1/256 semitone, the unit of pitch_ofs [F]
+code L:059C 1	; a word that an interrupt handler reads: both bytes together [F]
+code L:059D 4 op1={key_pitch_target_h}
+code L:05A1 1
+code L:05A2 4 op1={key_pitch_target}
+code L:05A6 1
+code L:05A7 4 op2={hold_porta}	; bit 0 upper, bit 1 lower tone: portamento on [F: portamento_tick reads the same bits; the EPROM sets them from the portamento mode and switch, L:249B-24DF]
+code L:05AB 3
+code L:05AE 2
+|
+|L_05B0:
+code L:05B0 2
+code L:05B2 2
+code L:05B4 2	; PSWL.3 is UF [M]: ...
+code L:05B6 2
+code L:05B8 4 op2={porta_time_upper}	; ... porta_time_upper for the upper, porta_time_lower for the lower tone: the portamento time 0-100 [F: L:5AC4 / 5AFB store the patch's PT_PORTAMENTO_TIME there][M: owner's manual p. 44]
+code L:05BC 2
+code L:05BE 2	; not 0: key_pitch keeps the old pitch and portamento_tick moves it to the new one [F]
+|
+|; no portamento: the current pitch is the new pitch at once [F]
+|L_05C0:
+code L:05C0 1
+code L:05C1 4 op2={key_pitch_target}
+code L:05C5 4 op1={key_pitch}
+code L:05C9 4 op2={key_pitch_target_h}
+code L:05CD 4 op1={key_pitch_h}
+code L:05D1 1
+|
+|L_05D2:
+code L:05D2 2	; penv_state[voice] = 44H: the pitch envelope stopped (bit 6) while the voice is set up [F: penv_voice, L:12A7]
+code L:05D4 2
+code L:05D6 4 op1={penv_state}
+code L:05DA 2
+code L:05DC 3 op2={TONE_COMMON+CP_PENV_LEVEL0}	; common block: P-ENV level 0, 0-100 = -50 ... +50 [M]; "the pitch created the moment a key is pressed" [M: owner's manual p. 65]
+code L:05DF 2	; signed [F]
+code L:05E1 2
+code L:05E3 2	; negative: its magnitude [F]
+code L:05E5 1
+code L:05E6 4 op2={penv_level_tab}	; |level| 0-50 -> 0-252: 252 * 65 / 4 is one octave [F: the table's comment]
+code L:05EA 1
+code L:05EB 3 op2={TONE_COMMON+CP_PENV_VELO_RANGE}	; 0-2 [M]
+code L:05EE 1
+code L:05EF 2	; range 1 or 2 [F]
+code L:05F1 2	; range 0: the factor is 65, whatever the velocity [F]
+|
+|L_05F3:
+code L:05F3 2
+code L:05F5 4 op1={penv_velo_factor}	; penv_velo_factor[voice] = the velocity factor [F]
+code L:05F9 2
+code L:05FB 2	; AX = table value * factor [F]
+code L:05FD 3
+code L:0600 2	; negative level: the product negated [F]
+code L:0602 2
+code L:0604 2
+|
+|L_0606:
+code L:0606 1
+code L:0607 2	; range 2 [F]
+code L:0609 2 op2={cur_velocity}
+code L:060B 2	; range 1: (velocity + 65) / 2 [F only: in no run]
+code L:060D 2
+code L:060F 2
+|
+|L_0611:
+code L:0611 2 op2={cur_velocity}
+code L:0613 2	; range 2: velocity + 2 [F]
+code L:0615 2
+|
+|; level 0 not negative: the same without the negation [F]
+|L_0617:
+code L:0617 4 op2={penv_level_tab}
+code L:061B 1
+code L:061C 3 op2={TONE_COMMON+CP_PENV_VELO_RANGE}
+code L:061F 1
+code L:0620 2
+code L:0622 2
+|
+|L_0624:
+code L:0624 2
+code L:0626 4 op1={penv_velo_factor}
+code L:062A 2
+code L:062C 2
+code L:062E 2
+|
+|L_0630:
+code L:0630 1
+code L:0631 2
+code L:0633 2 op2={cur_velocity}
+code L:0635 2
+code L:0637 2
+code L:0639 2
+|
+|L_063B:
+code L:063B 2 op2={cur_velocity}
+code L:063D 2
+code L:063F 2
+|
+|L_0641:
+code L:0641 1
+code L:0642 4 op1={penv_value_h}	; penv_value[2 * voice] = the signed P-ENV level 0 offset [F]
+code L:0646 1
+code L:0647 4 op1={penv_value}
+code L:064B 1
+code L:064C 1
+code L:064D 2	; ...
+code L:064F 2
+code L:0651 2
+code L:0653 2	; ... an arithmetic shift right by 2 (the sign bit copied down) [F]
+code L:0655 1
+code L:0656 4 op1={penv_pitch_h}	; penv_pitch[2 * voice] = a quarter of it [F]: the pitch envelope's value at level 0; partial_pitch adds it (or takes it off) for P-ENV mode (+) / (-) (L:0DDB-0DFE) [F]. penv_value is the value in full, from which penv_voice goes on (L:12B2) [F]
+code L:065A 1
+code L:065B 4 op1={penv_pitch}
+code L:065F 1
+code L:0660 3 op1={cur_partial}
+|
+|; per partial: the pitch word (kept on the stack until the end) and the WAVE word [F]
+|L_0663:
+code L:0663 2 op2={cur_partial}
+code L:0665 2
+code L:0667 2
+code L:0669 2
+code L:066B 4 op2={partial_ctrl_lo}
+code L:066F 2 op1={pitch_ctrl}	; for partial_pitch [F]
+code L:0671 2 op2={cur_voice}
+code L:0673 1
+code L:0674 3 op1={partial_pitch}
+code L:0677 2	; as in voice_pitch_write [F]
+code L:0679 2	; partial 1's word first, partial 2's on top [F]
+code L:067B 1
+code L:067C 2 op2={cur_partial}
+code L:067E 1
+code L:067F 1
+code L:0680 4 op1={start_pitch_hi}	; start_pitch_hi[partial] = its high byte, for partial_wave_word [F]
+code L:0684 1
+code L:0685 2
+code L:0687 2
+code L:0689 2
+code L:068B 1	; B = 2 * partial + 4 * tone [F]
+code L:068C 4 op2={partial_ctrl_lo}
+code L:0690 3	; bit 7: PCM [F]
+code L:0693 3 op1={partial_wave_word}	; synth: pulse width and cutoff -> start_wave_lo / _hi[2 * partial] [F]
+code L:0696 2
+|
+|; PCM: the WAVE word is the wave's address, from partial_ctrl_set [F]
+|L_0698:
+code L:0698 2 op2={cur_partial}
+code L:069A 2
+code L:069C 1
+code L:069D 4 op2={pcm_wave_lo}
+code L:06A1 2
+code L:06A3 4 op1={start_wave_lo}
+code L:06A7 2
+code L:06A9 4 op2={pcm_wave_hi}
+code L:06AD 2
+code L:06AF 4 op1={start_wave_hi}
+|
+|L_06B3:
+code L:06B3 2
+code L:06B5 3 op2={PARTIAL_SIZE}
+code L:06B8 2
+code L:06BA 2 op1={cur_partial}
+code L:06BC 4 op1={cur_partial}
+|
+|; wait until voice_busy[voice] is 0. voice_silence set it to 0FH above: one bit per ramp of the pair (two partials, two ramp
+|; files). L:0C7A, in the code of the LA32's interrupt handler (la32_int), clears one bit per ramp that reports its
+|; arrival [F: la32_int, L:0C6B-0C7A]. So the voice is silent before it is set up again. With interrupts
+|; disabled, or without the LA32's interrupts, the firmware hangs here [F].
+|L_06C0:
+code L:06C0 2 op2={cur_voice}
+code L:06C2 4 op2={voice_busy}
+code L:06C6 2
+code L:06C8 2
+code L:06CA 2 op2={cur_voice}
+code L:06CC 1
+code L:06CD 2	; penv_state[voice] = 00H: neither stopped (bit 6) nor about to begin (bit 7): penv_voice takes it as a running segment 0 until L:0773 (header, Notes; findings B3) [F]
+code L:06CF 4 op1={penv_state}
+code L:06D3 2	; the first partial number: the leader of the pair [D]
+code L:06D5 2
+code L:06D7 3 op2={LA32_E300}	; PITCH [D: file 3]
+code L:06DA 2
+code L:06DC 2	; FFFFH: "top nibble F holds the partial in reset", and the second partial with it [D: la32_registers.md, PITCH; pairs]
+code L:06DE 1
+code L:06DF 1
+code L:06E0 1
+code L:06E1 1
+code L:06E2 3 op1={cur_partial}
+code L:06E5 3 op2={tmp_upper_p1}	; DE was advanced by the first loop: the tone's partial 1 again [F]
+code L:06E8 3
+code L:06EB 3 op2={tmp_lower_p1}
+|
+|; per partial, while held in reset: CTRL, WAVE, the envelope starts [F]
+|L_06EE:
+code L:06EE 2
+code L:06F0 2
+code L:06F2 1
+code L:06F3 2 op2={LA32_E000>>8}	; HL = E000 + 2 * partial number: file 0; the other files by an offset [D]
+code L:06F5 2
+code L:06F7 2	; B = 2 * partial number [F]
+code L:06F9 2 op2={cur_partial}
+code L:06FB 2
+code L:06FD 2
+code L:06FF 2
+code L:0701 2	; X = 2 * partial + 4 * tone [F]
+code L:0703 4 op2={partial_ctrl_lo}
+code L:0707 4 op1={cur_voice}	; voices 8-15: [F]
+code L:070B 2	; the pan bits 2-0 inverted: 0 <-> 7 [F][D: CTRL b2-0]. Voices 8-15 play the lower tone, except in the key modes Whole and Whole-S, where they are eight more voices of the upper tone, on the other side [F: voice_loop, B6:8034-803F]
+|
+|L_070D:
+code L:070D 4 op1={la32_ctrl_lo}	; a copy of the CTRL word per partial number, low byte (read by voice_release and by la32_int: L:0BF8-0C0F, 0C43) [F]
+code L:0711 1
+code L:0712 4	; E400 + 2n: CTRL, low byte [D: file 4]
+code L:0716 1
+code L:0717 4 op2={partial_ctrl_hi}
+code L:071B 4	; high byte: commits [D]
+code L:071F 1
+code L:0720 4 op1={la32_ctrl_hi}	; the copy, high byte [F]
+code L:0724 2 op2={cur_partial}
+code L:0726 2
+code L:0728 2
+code L:072A 4 op2={start_wave_lo}
+code L:072E 1
+code L:072F 4	; E100 + 2n: WAVE, low byte: pulse width / PCM loop start [D: file 1]
+code L:0733 1
+code L:0734 4 op2={start_wave_hi}
+code L:0738 4	; high byte: PCM start address [D]; synth: the cutoff base that partial_wave_word made, to which the chip adds the file 0 ramp [D: la32_registers.md, "Register files", WAVE]
+code L:073C 1
+code L:073D 4 op2={la32_ctrl_lo}
+code L:0741 3	; PCM partial: no filter [F]
+code L:0744 3 op1={tvf_env_start}	; synth: the scale of the TVF envelope and the first segment of the cutoff ramp, file 0 [F]
+|
+|L_0747:
+code L:0747 3 op1={tva_env_start}	; the level base and the first segment of the level ramp: file 2, for a PCM partial file 0 [F]
+code L:074A 2 op1={cur_partial}
+code L:074C 3 op1={cur_partial}
+code L:074F 3 op2={PARTIAL_SIZE}
+code L:0752 2
+code L:0754 1
+code L:0755 3
+|
+|; release: the two PITCH words, partial 2's first, then the leader's [F]; the leader's write starts both [D]
+|L_0758:
+code L:0758 3 op2={LA32_E300}
+code L:075B 2
+|
+|L_075D:
+code L:075D 2	; VP is at partial 2 after the loop above [F]
+code L:075F 2
+code L:0761 2
+code L:0763 2	; the pitch word pushed last (partial 2), then partial 1's [F]
+code L:0765 1
+code L:0766 1
+code L:0767 1
+code L:0768 1
+code L:0769 1
+code L:076A 1
+code L:076B 1
+code L:076C 2
+code L:076E 2 op2={cur_voice}
+code L:0770 1
+code L:0771 2	; penv_state[voice] = 80H: segment 0 of the pitch envelope begins at the next tick of timer 1 (penv_voice, L:12D3) [F]
+code L:0773 4 op1={penv_state}
+code L:0777 1
+code L:0778 1
+code L:0779 1	; VP = entry + 2: the next voice's pair, as the caller expects [F]
+code L:077A 2
+code L:077C 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; voice_release  (L:077D)  key off for one voice: both partials' envelopes go to their end levels in time 5
+|;   In       cur_voice; UF, DE, VP as for voice_start; la32_ctrl_lo / _hi = the CTRL words written at the note start [F]
+|;   Out      penv_state[voice] = 83H (the pitch envelope's state: the table at voice_start); per partial: the cutoff ramp
+|;            of a synth partial by tvf_env_release, the level ramp by tva_env_release, their segment numbers = 5;
+|;            VP advanced by 2; DE and RP3 kept [F]
+|;   Changes  A, X, B, C, R4, R5, HL, cur_partial (= 2), flags
+|;   Calls    tvf_env_release (synthesizer partials only), tva_env_release
+|;   Callers  B6:80C5 (voice_loop: for every voice whose bit in release_mask is set) [F]
+|;   Runs     play, pchange, params, envelopes, overflow, bulkload, bulkload1, chase, channels, control, rxerror,
+|;            separate, sepoff, uikeys, uiedit, voices, every instruction [E]
+|;   Notes    The name says what it does: the two routines take the envelopes from wherever they are to the end
+|;            level in time 5, "the time needed to reach point 5 from the moment the key is released" [F][M: owner's
+|;            manual p. 84, 89]. In a run of one note its words come
+|;            9.5 ms after the note-off message and at no other time [E]. release_mask is set by the EPROM's
+|;            voice_release_req (a note off), voice_release_unheld (hold released) and voices_reset (FFFFH); the
+|;            firmware steals no voice (firmware.md, "Voices") [F].
+|;            Bank 6 holds a copy of this routine that nothing calls (bank6.asm, B6_80FF; findings O8).
+|voice_release:
+code L:077D 2
+code L:077F 3 op2={LA32_E000}	; for the two routines [F]
+code L:0782 2 op2={cur_voice}
+code L:0784 1
+code L:0785 2	; penv_state[voice] = 83H: segment 3 of the pitch envelope begins at the next tick: from wherever it is to the end level in time 4 [F: penv_voice][M: owner's manual p. 65, "T4"]
+code L:0787 4 op1={penv_state}
+code L:078B 3 op1={cur_partial}
+|
+|L_078E:
+code L:078E 2
+code L:0790 1
+code L:0791 2
+code L:0793 4 op2={la32_ctrl_hi}	; the CTRL word written at the note start: X = high byte ... [F]
+code L:0797 1
+code L:0798 4 op2={la32_ctrl_lo}	; ... A = low byte [F]
+code L:079C 2	; C = the CTRL low byte and X = the high byte: tva_env_release's In [F]
+code L:079E 3	; PCM partial: no filter [F]
+code L:07A1 3 op1={tvf_env_release}
+|
+|L_07A4:
+code L:07A4 3 op1={tva_env_release}
+code L:07A7 2 op1={cur_partial}
+code L:07A9 3 op2={PARTIAL_SIZE}
+code L:07AC 2
+code L:07AE 1
+code L:07AF 4 op1={cur_partial}
+code L:07B3 2
+code L:07B5 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; partial_wave_word  (L:07B6)  the LA32 WAVE word of a synthesizer partial at the note start: pulse width, cutoff
+|;   In       DE -> the partial's block; cur_partial = 0 / 1 partial of the voice; cur_velocity = velocity; cur_key = key
+|;            relative to C4 (signed); start_pitch_hi[cur_partial] = high byte of the partial's PITCH word [F]
+|;   Out      start_wave_lo[2 * cur_partial] = pct_to_byte(pulse width) + (velocity - 64) * (PW velocity range - 7),
+|;            limited to 0 ... 255 [F]
+|;            start_wave_hi[2 * cur_partial] = c / 64, c limited to 0 ... 3FC0H, with
+|;              c = 128 * (cutoff + 27) + bias + key * (TVF key follow - pitch key follow)
+|;              key follow as the high byte of keyfollow_tab (85 = 1), negative for the values 0-2
+|;              bias = +- tvf_bias_gain[bias level] * distance of the key from the bias point (point 0 = A1 = C4 -
+|;              27), on the side of the point the direction bit names, else 0
+|;            and then lowered so that start_pitch_hi + start_wave_hi does not exceed 158H: a sum of 158H stays, a larger one is lowered to 158H [F]
+|;            [E: tonecheck run tone_wave: sums 157H, 158H, 15AH, 1E6H].
+|;            Units: 64 of c = 1 of the result; the PITCH word has about 4096 per octave [D], its high byte 16; if
+|;            the result has the same unit, 85 of key follow per semitone is 1 : 1 and the cutoff is counted from
+|;            the partial's own pitch. It is so: in the LA32 the cutoff sum scales the phase, 16 steps of this byte
+|;            (or of the file 0 ramp, which the chip adds to it) per octave [D: la32_registers.md, "Register files",
+|;            WAVE; the model is exact on the bench over this byte, the ramp and the pitch]
+|;   Changes  A, X, B, RP2, RP3, flags
+|;   Calls    -
+|;   Callers  L:0693 (voice_start, synthesizer partials) [F]
+|;   Runs     play, params, envelopes, overflow, bulkload, bulkload1, chase, channels, rxerror, separate, voices [E].
+|;            In no run [F only]: L:07C5-07D1, 07DF-07E1 (a negative PW velocity range; velocity below 64),
+|;            L:07F4-07F6, 07FC-07FE (both pulse width limits), L:0826-082B (a negative bias level), L:0832-083B
+|;            (direction ">"), L:086B-088B (a negative key follow of either kind), L:08C1-08C5, 08CA-08CC (both cutoff
+|;            limits), L:08DE-08DF (the limit against the pitch)
+|;   Notes    The multiplications are unsigned (`mulu`: AX = A * operand [M]); every sign is handled by branches,
+|;            which is why the routine is long. The key follow difference must fit a byte: 170 + 85 = 255 [F].
+|partial_wave_word:
+code L:07B6 3	; RP2 = (velocity - 64) * (range - 7), built below [F]
+code L:07B9 2 op2={cur_velocity}
+code L:07BB 2	; velocity relative to 64 [F]
+code L:07BD 1
+code L:07BE 3 op2={PP_WG_PW_VELO_RANGE}	; 0-14 = -7 ... +7 [M]
+code L:07C1 2
+code L:07C3 2	; range not negative [F]
+code L:07C5 2
+code L:07C7 1	; negative range: its magnitude [F]
+code L:07C8 1
+code L:07C9 3	; negative velocity too: the product is positive [F]
+code L:07CC 2
+code L:07CE 2
+code L:07D0 2
+|
+|L_07D2:
+code L:07D2 1
+code L:07D3 3	; velocity not below 64: positive [F]
+code L:07D6 2
+code L:07D8 1	; its magnitude; the product is negative [F]
+code L:07D9 2
+code L:07DB 2
+code L:07DD 2
+|
+|L_07DF:
+code L:07DF 2
+code L:07E1 1
+|
+|L_07E2:
+code L:07E2 2
+code L:07E4 2
+|
+|L_07E6:
+code L:07E6 3 op2={PP_WG_PULSE_WIDTH}	; 0-100 [M]
+code L:07E9 4 op2={pct_to_byte}
+code L:07ED 1
+code L:07EE 2
+code L:07F0 2	; pulse width byte + the velocity term [F]
+code L:07F2 2
+code L:07F4 3	; not below 0 [F]
+|
+|L_07F7:
+code L:07F7 3
+code L:07FA 2
+code L:07FC 3	; not above 255 [F]
+|
+|L_07FF:
+code L:07FF 2 op2={cur_partial}
+code L:0801 2
+code L:0803 1
+code L:0804 1
+code L:0805 4 op1={start_wave_lo}	; the WAVE low byte [D: file 1: synth partial, lo = pulse width]
+code L:0809 3	; RP3 = the cutoff sum c; first the bias [F]
+code L:080C 3 op2={PP_TVF_BIAS_POINT}	; bit 6 = direction, bits 5-0 = point, 0 = A1 [M: "<A1 - <C7, >A1 - >C7"]
+code L:080F 3	; bit 6 set (cleared here): the ">" side [F]
+code L:0812 2	; the "<" side: point - 27 = the point relative to C4 (A1 is 27 semitones below C4) [F]
+code L:0814 1
+code L:0815 2 op2={cur_key}
+code L:0817 2	; X = point - key [F]
+code L:0819 2	; the key is above the point: no bias [F]
+|
+|L_081B:
+code L:081B 3 op2={PP_TVF_BIAS_LEVEL}	; 0-14 = -7 ... +7 [M]
+code L:081E 2
+code L:0820 4 op2={tvf_bias_gain}	; gain by |level|; the compare above keeps the sign in CY [F]
+code L:0824 2
+code L:0826 2
+code L:0828 2	; negative level [F]
+code L:082A 2
+|
+|L_082C:
+code L:082C 2
+code L:082E 2	; positive level [F]
+code L:0830 2
+|
+|; the ">" side: distance = key - point, bias if it is not negative [F only: in no run]
+|L_0832:
+code L:0832 2
+code L:0834 1
+code L:0835 2 op2={cur_key}
+code L:0837 2
+code L:0839 1
+code L:083A 2	; the flags are those of the subtraction [F]
+|
+|L_083C:
+code L:083C 3 op2={PP_TVF_CUTOFF}	; 0-100 [M]
+code L:083F 2
+code L:0841 2
+code L:0843 2	; AX = 128 * (cutoff + 27) [F]
+code L:0845 2
+code L:0847 3 op2={PP_TVF_KEYFOLLOW}	; 0-14 [M]
+code L:084A 2
+code L:084C 2	; CY = a negative key follow (values 0-2), kept until the branch below [F]
+code L:084E 4 op2={keyfollow_tab+1}	; the high byte: 85 = 1 [F]
+code L:0852 2
+code L:0854 1	; RP2 = its magnitude (R5 = 0) [F]
+code L:0855 2
+code L:0857 3 op2={PP_WG_PITCH_KEYFOLLOW}	; 0-16 [M]
+code L:085A 2
+code L:085C 2
+code L:085E 4 op2={keyfollow_tab+1}
+code L:0862 1
+code L:0863 2
+code L:0865 2
+code L:0867 2	; RP2 = TVF key follow - pitch key follow, signed (four cases by the two signs) [F]
+code L:0869 2
+|
+|L_086B:
+code L:086B 2
+code L:086D 2
+|
+|L_086F:
+code L:086F 3 op2={PP_WG_PITCH_KEYFOLLOW}
+code L:0872 2
+code L:0874 2
+code L:0876 4 op2={keyfollow_tab+1}
+code L:087A 1
+code L:087B 2
+code L:087D 2
+code L:087F 2
+code L:0881 3
+code L:0884 2
+code L:0886 2
+|
+|L_0888:
+code L:0888 2
+code L:088A 2
+|
+|; c += key * RP2, again by the two signs [F]
+|L_088C:
+code L:088C 2 op2={cur_key}
+code L:088E 2	; the sign of RP2 [F]
+code L:0890 2
+code L:0892 3
+code L:0895 2
+code L:0897 2
+code L:0899 2
+|
+|L_089B:
+code L:089B 2
+code L:089D 1
+code L:089E 2
+code L:08A0 2
+code L:08A2 2
+|
+|L_08A4:
+code L:08A4 2
+code L:08A6 2
+code L:08A8 1	; R4 = the magnitude of a negative RP2 [F]
+code L:08A9 3
+code L:08AC 2
+code L:08AE 2
+code L:08B0 2
+|
+|L_08B2:
+code L:08B2 2
+code L:08B4 1
+code L:08B5 2
+code L:08B7 2
+|
+|L_08B9:
+code L:08B9 2
+code L:08BB 3	; signed: above 3FFFH ... [F]
+code L:08BE 3
+code L:08C1 3	; ... the largest value [F]
+code L:08C4 2
+|
+|L_08C6:
+code L:08C6 2
+code L:08C8 2
+code L:08CA 3	; negative: 0 [F]
+|
+|L_08CD:
+code L:08CD 2	; A = c / 64 [F]
+code L:08CF 1
+code L:08D0 2 op2={cur_partial}
+code L:08D2 4 op2={start_pitch_hi}	; the pitch (high byte of the PITCH word, bit 7 inverted as written) [F]
+code L:08D6 2	; pitch + cutoff [F]
+code L:08D8 2	; below 100H: as it is [F]
+code L:08DA 2	; ...
+code L:08DC 2	; ... below 158H: as it is [F]
+code L:08DE 2	; else the cutoff is lowered by the excess [F only: in no run]
+|
+|L_08E0:
+code L:08E0 2 op2={cur_partial}
+code L:08E2 2
+code L:08E4 2
+code L:08E6 1
+code L:08E7 4 op1={start_wave_hi}	; the WAVE high byte [F]
+code L:08EB 1
+|
+|tvf_bias_gain:
+|; TVF bias: gain by the bias level 0-14 = -7 ... +7 [M]; the table holds the magnitude, the reader takes the sign
+|; from the level (behind L_081B) [F]. Per semitone of distance from the bias point, in the unit of
+|; partial_wave_word's sum c (85 = the key follow value 1).
+db L:08EC 1	; level -7 [F]
+db L:08ED 1	; level -6 [F]
+db L:08EE 1	; level -5 [F]
+db L:08EF 1	; level -4 [F]
+db L:08F0 1	; level -3 [F]
+db L:08F1 1	; level -2 [F]
+db L:08F2 1	; level -1 [F]
+db L:08F3 1	; level 0 [F]
+db L:08F4 1	; level +1 [F]
+db L:08F5 1	; level +2 [F]
+db L:08F6 1	; level +3 [F]
+db L:08F7 1	; level +4 [F]
+db L:08F8 1	; level +5 [F]
+db L:08F9 1	; level +6 [F]
+db L:08FA 1	; level +7 [F]
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; tvf_env_start  (L:08FB)  note start, one synthesizer partial: the scale of its TVF envelope and the first segment
+|;                          of its cutoff ramp (LA32 file 0)
+|;   In       DE -> the partial's block; VP -> its LA32 partial number n; HL = LA32_E000 + 2n, its word in file 0;
+|;            cur_velocity; cur_key (relative to C4, signed) [F]. voice_start holds the partial in reset meanwhile [F].
+|;   Out      from the block's TVF ENV parameters [M: MIDI impl. p. 10; owner's manual p. 82-84]:
+|;            tvf_env_scale[n] = (depth * f) / 64, at most 255, with the byte
+|;              f = 109 - velocity range + (velocity range * velocity) / 64 - (key >> (4 - depth key follow))
+|;              (the key term only for depth key follow 1-4) [F]
+|;            tvf_time_ofs[n] = key >> (5 - time key follow); 0 for time key follow 0 [F]
+|;            ramp0_seg[n] = 0
+|;            LA32 file 0 of the partial: target = (scale * level 1) / 256, up, speed = 128 - x with
+|;              x = dist_speed_tab[target] + time 1 - tvf_time_ofs[n], limited to 1 ... 127;
+|;              time 1 = 0 is written as the low byte FFH (see L_1A03) [F]
+|;   Changes  A, X, B (= n), C, R4, R5, flags
+|;   Calls    -
+|;   Callers  L:0744 (voice_start, for a synthesizer partial) [F]
+|;   Runs     play, params, envelopes, overflow, bulkload, bulkload1, chase, channels, rxerror, separate, voices [E].
+|;            In no run [F only]: listed at L_1971
+|;   Notes    The routine is one jump: mask -022 was patched here, the routine itself is at L_1971, at the end of the
+|;            ROM's code, and the old one still lies behind the jump (findings O6).
+|;            Units: one level of file 0 is 64 units of the chip's 14-bit cutoff sum, to which the WAVE high byte
+|;            (partial_wave_word) adds its 64 per step; 16 levels are an octave, and the cutoff is a ratio to the
+|;            partial's own frequency [D: la32_registers.md, "Register files", file 0 / WAVE; the model's synth path
+|;            is exact on the bench over cutoff, WAVE high byte and pitch]. Depth 100 at f = 109 gives scale 170,
+|;            level 100 then 66 file 0 levels: about four octaves above the cutoff base [F].
+|;            A speed step is 1/8 octave of rate: level time = 15.625 us * 2^(x / 8) per level [D: la32_registers.md,
+|;            "Register files": the accumulator moves calc_pow(speed << 9) per frame; checked on a run of one note
+|;            in the emulator].
+|tvf_env_start:
+code L:08FB 3	; the patch: the routine is at the end of the ROM (findings O6) [F]
+|
+|; unreached: 176 bytes, the routine as it was before the patch [F: no branch, call or table word leads here; O: that
+|; an earlier mask ran it]. `br !L_1971` above stands where its first two instructions were (`mov A,[VP] ; xch A,R3`,
+|; three bytes). Instruction for instruction it is L_1971, with one difference: at L:092E it adds the key term of the
+|; depth key follow to the velocity factor where L_1971 subtracts it. So the patch turned the depth key follow
+|; round: higher keys now get a shallower envelope. The limit behind the addition (negative sum -> 0) was right
+|; here; L_1971 kept it unchanged, where it is wrong (findings O6, B1).
+|L_08FE:
+code L:08FE 2 op2={cur_velocity}
+code L:0900 1
+code L:0901 3 op2={PP_TVF_ENV_VELO_RANGE}
+code L:0904 2
+code L:0906 2
+code L:0908 1
+code L:0909 2
+code L:090B 3 op2={PP_TVF_ENV_VELO_RANGE}
+code L:090E 2
+code L:0910 1
+code L:0911 3 op2={PP_TVF_ENV_DEPTH_KF}
+code L:0914 2
+code L:0916 2
+code L:0918 2
+code L:091A 2
+code L:091C 2
+code L:091E 2 op2={cur_key}
+code L:0920 2
+code L:0922 1
+code L:0923 2
+code L:0925 2
+code L:0927 2
+|
+|L_0929:
+code L:0929 2
+code L:092B 2
+code L:092D 1
+|
+|L_092E:
+code L:092E 2	; factor + key term: the one instruction that differs from L_1971, which subtracts [F]
+code L:0930 3
+code L:0933 2
+code L:0935 2
+|
+|L_0937:
+code L:0937 1
+code L:0938 3 op2={PP_TVF_ENV_DEPTH}
+code L:093B 2
+code L:093D 2
+code L:093F 2
+code L:0941 2
+code L:0943 2
+|
+|L_0945:
+code L:0945 2
+|
+|L_0947:
+code L:0947 4 op1={tvf_env_scale}
+code L:094B 1
+code L:094C 3 op2={PP_TVF_ENV_LEVEL1}
+code L:094F 2
+code L:0951 1
+code L:0952 3 op2={PP_TVF_ENV_TIME_KF}
+code L:0955 2
+code L:0957 2
+code L:0959 2
+code L:095B 2
+code L:095D 2 op2={cur_key}
+code L:095F 1
+code L:0960 2
+code L:0962 2
+code L:0964 2
+|
+|L_0966:
+code L:0966 2
+code L:0968 2
+code L:096A 1
+|
+|L_096B:
+code L:096B 4 op1={tvf_time_ofs}
+code L:096F 1
+code L:0970 3 op2={PP_TVF_ENV_TIME1}
+code L:0973 2
+code L:0975 2
+code L:0977 1
+code L:0978 1
+code L:0979 4 op2={dist_speed_tab}
+code L:097D 2
+code L:097F 2
+code L:0981 2
+code L:0983 2
+code L:0985 3
+code L:0988 2
+code L:098A 2
+|
+|L_098C:
+code L:098C 2
+code L:098E 2
+|
+|L_0990:
+code L:0990 2
+|
+|L_0992:
+code L:0992 2
+code L:0994 2
+code L:0996 1
+|
+|L_0997:
+code L:0997 2
+code L:0999 2
+|
+|L_099B:
+code L:099B 2
+code L:099D 1
+code L:099E 4 op1={ramp0_seg}
+code L:09A2 1
+code L:09A3 4
+code L:09A7 1
+code L:09A8 4
+code L:09AC 1
+code L:09AD 1
+|; end unreached
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; tva_env_start  (L:09AE)  note start, one partial: its level base (TVA level, velocity, bias) and the first segment
+|;                          of its level ramp (LA32 file 2; for a PCM partial file 0)
+|;   In       DE, VP, HL, cur_velocity, cur_key as tvf_env_start; cur_partial and UF (which of the four partials);
+|;            partial_ctrl_lo[] (bit 7: PCM) and partial_tva_level[] (tone_values_derive) [F]
+|;   Out      from the block's TVA parameters [M: MIDI impl. p. 10 / 11; owner's manual p. 86-90]:
+|;            tva_base[n] = partial_tva_level + velocity term - bias; 0 if that is negative or the bias is large
+|;              velocity term = (4 * range * velocity) / 256 for a velocity range +1 ... +50,
+|;                              (4 * |range| * (128 - velocity)) / 256 for a negative one
+|;              bias = (tva_bias_gain[bias level] * distance) / 32; distance = semitones from the bias point on the
+|;                     side the direction names, else 0; a product of 1000H or more gives tva_base 0, and
+|;                     the levels are still added: target = level 1 (L:0A15) [F] [E: tonecheck run tone_env]
+|;            tva_time_ofs[n] = key >> (4 - time key follow) for key follow 1-3, the key for 4, 0 for 0 [F]
+|;            ramp2_seg[n] (PCM: ramp0_seg[n]) = 0
+|;            LA32 file 2 (PCM: file 0) of the partial: target = tva_base + level 1, up, speed = 128 - x with
+|;              x = dist_speed_tab[level 1] + time 1 - ((velocity - 64) >> (6 - velocity follow)) - key term,
+|;              limited to 1 ... 127; low byte FFH if time 1 = 0 or level 1 = 0 [F]. Velocity follow 0 is not "off": the
+|;              arithmetic shift by 6 gives -1 for velocities 1-63, so x is one larger there [F] [E: tonecheck run tone_env]
+|;   Changes  A, X, B (= n), C, R4, R5, R6, flags
+|;   Calls    -
+|;   Callers  L:0747 (voice_start, every partial) [F]
+|;   Runs     play, pchange, params, envelopes, overflow, bulkload, bulkload1, chase, channels, control, rxerror,
+|;            separate, sepoff, uikeys, uiedit, voices [E]. In no run [F only]: L:0A79-0A7A (x above 127), 0A86-0A87
+|;            (level 1 = 0)
+|;   Notes    One step of the level is 1/16 octave of amplitude, 0.376 dB [D: la32_registers.md, "Register files",
+|;            file 2]. The largest sum is 255: TVA level 100 + 31, envelope level 100, and the velocity term 99 - 75
+|;            at range +50 and velocity 127: that is what the 31 in partial_tva_level is for [F].
+|;            The ramp starts at the level a held partial has: 96 for file 2 (LA32 control 1C3 = 60H), 0 for file 0
+|;            [D: PITCH], not at tva_base. The time is computed for the distance level 1; the ramp travels another
+|;            [F][E: a run of one note: 125 levels where 90 were meant].
+|;            Key follow 4 has a slip (L_0A51): findings B2.
+|tva_env_start:
+code L:09AE 2 op2={cur_partial}
+code L:09B0 2
+code L:09B2 2	; A = partial + 2 * tone: which of the four [F]
+code L:09B4 2
+code L:09B6 4 op2={partial_ctrl_lo}
+code L:09BA 1	; R6 = its CTRL low byte; only bit 7, PCM, is used (L_0A88) [F]
+code L:09BB 2
+code L:09BD 1	; B = the LA32 partial number n [F]
+code L:09BE 2 op2={cur_key}
+code L:09C0 1
+code L:09C1 3 op2={PP_TVA_BIAS_POINT}	; bit 6 = direction, bits 5-0 = point, 0 = A1 [M: "<A1 - <C7, >A1 - >C7"]
+code L:09C4 3	; the ">" side [F]
+code L:09C7 2	; the point relative to C4 (A1 = C4 - 27), as in partial_wave_word [F]
+code L:09C9 2
+code L:09CB 1	; X = point - key: how far the key is below the point [F]
+code L:09CC 2	; the key is above the point: no bias (the flags are the subtraction's) [F]
+|
+|L_09CE:
+code L:09CE 3 op2={PP_TVA_BIAS_LEVEL}	; 0-12 = -12 ... 0 [M]
+code L:09D1 4 op2={tva_bias_gain}
+code L:09D5 2	; gain * semitones [F]
+code L:09D7 2
+code L:09D9 2	; 1000H and more: the partial gets base 0 [F]
+code L:09DB 2	; A = product / 32: level steps [F]
+code L:09DD 2
+|
+|L_09DF:
+code L:09DF 2
+code L:09E1 2	; X = key - point [F]
+code L:09E3 2
+|
+|L_09E5:
+code L:09E5 2
+|
+|L_09E7:
+code L:09E7 1	; R4 = what the bias takes off [F]
+code L:09E8 3 op2={PP_TVA_VELO_RANGE}	; 0-100 = -50 ... +50 [M]
+code L:09EB 2
+code L:09ED 2
+code L:09EF 2	; a negative range [F][E: run envelopes]: ...
+code L:09F1 2
+code L:09F3 2	; ... X = 4 * |range| ...
+code L:09F5 2
+code L:09F7 2 op2={cur_velocity}	; ... times 128 - velocity: "lower the level by harder playing" [M: owner's manual p. 86]
+code L:09F9 2	; A = (4 * range * velocity) / 256: 0 ... 99 [F]
+code L:09FB 2
+|
+|L_09FD:
+code L:09FD 1
+code L:09FE 2
+code L:0A00 2 op2={cur_velocity}
+code L:0A02 2
+|
+|L_0A04:
+code L:0A04 1
+code L:0A05 2 op2={cur_partial}
+code L:0A07 2
+code L:0A09 2
+code L:0A0B 4 op2={partial_tva_level}	; TVA level + 31 - 1.5 * |range| - resonance / 2 (tone_values_derive) [F]
+code L:0A0F 2
+code L:0A11 2
+code L:0A13 2
+|
+|L_0A15:
+code L:0A15 2	; not below 0 [F]
+|
+|L_0A17:
+code L:0A17 4 op1={tva_base}	; the level the envelope's levels are added to; read by la32_int and tva_env_release [F]
+code L:0A1B 3 op2={PP_TVA_ENV_LEVEL1}
+code L:0A1E 1	; R5 = the first target, base + level 1 [F]
+code L:0A1F 3 op2={PP_TVA_ENV_VELO_FOLLOW}	; 0-4 [M: "Velocity Follow (Time 1)", owner's manual p. 90]
+code L:0A22 2
+code L:0A24 2	; 6 ... 2 shifts [F]
+code L:0A26 2 op2={cur_velocity}
+code L:0A28 1
+code L:0A29 2
+code L:0A2B 3	; velocity - 64 as 16 bits [F]
+|
+|L_0A2E:
+code L:0A2E 2
+code L:0A30 2
+code L:0A32 2	; R4 = (velocity - 64) >> (6 - follow): comes off time 1 only [F][M: "shortens Time 1 by stronger playing"]
+code L:0A34 3 op2={PP_TVA_ENV_TIME_KF}	; 0-4 [M]
+code L:0A37 2	; X = the parameter value (so X = 0 on the path of key follow 0) [F]
+code L:0A39 2
+code L:0A3B 2
+code L:0A3D 2
+code L:0A3F 2	; C = 4 - key follow; its Z flag is what the `bz` two lines down tests [M: mov leaves the flags] ...
+code L:0A41 2 op2={cur_key}
+code L:0A43 2	; ... key follow 4: A = the key, unshifted, for tva_time_ofs. But X still holds the parameter, 4, and X is what `add R4,R0` below adds: time 1 is shortened by 4 where the key was meant (findings B2) [F][E: fw/cov/extra/keyfollow.txt]
+code L:0A45 1
+code L:0A46 2
+code L:0A48 2
+code L:0A4A 2	; AX = the key, sign extended [F]
+|
+|L_0A4C:
+code L:0A4C 2
+code L:0A4E 2
+|
+|L_0A50:
+code L:0A50 1	; A = X = key >> (4 - key follow) [F]
+|
+|L_0A51:
+code L:0A51 4 op1={tva_time_ofs}	; comes off times 2-5 (la32_int at L_0D1B, tva_env_release) [F]
+code L:0A55 2	; velocity term + key term (X) for time 1 [F]
+code L:0A57 3 op2={PP_TVA_ENV_LEVEL1}
+code L:0A5A 4 op2={dist_speed_tab}	; the speed steps for the distance level 1 [F]
+code L:0A5E 1
+code L:0A5F 3 op2={PP_TVA_ENV_TIME1}	; 0-100 [M]
+code L:0A62 2
+code L:0A64 2
+code L:0A66 2
+code L:0A68 2	; x = time 1 - velocity and key terms + table. Time 1 as it is; times 2-5 times 1.25 (findings O9) [F]
+code L:0A6A 2
+code L:0A6C 2
+code L:0A6E 3
+code L:0A71 2
+code L:0A73 2
+|
+|L_0A75:
+code L:0A75 2	; time 1 = 0: "down, speed 127" towards a higher target, which arrives at once (tvf_env_start, L_1A03) [D: la32_registers.md, A3: 35 us after the word; la32_registers.md "Interrupt status byte"]
+code L:0A77 2
+|
+|L_0A79:
+code L:0A79 2
+|
+|L_0A7B:
+code L:0A7B 2
+code L:0A7D 2	; speed = 128 - x, bit 7 = 0: up [D]
+|
+|L_0A7F:
+code L:0A7F 3 op2={PP_TVA_ENV_LEVEL1}
+code L:0A82 2
+code L:0A84 2
+code L:0A86 2	; level 1 = 0: at once too [F only: in no run]
+|
+|L_0A88:
+code L:0A88 1
+code L:0A89 3	; a PCM partial: its level ramp is file 0 [D: la32_registers.md, "Register files"]
+code L:0A8C 2
+code L:0A8E 1
+code L:0A8F 4 op1={ramp2_seg}	; segment 0 of the file 2 ramp: on the way to point 1 [F]
+code L:0A93 1
+code L:0A94 4	; E200 + 2n: file 2, low byte [D]
+code L:0A98 1
+code L:0A99 4	; the high byte commits [D]
+code L:0A9D 1
+code L:0A9E 1
+|
+|L_0A9F:
+code L:0A9F 2
+code L:0AA1 1
+code L:0AA2 4 op1={ramp0_seg}	; segment 0 of the file 0 ramp [F]
+code L:0AA6 1
+code L:0AA7 4
+code L:0AAB 1
+code L:0AAC 4
+code L:0AB0 1
+code L:0AB1 1
+|
+|tva_bias_gain:
+|; TVA bias: gain by the bias level 0-12 = -12 ... 0 [M: owner's manual p. 87, "Lower values make the curve steeper"].
+|; (gain * semitones from the bias point) / 32 level steps come off the partial's level (tva_env_start) [F]: level -12
+|; takes 8 steps per semitone, half an octave of amplitude [D: 16 steps per octave], level -1 a sixth of a step.
+|; Each entry is about 0.73 of the one before [F]. Read only at L:09D1.
+db L:0AB2 1	; level -12 [F]
+db L:0AB3 1	; level -11 [F]
+db L:0AB4 1	; level -10 [F]
+db L:0AB5 1	; level -9 [F]
+db L:0AB6 1	; level -8 [F]
+db L:0AB7 1	; level -7 [F]
+db L:0AB8 1	; level -6 [F]
+db L:0AB9 1	; level -5 [F]
+db L:0ABA 1	; level -4 [F]
+db L:0ABB 1	; level -3 [F]
+db L:0ABC 1	; level -2 [F]
+db L:0ABD 1	; level -1 [F]
+db L:0ABE 1	; level 0 [F]
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; tvf_env_release  (L:0ABF)  key off, one synthesizer partial: its cutoff ramp to the TVF envelope's end level
+|;   In       DE -> the partial's block; VP -> its LA32 partial number n; H = E0H (HL = LA32_E000; L is set here);
+|;            tvf_env_scale[n], tvf_time_ofs[n] (from the note start) [F]
+|;   Out      ramp0_seg[n] = 5; LA32 file 0 of the partial: target 0, down (end level 0), or (scale * 100) / 256, up
+|;            (end level 1 = 100); speed = 128 - x, x = 1.25 * (time 5 - tvf_time_ofs[n]), 1 ... 127 [F]
+|;   Changes  A, X, B (= n), R4, R5, L, flags
+|;   Calls    -
+|;   Callers  L:07A1 (voice_release) [F]
+|;   Runs     play, params, envelopes, overflow, bulkload, bulkload1, chase, channels, rxerror, separate, voices [E].
+|;            In no run [F only]: L:0AF6-0AF7, 0B00, 0B03-0B04 (the limits of x)
+|;   Notes    "T5: the time needed to reach point 5 from the moment the key is released" [M: owner's manual p. 84].
+|;            The direction follows the end level, not where the ramp is; a ramp already beyond its target in that
+|;            direction arrives at once [D: la32_registers.md, A3: within about a frame; la32_registers.md "Interrupt status byte"]. The distance sustain level -> end level is looked up in
+|;            dist_speed_tab and then not used: R4 is overwritten at L_0B05 (findings S4), so the release, unlike
+|;            segments 0-3 (ramp0_seg's numbering), takes longer the farther it goes [F].
+|;            Segment number 5 tells the interrupt handler that this ramp's arrival ends the envelope [F: la32_int].
+|tvf_env_release:
+code L:0ABF 2
+code L:0AC1 1	; B = n [F]
+code L:0AC2 3 op2={PP_TVF_ENV_END}	; 0 / 1 = end level 0 / 100 [M]
+code L:0AC5 1
+code L:0AC6 2
+code L:0AC8 4 op2={tvf_env_scale}	; end level 100 [F][E: run envelopes]: ...
+code L:0ACC 2
+code L:0ACE 2
+code L:0AD0 2
+code L:0AD2 1	; ... R5 = the target, (scale * 100) / 256 [F]
+code L:0AD3 2
+code L:0AD5 3 op2={PP_TVF_ENV_SUSTAIN}
+code L:0AD8 2	; A = the distance from the sustain level, scaled [F]
+code L:0ADA 2
+|
+|L_0ADC:
+code L:0ADC 2	; end level 0: target 0 [F]
+code L:0ADE 4 op2={tvf_env_scale}
+code L:0AE2 1
+code L:0AE3 3 op2={PP_TVF_ENV_SUSTAIN}
+code L:0AE6 2	; A = the distance sustain level -> 0, scaled [F]
+|
+|L_0AE8:
+code L:0AE8 4 op2={dist_speed_tab}
+code L:0AEC 1	; R4 = the speed steps for that distance: never used, see L_0B05 [F]
+code L:0AED 3 op2={PP_TVF_ENV_TIME5}	; 0-100 [M]
+code L:0AF0 4 op2={tvf_time_ofs}
+code L:0AF4 2
+code L:0AF6 2
+|
+|L_0AF8:
+code L:0AF8 2
+code L:0AFA 2
+code L:0AFC 2	; x = 1.25 * (time 5 - key term) [F]
+code L:0AFE 2
+code L:0B00 1
+|
+|L_0B01:
+code L:0B01 2
+code L:0B03 2
+|
+|L_0B05:
+code L:0B05 2	; R4, the distance term, is overwritten here (findings S4) [F]
+code L:0B07 2	; speed = 128 - x [F]
+code L:0B09 3 op2={PP_TVF_ENV_END}
+code L:0B0C 1
+code L:0B0D 2	; end level 100: up (A = 0) [F]
+code L:0B0F 2	; end level 0: bit 7 = down [D: la32_registers.md, file 0]
+|
+|L_0B11:
+code L:0B11 2
+code L:0B13 2
+code L:0B15 2	; HL = E000 + 2n [F]
+code L:0B17 2
+code L:0B19 1
+code L:0B1A 4 op1={ramp0_seg}	; 5: the last ramp of this envelope [F]
+code L:0B1E 1
+code L:0B1F 4
+code L:0B23 1
+code L:0B24 4	; commits [D]
+code L:0B28 1
+code L:0B29 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; tva_env_release  (L:0B2A)  key off, one partial: its level ramp to the TVA envelope's end level
+|;   In       DE, VP, H as tvf_env_release; C = the partial's CTRL low byte (bit 7: PCM), X = its CTRL high byte
+|;            (PCM: bit 7 = the wave loops), both as written to the LA32 (la32_ctrl_lo / _hi); tva_base[n],
+|;            tva_time_ofs[n] [F]
+|;   Out      ramp2_seg[n] (PCM: ramp0_seg[n]) = 5; LA32 file 2 (PCM: file 0) of the partial: target 0, down (end
+|;            level 0), or tva_base + 100, up (end level 1 = 100); speed = 128 - x, x = 1.25 * (time 5 -
+|;            tva_time_ofs[n]), 1 ... 127 [F]. A PCM partial whose wave does not loop gets end level 0 whatever the
+|;            parameter says [F][M: owner's manual p. 89: "the PCM Sound Generator's One-shot sounds do not remain
+|;            even when set to 100"]
+|;   Changes  A, X, B (= n), R4, R5, R6, L, flags
+|;   Calls    -
+|;   Callers  L:07A4 (voice_release) [F]. (Bank 6 holds a second head for this routine, B6_8138, which jumps to
+|;            L_0B3E, L_0B4C and L_0B4E; nothing calls it: findings O8.)
+|;   Runs     play, pchange, params, envelopes, overflow, bulkload, bulkload1, chase, channels, control, rxerror,
+|;            separate, sepoff, uikeys, uiedit, voices [E]. In no run [F only]: L:0B6E-0B6F (x above 127)
+|;   Notes    As tvf_env_release: direction by the end level; the distance term is computed and not used (findings
+|;            S4). The velocity follow of time 1 does not enter time 5 [F].
+|tva_env_release:
+code L:0B2A 2
+code L:0B2C 1	; B = n [F]
+code L:0B2D 3 op2={PP_TVA_ENV_END}	; 0 / 1 = end level 0 / 100 [M]
+code L:0B30 2	; R6 = the end level as it will be used (cleared at L_0B4C) [F]
+code L:0B32 1
+code L:0B33 2
+code L:0B35 1
+code L:0B36 3	; a synthesizer partial: end level 100 stands [F]
+code L:0B39 1
+code L:0B3A 2	; PCM: CTRL b15, set for a wave that loops [F: partial_ctrl_set, from pcm_length_tab]; b15 = 1 switches the end-of-wave test off [D: la32_registers.md, A4a / A4b: the same one-shot wave reports its end 1.96 ms after the release with b15 = 0, nothing in 12.4 ms with b15 = 1, la32_registers.md "Interrupt status byte"; the capture set 2026-11-12/la32, m_pcm60 / m_pcm90: CTRL 88C0H / A8C0H held 13 s exact, 1 / 10 and 0 / 10 windows with the test left on]
+code L:0B3C 2
+|
+|L_0B3E:
+code L:0B3E 4 op2={tva_base}
+code L:0B42 2
+code L:0B44 1	; target = base + 100 [F]
+code L:0B45 2
+code L:0B47 3 op2={PP_TVA_ENV_SUSTAIN}
+code L:0B4A 2
+|
+|L_0B4C:
+code L:0B4C 2	; a one-shot wave: end level 0 [F][E: run envelopes]
+|
+|L_0B4E:
+code L:0B4E 2
+code L:0B50 3 op2={PP_TVA_ENV_SUSTAIN}
+|
+|L_0B53:
+code L:0B53 4 op2={dist_speed_tab}
+code L:0B57 1	; the speed steps for the distance: not used, see L_0B70 (findings S4) [F]
+code L:0B58 3 op2={PP_TVA_ENV_TIME5}	; 0-100 [M: owner's manual p. 89]
+code L:0B5B 4 op2={tva_time_ofs}
+code L:0B5F 2
+code L:0B61 2
+|
+|L_0B63:
+code L:0B63 2
+code L:0B65 2
+code L:0B67 2	; x = 1.25 * (time 5 - key term) [F]
+code L:0B69 2
+code L:0B6B 1
+|
+|L_0B6C:
+code L:0B6C 2
+code L:0B6E 2
+|
+|L_0B70:
+code L:0B70 2	; overwrites the distance term [F]
+code L:0B72 2
+code L:0B74 1
+code L:0B75 1
+code L:0B76 2
+code L:0B78 2	; end level 0: down [D]
+|
+|L_0B7A:
+code L:0B7A 2
+code L:0B7C 2
+code L:0B7E 2
+code L:0B80 2	; the sign of the CTRL low byte: PCM [F]
+code L:0B82 2
+code L:0B84 2
+code L:0B86 1
+code L:0B87 4 op1={ramp2_seg}	; 5: the last ramp of this envelope [F]
+code L:0B8B 1
+code L:0B8C 4
+code L:0B90 1
+code L:0B91 4	; commits [D]
+code L:0B95 1
+code L:0B96 1
+|
+|L_0B97:
+code L:0B97 2
+code L:0B99 1
+code L:0B9A 4 op1={ramp0_seg}	; 5, for a PCM partial's level ramp [F]
+code L:0B9E 1
+code L:0B9F 4
+code L:0BA3 1
+code L:0BA4 4
+code L:0BA8 1
+code L:0BA9 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; la32_int  (L:0BAA)  the LA32's interrupt (INTE0): a ramp has arrived or a PCM wave has ended; write what follows
+|;   In       entered through the EPROM's slot L_2006 on the falling edge of the LA32's /INT [S: hardware.md][F].
+|;            The LA32's status byte [D: la32_registers.md, "Interrupt status byte"]; ramp0_seg / ramp2_seg,
+|;            tvf_env_scale, tvf_time_ofs, tva_base, tva_time_ofs, la32_ctrl_lo / _hi (set at the note start);
+|;            partial_voice_ptr (the row of partial_voice in force); key_mode_now (key mode); the temporary area: the
+|;            envelope parameters as they are at this moment [F]
+|;   Out      by the status and the segment number s of the ramp that reported (ramp0_seg[p] for file 0, ramp2_seg[p]
+|;            for file 2):
+|;            s = 0, 1, 2   point s + 1 is reached: s + 1 stored and the word of the next segment written, towards
+|;                          level s + 2 (for s = 2 the sustain level) in time s + 2 [M: owner's manual p. 83, 88]
+|;                          - file 0 of a synth partial, the TVF envelope: the word from tvf_env_segment
+|;                          - file 2, and file 0 of a PCM partial, the TVA envelope: target = tva_base + level, or 0
+|;                            for a sustain level of 0; speed = 128 - x, x = dist_speed_tab[|level difference|] +
+|;                            1.25 * (time - tva_time_ofs), time term 1 ... 127, x 1 ... 127; bit 7 = down if the
+|;                            level reached is not below the next
+|;            s = 3         the sustain level is reached: the word 0000H, hold
+|;            s = 5 (and 4, 6 ...)  the ramp of a release or of voice_silence has arrived: its bit of voice_busy
+|;                          cleared, s + 1 stored, the word 0000H
+|;            end of a PCM wave (status bit 7 = 0): file 0 of the partial = 007FH, its CTRL word written twice with
+|;                          b15 set, then as for s = 5 (bit of file 0, ramp0_seg = 6, the word 0000H) [F]
+|;   Changes  register bank 3, all of it; la32_int_ptr. Nothing of bank 0. PSW and with it the register bank come
+|;            back by RETI [M: manual Figure 5-2, p. 5-3; 3.2.2]
+|;   Calls    tvf_env_segment
+|;   Callers  L:2006 (the slot of vector 0004, INTE0) [F]
+|;   Runs     all 42 [E]. In no run [F only]: L:0D42 (a limit of the TVA time)
+|;   Notes    * Every path ends in the word of the ramp that reported. A ramp that has arrived reports again
+|;              until its word has speed 0 or a target it has not reached; "any register write clears the pending
+|;              interrupt" [D] drops the request, not its cause [D: la32_registers.md, A1: behind a write to another
+|;              word /INT rises for two samples and falls again with the same report, behind the hold word it stays
+|;              high; la32_registers.md "Interrupt status byte"] (that it is tested in every frame: la32.cpp). That is what the hold words are for, and why a request can be gone at entry (L:0BAE).
+|;            * `ei` on the ramp path lets interrupts of higher priority in while the segment is computed; INTE0
+|;              itself stays shut until RETI [M: 5.1.3, p. 5-11].
+|;              By the levels the firmware sets that is MIDI alone (serial group level 0, L:223E); the timers are
+|;              level 7 (TMIC0, L:224F; TMIC1's level bits cannot be written), below INTE0's 6 (B6:81B9) [M: 5.1.1]
+|;              [F]: this handler interrupts the timer handlers after their `ei`, they do not interrupt it.
+|;            * The LA32 has one latch for the low byte of every word [D: "Bus interface"]: the main code writes
+|;              each pair under DI so that this handler cannot come between; after its `ei` the handler does the
+|;              same for its own pairs (RETI restores IE) [F].
+|;            * The two `divux RP0` (L:0BAC, L:0C92) compute nothing that is used. DIVUX is the CPU's longest
+|;              instruction [M: Table 5-1, "max. 50 (DIVUX instruction)"]: a delay before P2.1 is read and before one
+|;              of the RETIs [F]; what it must cover [O: chip: not to be decided from outside: the clone runs the same
+|;              instructions, so the delay is there too, and no stored capture or MIDI test shows what its absence
+|;              would break; la32_registers.md, "Open points". /INT rises within two 6.2 us samples of a write:
+|;              A1, "Interrupt status byte"].
+|;            * The parameters are read when a segment begins: an edit acts from the next segment on. A patch change
+|;              would let running envelopes read the new patch; the EPROM silences all voices first (voice_silence
+|;              from L:2863, B4:AA17) [F].
+|;            * The end-of-wave path reads la32_ctrl_lo / _hi of a partial that may not have been started since the
+|;              patch set-up preset the low bytes: the one reader that suspect S2 was about (findings O10).
+|la32_int:
+code L:0BAA 2	; the handler's own registers [M: 3.2.2]
+code L:0BAC 2	; a delay: the quotient is not used (see Notes) [F]
+code L:0BAE 4	; P2.1 = the LA32's /INT, low while it requests [S: hardware.md]
+code L:0BB2 1	; no request any more: a write since the edge dropped it [F]; taken in the coverage runs [E]
+|
+|L_0BB3:
+code L:0BB3 4 op1={la32_int_ptr} op2={LA32_E000}	; the pointer to the word to write: file 0, unless bit 5 says file 2 below [F]
+code L:0BB7 4 op2={LA32_E000}	; the status byte: any read of the LA32 [D: "Interrupt status byte"]
+code L:0BBB 3	; bit 7 = 0: the end of a PCM wave [D]
+code L:0BBE 2
+code L:0BC0 2
+code L:0BC2 2	; bits 4-0: the partial number p [D]
+code L:0BC4 2 op1={la32_int_ptr}
+code L:0BC6 3 op1={la32_int_ptr} op2={la32_int_ptr}	; E000 + 2p [F]
+code L:0BC9 1
+code L:0BCA 2
+code L:0BCC 3 op1={la32_int_ptr_h}	; status bit 5: the file 2 ramp, E200 + 2p [D][F]
+code L:0BCF 1	; see Notes [M: 5.1.3]
+code L:0BD0 3
+|
+|L_0BD3:
+code L:0BD3 1	; end of wave: the status is p + 1 [D]; bit 5, which of the two ends, goes with the mask below: both are answered alike [F]
+code L:0BD4 2
+code L:0BD6 2
+code L:0BD8 2
+code L:0BDA 2	; L = 2p ...
+code L:0BDC 2 op1={la32_int_ptr}
+code L:0BDE 2 op2={la32_int_ptr_h}
+code L:0BE0 2
+code L:0BE2 2
+code L:0BE4 2	; ... H = E4H: HL -> the partial's CTRL word [D: file 4]
+code L:0BE6 2	; the word 007FH: "up, speed 127" to level 0. A level above its target in the direction of travel has arrived within about a frame: the partial is silent at once [D: la32_registers.md, A3: "up" towards a lower target, 22 us; la32_registers.md "Interrupt status byte"]. As a write it drops the request [D]
+code L:0BE8 1
+code L:0BE9 2 op1={la32_int_ptr}
+code L:0BEB 2
+code L:0BED 3 op1={la32_int_ptr}
+code L:0BF0 2 op1={la32_int_ptr}
+code L:0BF2 3 op1={la32_int_ptr}
+code L:0BF5 2 op2={la32_int_ptr}
+code L:0BF7 1
+code L:0BF8 4 op2={la32_ctrl_hi}
+code L:0BFC 2
+code L:0BFE 2	; C = the CTRL high byte with b15 set: that switches the end test off, b14-12 (the length) unchanged [D: la32_registers.md, A4a / A4b, la32_registers.md "Interrupt status byte"]
+code L:0C00 4 op2={la32_ctrl_lo}
+code L:0C04 1
+code L:0C05 1
+code L:0C06 1	; CTRL written [D]
+code L:0C07 4 op2={la32_ctrl_lo}	; three reads where one is needed: a pause between the two writes of CTRL [F]; why the word is written twice [O: why]
+code L:0C0B 4 op2={la32_ctrl_lo}
+code L:0C0F 4 op2={la32_ctrl_lo}
+code L:0C13 1
+code L:0C14 1
+code L:0C15 1	; CTRL once more [F]
+code L:0C16 1
+code L:0C17 2
+code L:0C19 2
+code L:0C1B 2	; go on as for a ramp with segment number 5: the busy bit of file 0 cleared, 6 stored, 0000H over the 007FH [F]
+code L:0C1D 2
+|
+|L_0C1F:
+code L:0C1F 2
+code L:0C21 2	; B = p, or p + 32 for file 2: ramp2_seg lies 32 bytes behind ramp0_seg [F]
+code L:0C23 4 op2={ramp0_seg}	; the segment number s of the ramp that reported [F]
+|
+|L_0C27:
+code L:0C27 2
+code L:0C29 2
+code L:0C2B 2	; s = 3: the sustain level is reached; hold [F]
+code L:0C2D 4 op2={partial_voice_ptr}
+code L:0C31 2
+code L:0C33 4 op2={partial_voice_ptr_h}
+code L:0C37 2
+code L:0C39 2
+code L:0C3B 2	; VP -> partial_voice row[p] (X = p, A = 0) [F]
+code L:0C3D 2
+code L:0C3F 1	; B = 2 * voice + partial of the voice; bit 4: voices 8-15 [F: the table partial_voice]
+code L:0C40 1
+code L:0C41 2
+code L:0C43 4 op2={la32_ctrl_lo}
+code L:0C47 2	; C = the partial's CTRL low byte as written (bit 7: PCM) [F]
+code L:0C49 3 op2={tmp_upper_p1}
+code L:0C4C 3 op2={TONE_LOWER}
+code L:0C4F 1
+code L:0C50 3	; voices 0-7: the upper tone [F]
+code L:0C53 4 op2={key_mode_now}
+code L:0C57 2
+code L:0C59 2	; key mode 0 or 4 (Whole, Whole-S): voices 8-15 play the upper tone too, as in voice_loop [F][M: MIDI impl. p. 11]
+code L:0C5B 2
+|
+|L_0C5D:
+code L:0C5D 1
+code L:0C5E 2
+code L:0C60 2 op2={PARTIAL_SIZE}
+code L:0C62 2
+code L:0C64 2	; DE -> the block of this partial in the temporary area [F]
+code L:0C66 1
+code L:0C67 2
+code L:0C69 2	; s = 0, 1, 2: the next segment [F]
+code L:0C6B 1
+code L:0C6C 2
+code L:0C6E 2
+code L:0C70 2
+code L:0C72 2
+code L:0C74 2	; A = partial of the voice + 2 * (file 2): the bit number in voice_busy [F]
+code L:0C76 4 op2={walking_zero}
+code L:0C7A 4 op1={voice_busy}	; this ramp is at rest; voice_start and the EPROM wait for all four [F]
+code L:0C7E 2
+code L:0C80 1	; 5 -> 6 [F]
+|
+|L_0C81:
+code L:0C81 1
+code L:0C82 1
+code L:0C83 4 op1={ramp0_seg}	; the segment number as it is now (3 stays 3) [F]
+code L:0C87 2
+code L:0C89 2 op1={la32_int_ptr}	; low byte 00H: speed 0, hold [D: file 0]
+code L:0C8B 3 op1={la32_int_ptr}
+code L:0C8E 2
+code L:0C90 2 op1={la32_int_ptr}	; high byte 00H: the committed word 0000H ends this ramp's report (see Notes) [D: la32_registers.md, A1]
+code L:0C92 2	; a delay before RETI (see Notes) [F]
+code L:0C94 1
+|
+|L_0C95:
+code L:0C95 2	; R4 = s ...
+code L:0C97 1
+code L:0C98 2	; ... R5 = s + 1 [F]
+code L:0C9A 2
+code L:0C9C 4 op1={ramp0_seg}	; s + 1: on the way to point s + 2 [F]
+code L:0CA0 1
+code L:0CA1 3	; the file 2 ramp: the level of a synth partial, the TVA envelope [D: "Register files"]
+code L:0CA4 1
+code L:0CA5 3	; file 0 of a PCM partial: its level, the TVA envelope too [D]
+code L:0CA8 2
+code L:0CAA 3 op2={PP_TVF_ENV_LEVEL1}
+code L:0CAD 2
+code L:0CAF 2
+code L:0CB1 2
+code L:0CB3 2	; file 0 of a synth partial, the TVF envelope. R4 = the level just reached: PP_TVF_ENV_LEVEL1 + s [F] ...
+code L:0CB5 2
+code L:0CB7 2
+code L:0CB9 2	; ... R5 = the next: level s + 2, for s = 2 the sustain level, which follows level 3 in the block [M: MIDI impl. p. 10]
+code L:0CBB 2
+code L:0CBD 3 op2={PP_TVF_ENV_LEVEL1}
+code L:0CC0 3 op2={PP_TVF_ENV_TIME1}
+code L:0CC3 2
+code L:0CC5 2	; time s + 2 (B = s + 1 from PP_TVF_ENV_TIME1) [F]
+code L:0CC7 1
+code L:0CC8 2 op2={la32_int_ptr}
+code L:0CCA 2
+code L:0CCC 1
+code L:0CCD 2	; R6 = from, R7 = to; B = p, C = the time: tvf_env_segment's In [F]
+code L:0CCF 3 op1={tvf_env_segment}
+code L:0CD2 1
+code L:0CD3 1
+code L:0CD4 2 op1={la32_int_ptr}	; low byte: direction and speed [D]
+code L:0CD6 1
+code L:0CD7 3 op1={la32_int_ptr}
+code L:0CDA 2 op1={la32_int_ptr}	; high byte: the target; commits [D]
+code L:0CDC 1
+|
+|L_0CDD:
+code L:0CDD 2
+code L:0CDF 3 op2={PP_TVA_ENV_LEVEL1}
+code L:0CE2 2
+code L:0CE4 2
+code L:0CE6 2
+code L:0CE8 1	; the TVA envelope. R6 = the level just reached: PP_TVA_ENV_LEVEL1 + s [F]
+code L:0CE9 2
+code L:0CEB 2
+code L:0CED 1	; R7 = the next level (s = 2: the sustain level) [F]
+code L:0CEE 2
+code L:0CF0 3 op2={PP_TVA_ENV_LEVEL1}
+code L:0CF3 3 op2={PP_TVA_ENV_TIME1}
+code L:0CF6 2
+code L:0CF8 2
+code L:0CFA 1	; R4 = time s + 2 [F]
+code L:0CFB 2 op2={la32_int_ptr}
+code L:0CFD 2
+code L:0CFF 2
+code L:0D01 4 op2={tva_base}
+code L:0D05 2
+code L:0D07 1	; R5 = the target: tva_base[p] + the next level [F]
+code L:0D08 1
+code L:0D09 2
+code L:0D0B 2
+code L:0D0D 2
+code L:0D0F 2
+code L:0D11 2	; a sustain level of 0 is level 0 of the chip, silence, not tva_base [F]
+|
+|L_0D13:
+code L:0D13 1
+code L:0D14 2
+code L:0D16 2
+code L:0D18 2
+code L:0D1A 1	; A = |level difference| [F]
+|
+|L_0D1B:
+code L:0D1B 4 op2={dist_speed_tab}	; the speed steps that make the time independent of the distance [F]
+code L:0D1F 1
+code L:0D20 1
+code L:0D21 1
+code L:0D22 2 op2={la32_int_ptr}
+code L:0D24 2
+code L:0D26 1
+code L:0D27 4 op2={tva_time_ofs}	; the key follow of the time (B = p) [F]
+code L:0D2B 3
+code L:0D2E 2
+|
+|L_0D30:
+code L:0D30 2
+code L:0D32 2
+code L:0D34 2	; 1.25 * time [F]
+code L:0D36 2
+code L:0D38 2
+|
+|L_0D3A:
+code L:0D3A 2	; x = table + 1.25 * time [F]
+code L:0D3C 2
+code L:0D3E 2
+|
+|L_0D40:
+code L:0D40 2
+code L:0D42 1
+|
+|L_0D43:
+code L:0D43 2
+code L:0D45 2	; A = -x: bits 6-0 = 128 - x, the speed [F]
+code L:0D47 2
+code L:0D49 1
+code L:0D4A 2	; bit 7 = down, if the level reached is not below the next [D: file 0, low byte]
+code L:0D4C 1
+code L:0D4D 2 op1={la32_int_ptr}	; low byte [D]
+code L:0D4F 1
+code L:0D50 3 op1={la32_int_ptr}
+code L:0D53 2 op1={la32_int_ptr}	; high byte: the target; commits [D]
+code L:0D55 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; tvf_env_segment  (L:0D56)  the ramp word of a TVF envelope segment after the first
+|;   In       B = the LA32 partial number p; R6 = the envelope level just reached, R7 = the next (0-100); C = the
+|;            segment's time (0-100); tvf_env_scale[p], tvf_time_ofs[p] [F]
+|;   Out      R5 = the target, (scale * R7) / 256; R4 = the low byte: bit 7 = down if R6 >= R7, speed = 128 - x,
+|;            x = dist_speed_tab[(scale * |R7 - R6|) / 256] + 1.25 * (time - tvf_time_ofs[p]), the time term
+|;            1 ... 127, x 1 ... 127 [F]
+|;   Changes  A, X, flags
+|;   Calls    -
+|;   Callers  L:0CCF (la32_int) [F]
+|;   Runs     play, params, envelopes, bulkload, bulkload1, separate, voices [E]. In no run [F only]: L:0D83-0D84, 0D89
+|;            (limits)
+|;   Notes    Runs in register bank 3, inside the interrupt handler. The arithmetic of the TVA half of la32_int
+|;            (L_0D13) with the levels scaled first [F].
+|tvf_env_segment:
+code L:0D56 4 op2={tvf_env_scale}
+code L:0D5A 2
+code L:0D5C 1	; R5 = the target [F]
+code L:0D5D 4 op2={tvf_env_scale}
+code L:0D61 1
+code L:0D62 1
+code L:0D63 2
+code L:0D65 2
+code L:0D67 2
+code L:0D69 1
+|
+|L_0D6A:
+code L:0D6A 2	; A = the distance in file 0 levels [F]
+code L:0D6C 4 op2={dist_speed_tab}
+code L:0D70 1
+code L:0D71 1
+code L:0D72 4 op2={tvf_time_ofs}	; the key follow of the time [F]
+code L:0D76 3
+code L:0D79 2
+|
+|L_0D7B:
+code L:0D7B 2
+code L:0D7D 2
+code L:0D7F 2	; 1.25 * time [F]
+code L:0D81 2
+code L:0D83 2
+|
+|L_0D85:
+code L:0D85 2	; x = table + 1.25 * time [F]
+code L:0D87 2
+code L:0D89 1
+|
+|L_0D8A:
+code L:0D8A 2
+code L:0D8C 2
+|
+|L_0D8E:
+code L:0D8E 2
+code L:0D90 2
+code L:0D92 2
+code L:0D94 1
+code L:0D95 2	; bit 7 = down [D: file 0, low byte]
+code L:0D97 1
+code L:0D98 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; partial_pitch  (L:0D99)  the pitch of one partial in the LA32's unit, before bit 15 is inverted for the PITCH word
+|;   In       B = the voice (0-15); DE -> the partial's block; cur_partial and UF (which of the four partials);
+|;            pitch_ctrl = the partial's CTRL low byte (bit 7: PCM); bend_index (L_2049's entry for the voice);
+|;            pitch_ofs_lo / _hi[] (tone_values_derive); pitch_base (the EPROM, L:2884-2896: 1064H + master tune 0-339) [F]
+|;            Written by the timer 1 handler's routines and read here as they are [F]: key_pitch[2 * voice] the
+|;            key's pitch, 1/256 semitone from C4, signed, gliding (portamento_tick); penv_pitch[2 * voice] the pitch
+|;            envelope's value in the LA32's unit (penv_voice); pmod_lfo and pmod_ctrl [2 * tone] the vibrato word
+|;            and the word of LFO mode A&L, in the LA32's unit, at most +-2047 (pmod_lfo_word, pmod_ctrl_word).
+|;            Written by the EPROM [F] (bend_update; the nine bender values: firmware.md, "Every reset"): bend_word_lo / bend_word_hi[bend_index] the bender's value, low / high
+|;   Out      AX = pitch_base + key * key follow + partial offset +- P-ENV +- modulation +- bender, - 4000H for a PCM
+|;            partial; signed, 4096 per octave [D: la32_registers.md, PITCH], limited to 8000H ... 6800H. The callers
+|;            invert bit 15 and write the word [F]
+|;   Changes  A, X, B (= 2 * voice), RP2, RP3, UP, pitch_tmp, pitch_ctrl (shifted left by one), flags [F]
+|;   Calls    -
+|;   Callers  L:0520 (voice_pitch_write), L:0674 (voice_start) [F]
+|;   Runs     all 42 [E]. In no run [F only]: the limits (L:0DBB-0DBD, 0DD2-0DD4, 0E89-0E8B, 0EC5-0EC7, 0EE3-0EE5,
+|;            0F1E-0F20, 0F41-0F43, 0F4E-0F50, 0F55-0F5A, 0F61-0F63, 0F74-0F76, 0F97-0F99, 0FA4-0FA6, 0FAB-0FB0,
+|;            0FB7-0FB9, and L:0E77-0E79 in bender mode NOM); bender mode KEY with a positive value and a negative key
+|;            follow (L:0EF3-0EF4); a key above C4 with a negative key follow (L:0F36-0F3C)
+|;   Notes    The firmware's pitches are in 1/256 semitone, 3072 per octave. Times 5555H / 65536 and times 4 is times
+|;            4/3: the chip's 4096. That is why keyfollow_tab holds thirds [F].
+|;            The upper limit 6800H is E800H in the word: its top nibble is never F, which would hold the partial in
+|;            reset [D: PITCH][F]. PCM partials get 4000H less, four octaves in the word [F]; why [O: chip: the LA32's PCM pitch scale].
+|;            The products are unsigned (`muluw`: AX = the high word, the operand register the low word [M: manual,
+|;            instruction list]); every sign is a branch, so the last part exists twice: L_0F65 is L:0F18 again
+|;            for a key below C4 [F].
+|partial_pitch:
+code L:0D99 2 op2={cur_partial}
+code L:0D9B 2
+code L:0D9D 2	; A = partial + 2 * tone [F]
+code L:0D9F 2
+code L:0DA1 4 op2={pitch_ofs_lo}
+code L:0DA5 1
+code L:0DA6 4 op2={pitch_ofs_hi}	; AX = the partial's offset: coarse, fine and the tone's fine tune, 1/256 semitone from C4, signed [F: tone_values_derive]
+code L:0DAA 3	; not negative [F]
+code L:0DAD 3
+code L:0DB0 2	; RP2 = its magnitude [F]
+code L:0DB2 3	; 1/3 as a 16-bit fraction ...
+code L:0DB5 2	; ... AX = magnitude / 3: the high word of the product [M] ...
+code L:0DB7 2
+code L:0DB9 2
+code L:0DBB 3	; limit: times 4 must fit 15 bits [F only: in no run]
+|
+|L_0DBE:
+code L:0DBE 2	; ... times 4: 4/3 of the value, the LA32's unit [D: PITCH, 4096 per octave][F]
+code L:0DC0 3
+code L:0DC3 2
+code L:0DC5 2
+code L:0DC7 2
+|
+|L_0DC9:
+code L:0DC9 3
+code L:0DCC 2	; the same for an offset that is not negative [F]
+code L:0DCE 2
+code L:0DD0 2
+code L:0DD2 3
+|
+|L_0DD5:
+code L:0DD5 2
+|
+|L_0DD7:
+code L:0DD7 2	; UP collects everything but the key and the tuning [F]
+code L:0DD9 2	; B = 2 * voice: the word arrays [F]
+code L:0DDB 3 op2={PP_WG_MOD_PENV_MODE}	; 0 OFF, 1 (+), 2 (-) [M: owner's manual p. 74]
+code L:0DDE 1
+code L:0DDF 2	; OFF [F]
+code L:0DE1 1
+code L:0DE2 2	; (-) [F]
+code L:0DE4 1
+code L:0DE5 4 op2={penv_pitch}
+code L:0DE9 1
+code L:0DEA 4 op2={penv_pitch_h}
+code L:0DEE 1
+code L:0DEF 2	; (+): the pitch envelope's value, penv_pitch [F: penv_voice writes it every 10.24 ms, L:1315]
+code L:0DF1 2
+|
+|L_0DF3:
+code L:0DF3 1
+code L:0DF4 4 op2={penv_pitch}
+code L:0DF8 1
+code L:0DF9 4 op2={penv_pitch_h}
+code L:0DFD 1
+code L:0DFE 2	; (-): "the P-ENV curve inverted" [M]
+|
+|L_0E00:
+code L:0E00 3 op2={PP_WG_MOD_LFO_MODE}	; 0 OFF, 1 (+), 2 (-), 3 A&L [M: owner's manual p. 74]
+code L:0E03 1
+code L:0E04 2	; OFF [F]
+code L:0E06 1
+code L:0E07 2
+code L:0E09 2
+code L:0E0B 2
+code L:0E0D 2
+code L:0E0F 2
+code L:0E11 1
+code L:0E12 4 op2={pmod_lfo}	; (+): the tone's vibrato word: LFO-1 times the programmed depth (after the LFO's delay) plus the depth from lever and aftertouch [F: pmod_lfo_word][M: owner's manual p. 67]
+code L:0E16 1
+code L:0E17 4 op2={pmod_lfo_h}
+code L:0E1B 1
+code L:0E1C 2
+|
+|L_0E1E:
+code L:0E1E 1
+code L:0E1F 2
+code L:0E21 2
+code L:0E23 2
+code L:0E25 2
+code L:0E27 2
+code L:0E29 1
+code L:0E2A 4 op2={pmod_lfo}
+code L:0E2E 1
+code L:0E2F 4 op2={pmod_lfo_h}
+code L:0E33 1
+code L:0E34 2	; (-): the same word subtracted, "vibrato is on but inverted" [M][F][E: run envelopes]
+code L:0E36 2
+|
+|L_0E38:
+code L:0E38 2
+code L:0E3A 2
+code L:0E3C 2
+code L:0E3E 2
+code L:0E40 1
+code L:0E41 4 op2={pmod_ctrl}	; A&L: LFO-1 times the depth from lever and aftertouch alone, "only by Aftertouch and Bender Lever" [M][F: pmod_ctrl_word]
+code L:0E45 1
+code L:0E46 4 op2={pmod_ctrl_h}
+code L:0E4A 1
+|
+|L_0E4B:
+code L:0E4B 2
+|
+|L_0E4D:
+code L:0E4D 3 op2={PP_WG_MOD_BEND_MODE}	; 0 OFF, 1 KEY, 2 NOM [M: owner's manual p. 74]
+code L:0E50 2
+code L:0E52 2	; OFF [F]
+code L:0E54 3	; KEY [F]
+code L:0E57 2 op2={bend_index}	; NOM: the bender's value for this voice: one of 9 words, low bytes at bend_word_lo, high at bend_word_hi [F]; filled by the EPROM's bend_update / bend_word_set ...
+code L:0E59 2
+code L:0E5B 1
+code L:0E5C 4 op2={bend_word_lo}
+code L:0E60 1
+code L:0E61 4 op2={bend_word_hi}
+code L:0E65 1
+code L:0E66 3
+code L:0E69 3
+code L:0E6C 2
+code L:0E6E 3
+code L:0E71 2
+code L:0E73 2
+code L:0E75 2
+code L:0E77 3
+|
+|L_0E7A:
+code L:0E7A 2
+code L:0E7C 2	; ... times 4/3 as above; a negative value comes off [F][E: run envelopes]
+|
+|L_0E7E:
+code L:0E7E 2
+|
+|L_0E80:
+code L:0E80 3
+code L:0E83 2
+code L:0E85 2
+code L:0E87 2
+code L:0E89 3
+|
+|L_0E8C:
+code L:0E8C 2
+code L:0E8E 2	; a value that is not negative [F]
+code L:0E90 2
+|
+|L_0E92:
+code L:0E92 3 op2={PP_WG_PITCH_KEYFOLLOW}	; KEY: "Bender range plus Key Follow (Pitch) of WG" [M]: the bender's value times the key follow [F]
+code L:0E95 2
+code L:0E97 2
+code L:0E99 4 op2={keyfollow_tab}
+code L:0E9D 2
+code L:0E9F 1
+code L:0EA0 4 op2={keyfollow_tab+1}
+code L:0EA4 2	; RP2 = keyfollow_tab[key follow]: |follow| / 3 [F]
+code L:0EA6 2 op2={bend_index}
+code L:0EA8 2
+code L:0EAA 1
+code L:0EAB 4 op2={bend_word_lo}
+code L:0EAF 1
+code L:0EB0 4 op2={bend_word_hi}
+code L:0EB4 1
+code L:0EB5 3
+code L:0EB8 3
+code L:0EBB 2
+code L:0EBD 2
+code L:0EBF 2
+code L:0EC1 2
+code L:0EC3 2
+code L:0EC5 3
+|
+|L_0EC8:
+code L:0EC8 2
+code L:0ECA 2 op1={pitch_tmp}
+code L:0ECC 3 op2={PP_WG_PITCH_KEYFOLLOW}	; the sign of the key follow: values 0-2 are negative (A waits in pitch_tmp) [F]
+code L:0ECF 2
+code L:0ED1 2 op2={pitch_tmp}
+code L:0ED3 2	; negative times negative [F]
+code L:0ED5 2
+code L:0ED7 2
+|
+|L_0ED9:
+code L:0ED9 2
+code L:0EDB 2
+|
+|L_0EDD:
+code L:0EDD 2
+code L:0EDF 2
+code L:0EE1 2
+code L:0EE3 3
+|
+|L_0EE6:
+code L:0EE6 2
+code L:0EE8 2 op1={pitch_tmp}
+code L:0EEA 3 op2={PP_WG_PITCH_KEYFOLLOW}	; the same for a value that is not negative [F]
+code L:0EED 2
+code L:0EEF 2 op2={pitch_tmp}
+code L:0EF1 2
+code L:0EF3 2
+|
+|L_0EF5:
+code L:0EF5 3 op2={PP_WG_PITCH_KEYFOLLOW}	; the key: key follow 0-16 [M: owner's manual p. 73, "how many octaves are changed over 12 keys"]
+code L:0EF8 2
+code L:0EFA 2
+code L:0EFC 4 op2={keyfollow_tab}
+code L:0F00 2
+code L:0F02 1
+code L:0F03 4 op2={keyfollow_tab+1}
+code L:0F07 2	; RP2 = |follow| / 3 [F]
+code L:0F09 1
+code L:0F0A 4 op2={key_pitch}
+code L:0F0E 2
+code L:0F10 4 op2={key_pitch_h}	; AX = the key's pitch, 256 * semitones from C4, signed: set by voice_start, moved by portamento_tick [F]
+code L:0F14 1
+code L:0F15 3	; a key below C4: the same with the magnitude, at L_0F65 [F]
+code L:0F18 2
+code L:0F1A 2
+code L:0F1C 2
+code L:0F1E 3
+|
+|L_0F21:
+code L:0F21 2	; key * follow * 4/3 ...
+code L:0F23 2
+code L:0F25 2
+code L:0F27 2
+code L:0F29 2	; ... and two more bits from the low word of the product (R5 = its high byte): exact to the unit [F]
+code L:0F2B 2 op1={pitch_tmp}
+code L:0F2D 3 op2={PP_WG_PITCH_KEYFOLLOW}
+code L:0F30 2
+code L:0F32 2 op2={pitch_tmp}
+code L:0F34 2	; key follow 3 and up: not negative [F]
+code L:0F36 3
+code L:0F39 2
+code L:0F3B 2
+|
+|L_0F3D:
+code L:0F3D 2 op2={pitch_base}	; the tuning: 1064H + master tune [F: L:2884-2896]
+code L:0F3F 2
+code L:0F41 3	; limit [F only: in no run]
+|
+|L_0F44:
+code L:0F44 3 op1={pitch_ctrl} op2={pitch_ctrl}	; CY = bit 7 of the CTRL low byte: PCM (pitch_ctrl is spent by this) [F]
+code L:0F47 2
+code L:0F49 3	; a PCM partial: four octaves lower in the word [F]; why [O: chip]
+code L:0F4C 2
+code L:0F4E 3
+|
+|L_0F51:
+code L:0F51 2	; offset, P-ENV, modulation, bender [F]
+code L:0F53 2
+code L:0F55 2
+code L:0F57 3
+code L:0F5A 1
+|
+|L_0F5B:
+code L:0F5B 3	; the upper limit: E800H as written, the top nibble never F [D: PITCH][F]
+code L:0F5E 3
+|
+|L_0F61:
+code L:0F61 3
+|
+|L_0F64:
+code L:0F64 1
+|
+|; a key below C4: the magnitude of its pitch, then L:0F18-0F64 once more with the sign turned round [F]
+|L_0F65:
+code L:0F65 2
+code L:0F67 1
+code L:0F68 2
+code L:0F6A 1
+code L:0F6B 3
+code L:0F6E 2
+code L:0F70 2
+code L:0F72 2
+code L:0F74 3
+|
+|L_0F77:
+code L:0F77 2
+code L:0F79 2
+code L:0F7B 2
+code L:0F7D 2
+code L:0F7F 2
+code L:0F81 2 op1={pitch_tmp}
+code L:0F83 3 op2={PP_WG_PITCH_KEYFOLLOW}
+code L:0F86 2
+code L:0F88 2 op2={pitch_tmp}
+code L:0F8A 2
+code L:0F8C 3
+code L:0F8F 2
+code L:0F91 2
+|
+|L_0F93:
+code L:0F93 2 op2={pitch_base}
+code L:0F95 2
+code L:0F97 3
+|
+|L_0F9A:
+code L:0F9A 3 op1={pitch_ctrl} op2={pitch_ctrl}
+code L:0F9D 2
+code L:0F9F 3
+code L:0FA2 2
+code L:0FA4 3
+|
+|L_0FA7:
+code L:0FA7 2
+code L:0FA9 2
+code L:0FAB 2
+code L:0FAD 3
+code L:0FB0 1
+|
+|L_0FB1:
+code L:0FB1 3
+code L:0FB4 3
+|
+|L_0FB7:
+code L:0FB7 3
+|
+|L_0FBA:
+code L:0FBA 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; voice_silence  (L:0FBB)  both ramps of both partials of a voice down, and the voice marked busy until the four
+|;                          have arrived
+|;   In       cur_voice; VP -> the voice's two LA32 partial numbers; R4 = the low byte of the four ramp words (FFH at
+|;            every call site: down, speed 127); R5 = the target of the two file 2 ramps [F]
+|;   Out      voice_busy[voice] = 0FH; for both partials n: ramp0_seg[n] = ramp2_seg[n] = 5, LA32 file 0 = target 0,
+|;            file 2 = target R5, both with the low byte R4; VP advanced by 2; interrupts enabled [F]
+|;   Changes  A, B, C, HL, flags
+|;   Calls    -
+|;   Callers  L:055A (voice_start, R5 = 60H); L:2863 and B4:AA17 (the EPROM: all 16 voices in a loop with R5 = 00H,
+|;            before a patch is set up; both then wait until all 16 bytes of voice_busy are 0) [F]
+|;   Runs     all 42, every instruction [E]
+|;   Notes    The interrupt handler answers each arrival with a hold and clears one bit of voice_busy (la32_int,
+|;            L:0C6B-0C90). Target 60H = 96 is the level file 2 has while a partial is held in reset (LA32 control
+|;            1C3 = 60H [D: la32_registers.md, "Bus interface"]); voice_start, which holds the partial next, goes
+|;            there [F]; that this is to avoid a step [O: why]. File 0 goes to 0: the level of a PCM partial, the cutoff
+|;            of a synth partial [D: "Register files"].
+|;            The `di` at the entry has no `ei` of its own; the first pair's `ei` ends it [F].
+|voice_silence:
+code L:0FBB 1
+code L:0FBC 2 op2={cur_voice}
+code L:0FBE 2
+code L:0FC0 2
+code L:0FC2 2
+code L:0FC4 4 op1={voice_busy}	; one bit per ramp: bits 0 / 1 file 0 of partial 1 / 2, bits 2 / 3 file 2 [F: la32_int, L:0C6B-0C7A]
+|
+|L_0FC8:
+code L:0FC8 3 op2={LA32_E000}
+code L:0FCB 2
+code L:0FCD 2
+code L:0FCF 2
+code L:0FD1 1
+code L:0FD2 4 op1={ramp0_seg}	; 5: a ramp whose arrival ends something [F]
+code L:0FD6 1
+code L:0FD7 2
+code L:0FD9 2
+code L:0FDB 1
+code L:0FDC 1
+code L:0FDD 2
+code L:0FDF 1	; file 0: target 0; commits [D]
+code L:0FE0 1
+code L:0FE1 2
+code L:0FE3 2	; H = E2H: file 2 [D]
+code L:0FE5 2
+code L:0FE7 2
+code L:0FE9 1
+code L:0FEA 4 op1={ramp2_seg}	; 5 [F]
+code L:0FEE 1
+code L:0FEF 1
+code L:0FF0 1
+code L:0FF1 1	; file 2: target R5; commits [D]
+code L:0FF2 1
+code L:0FF3 1
+code L:0FF4 2
+code L:0FF6 1
+|
+|; unreached: a second RET behind the routine's own (the byte 56H) [F]; why it is there [O: why]. The same at L:127D,
+|; L:1948 and L:1A25: the four bytes stand where the mask ROM's code changes its subject (the voice routines end
+|; here; smooth_write and its word routines are L:0FF8-127C; the timer 1 handler's routines and their tables
+|; L:127E-1947; the two patches L:1949-1A24) [F]. That each closes a module of Roland's source is [O: image]: another mask
+|; version would show whether they move with the modules.
+code L:0FF7 1
+|; end unreached
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; smooth_write  (L:0FF8)  the twelve SMOOTH words of the LA32: pulse width, cutoff and level modulation of the four
+|;                         partial groups, from the LFOs and the aftertouch
+|;   In       the temporary area (read only); key_mode_now = key mode; tone_ring_bits (bit 0 / 1: the upper / lower tone has
+|;            ring modulation) and smooth_group_swap (00H, or 20H when only the lower tone has it), both set by bank 4's
+|;            patch set-up (B4:AA67, B4:AAA8); lfo_out[] (lfo_tick, in the timer 1 handler); aftertouch_upper / aftertouch_lower = the
+|;            aftertouch of the upper / lower tone, 0-127 (the EPROM: L:4CD3-4CDC, reset to 0 at L:5AB6 / 5AED) [F]
+|;   Out      LA32 file 5 (SMOOTH, E500 + 2 * entry [D: la32_registers.md, "Register files"]): entries 8g + 0, 1, 2 of
+|;            the four groups g = pw_mod_word, tvf_mod_word, tva_mod_word of the partial that plays in the group [F]:
+|;              key mode not Whole: groups 0 / 1 = upper partial 1 / 2, groups 2 / 3 = lower partial 1 / 2 (the tones
+|;                change places when only the lower one has ring modulation: voice_partials, row 2);
+|;              Whole / Whole-S (L_1206): groups 0 and 2 = upper partial 1, groups 1 and 3 = upper partial 2;
+|;              a tone with ring modulation: both its groups get partial 1's words (its pairs are neighbours n, n + 1,
+|;                so each group holds partials 1 and 2) [F]; "some parameters of Partial 2 are automatically set to
+|;                those of Partial 1" [M: owner's manual p. 51; the mark "Ring" on p. 78, 85, 91]
+|;   Changes  A, X, B, C, RP2, RP3 (R7 = the aftertouch), UP, DE, HL, UF, flags [F]
+|;   Calls    pw_mod_word, tvf_mod_word, tva_mod_word (In: DE -> the partial's block, B = 0 / 6: upper / lower tone's
+|;            LFOs, R7 = the tone's aftertouch; Out: AX = the word; they keep HL, DE, B, C, R7)
+|;   Callers  L:296A, the end of the EPROM's voice update voice_update: once per pass of the main loop, 113 times a second in
+|;            a run of one note [F][E]. Register bank 0, interrupts enabled.
+|;   Runs     all 42, every instruction [E] (L:1000-1002 and L:1206-127C, key mode Whole, in the runs envelopes and
+|;            separate)
+|;   Notes    Every byte pair of a word is written under `di`: la32_int writes LA32 words too, and the chip has one
+|;            low-byte latch [D: la32_registers.md, "Bus interface"][F]. What the chip does with a target: it slews a
+|;            working copy towards it (about 1/64 of the difference per 32 kHz frame [D: "Smoothing slew"]) and adds
+|;            the copy to the pulse width byte (entry 0), the cutoff (entry 1) or the level (entry 2), 256 of the
+|;            target = one step of the byte, 8000H (level: FFFFH) neutral [D: the capture set 2026-11-15/la32, sweep2 cases
+|;            smooth1 / smooth2: with half or double the unit, or the offset moved by 1/4 step, the model fails them;
+|;            la32_registers.md "Register files", SMOOTH; entry 1 above 8000H the same rule through CF60H, the
+|;            largest word tvf_mod_word gives with aftertouch [D: the capture set 2026-12-06/k1,
+|;            make check-la32-k1: the model's resonance within 0.02 octave of the chip's in every step]]. The slew is what
+|;            makes 113 words a second a smooth modulation [D: entry 16, "Smoothing slew", 9 / 9 captures; entries 1
+|;            and 2: [D: the capture set 2026-12-06/k2, MIDI + audio: both slew, entry 2 8.2 ms on chip and model], la32.cpp slews all three in one block].
+|smooth_write:
+code L:0FF8 4 op2={key_mode_now}	; key mode 0-8 [F: B4:AA32] ...
+code L:0FFC 2	; ... without bit 2: 0 for Whole (0) and Whole-S (4) [M: MIDI impl. p. 11]
+code L:0FFE 2	; any other key mode: two tones [F]
+code L:1000 3	; Whole: all four groups from the upper tone [F][E: run envelopes]
+|
+|; two tones: per tone the three words of partial 1 into its first group and of partial 2 (ring modulation:
+|; partial 1 again) into its second [F]
+|L_1003:
+code L:1003 3 op2={LA32_E500}	; file 5, group 0, entry 0 [D]
+code L:1006 4 op2={smooth_group_swap}
+code L:100A 2	; L = 00H / 20H: the upper tone's partials are in groups 0, 1, or in 2, 3 when only the lower tone has ring modulation (voice_partials, row 2) [F]
+code L:100C 4 op2={tone_ring_bits}
+code L:1010 2	; ...
+code L:1012 2	; ... UF = the upper tone has ring modulation (tone_ring_bits bit 0) [F]
+code L:1014 2	; two tones [F]
+code L:1016 3 op2={tmp_upper_p1}
+code L:1019 4 op2={aftertouch_upper}
+code L:101D 1	; R7 = the upper tone's aftertouch, 0-127 [F: by its writers, L:4CDC, 5AB6]
+code L:101E 2	; B = 0: the upper tone's three LFOs in lfo_out (6 for the lower tone) [F]
+|
+|L_1020:
+code L:1020 3 op1={pw_mod_word}	; partial 1 of the tone: the pulse width word [F]
+code L:1023 1
+code L:1024 1	; no LA32 interrupt between the two bytes [F]
+code L:1025 1
+code L:1026 1
+code L:1027 3	; entry 0 of the tone's first group; the high byte commits [D]
+code L:102A 1
+code L:102B 2	; kept for the second group [F]
+code L:102D 3	; UF clear: no ring modulation, the second group is partial 2's [F]
+code L:1030 2	; ring modulation: partial 1's word again [F][M: p. 78 "Ring"]
+code L:1032 2
+|
+|L_1034:
+code L:1034 3 op2={PARTIAL_SIZE}	; ...
+code L:1037 2	; ... DE -> partial 2 for the call ...
+code L:1039 3 op1={pw_mod_word}
+code L:103C 2
+code L:103E 3 op2={PARTIAL_SIZE}	; ... and back to partial 1 (AX holds the word meanwhile) [F]
+code L:1041 2
+|
+|L_1043:
+code L:1043 1
+code L:1044 1
+code L:1045 3
+code L:1048 1
+code L:1049 3	; entry 0 of the second group, 8 entries on: [HL+10H] [D]
+code L:104C 1
+code L:104D 3 op1={tvf_mod_word}	; the cutoff word, in the same way [F]
+code L:1050 1
+code L:1051 1
+code L:1052 3
+code L:1055 1
+code L:1056 3	; entry 1 [D]
+code L:1059 1
+code L:105A 2
+code L:105C 3
+code L:105F 2
+code L:1061 2
+|
+|L_1063:
+code L:1063 3 op2={PARTIAL_SIZE}
+code L:1066 2
+code L:1068 3 op1={tvf_mod_word}
+code L:106B 2
+code L:106D 3 op2={PARTIAL_SIZE}
+code L:1070 2
+|
+|L_1072:
+code L:1072 1
+code L:1073 1
+code L:1074 3
+code L:1077 1
+code L:1078 3	; entry 1 of the second group [D]
+code L:107B 1
+code L:107C 3 op1={tva_mod_word}	; the level word [F]
+code L:107F 1
+code L:1080 1
+code L:1081 3
+code L:1084 1
+code L:1085 3	; entry 2 [D]
+code L:1088 1
+code L:1089 2
+code L:108B 3
+code L:108E 2
+code L:1090 2
+|
+|L_1092:
+code L:1092 3 op2={PARTIAL_SIZE}
+code L:1095 2
+code L:1097 3 op1={tva_mod_word}
+code L:109A 2
+code L:109C 3 op2={PARTIAL_SIZE}
+code L:109F 2
+|
+|L_10A1:
+code L:10A1 1
+code L:10A2 1
+code L:10A3 3
+code L:10A6 1
+code L:10A7 3	; entry 2 of the second group [D]
+code L:10AA 1
+code L:10AB 3 op2={tmp_lower_p1}	; the same for the lower tone: [F]
+code L:10AE 3 op2={LA32_E500+20H}	; groups 2, 3 (or 0, 1) [F]
+code L:10B1 4 op2={smooth_group_swap}
+code L:10B5 2
+code L:10B7 4 op2={tone_ring_bits}
+code L:10BB 2	; ...
+code L:10BD 2
+code L:10BF 2	; ... UF = the lower tone has ring modulation (tone_ring_bits bit 1) [F]
+code L:10C1 4 op2={aftertouch_lower}
+code L:10C5 1	; the lower tone's aftertouch [F: L:4CD3, 5AED]
+code L:10C6 2	; the lower tone's LFOs: lfo_out + 6 [F]
+code L:10C8 2	; C = 2 at first: once more; then done [F]
+code L:10CA 1
+|
+|L_10CB:
+code L:10CB 3
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; pw_mod_word  (L:10CE)  the pulse width modulation of one partial as the LA32's SMOOTH target
+|;   In       DE -> the partial's block; B = 0 / 6: the upper / lower tone (index of its LFOs in lfo_out); R7 = the tone's
+|;            aftertouch 0-127; lfo_out[] (lfo_tick) [F]
+|;   Out      AX = 8000H + ((4000H +- lfo) * (2.5 * LFO depth * 257) >> 16) +- ((1.5 * |aftertouch range|) *
+|;            aftertouch) * 32, the aftertouch product limited to 7FFFH, the sum of a positive range too [F]
+|;              lfo = lfo_out of the LFO that "LFO Select" names, -4000H ... +3FFFH; "+n" takes it as it is, "-n"
+|;              negated [M: owner's manual p. 78, "Positive Phase" / "Negative Phase"]; range = parameter - 7 [M]
+|;            8000H = no modulation; 256 = one step of the pulse width byte of the WAVE word [D: sweep2 smooth1 /
+|;            smooth2, A000H and 3000H, la32_registers.md "Register files", SMOOTH]. The
+|;            LFO term is never negative: an LFO only widens the pulse, from 0 to 2.5 * depth / 2 steps (depth 100:
+|;            125 of the byte's 255) [F]
+|;   Changes  A, X, RP2, flags; HL, DE, B, C, R7 kept [F]
+|;   Calls    -
+|;   Callers  L:1020, L:1039, L:121F (smooth_write) [F]
+|;   Runs     all 42, every instruction [E]
+|;   Notes    The LFO word is read under `di`: the timer 1 handler writes it byte by byte (lfo_fade_apply) [F].
+|pw_mod_word:
+code L:10CE 3 op2={PP_WG_PW_LFO_SELECT}	; 0-5 = +1, -1, +2, -2, +3, -3 [M: MIDI impl. p. 10; owner's manual p. 78] ...
+code L:10D1 2	; ... bits 3-1: 2 * the LFO's number 0-2 ...
+code L:10D3 2	; ... + 0 / 6: the index of its word in lfo_out [F]
+code L:10D5 2
+code L:10D7 1	; a word the timer 1 handler writes: both bytes together [F]
+code L:10D8 4 op2={lfo_out}
+code L:10DC 1
+code L:10DD 4 op2={lfo_out_h}
+code L:10E1 1
+code L:10E2 2	; RP2 = the LFO's value, -4000H ... +3FFFH [F: lfo_fade_apply]
+code L:10E4 3 op2={PP_WG_PW_LFO_SELECT}
+code L:10E7 2	; CY = bit 0 of LFO Select: a "-" setting (the `bnc` below tests this shift: `mov` leaves the flags) [F][M: NEC data sheet, instruction list]
+code L:10E9 1	; A = the high byte again: AX = the value [F]
+code L:10EA 2
+code L:10EC 3	; "-": the value negated [F][M: "Negative Phase"]
+code L:10EF 2
+|
+|L_10F1:
+code L:10F1 3	; unipolar: 0000H ... 7FFFH (8000H for the lowest value negated) [F]
+code L:10F4 2
+code L:10F6 3 op2={PP_WG_PW_LFO_DEPTH}	; LFO depth 0-100 [M]
+code L:10F9 2
+code L:10FB 2	; ...
+code L:10FD 2
+code L:10FF 2	; ... A = 2.5 * depth, 0-250 (the half rounded down) [F]
+code L:1101 2	; AX = 257 * that: the byte as a 16-bit fraction [F]
+code L:1103 2	; AX = the high word of the product [M: instruction list]: (lfo + 4000H) * 2.5 * depth / 255 [F]
+code L:1105 2
+code L:1107 3 op2={PP_WG_PW_AFTER_RANGE}	; aftertouch range 0-14 = -7 ... +7 [M]
+code L:110A 2	; signed; S for the branch [F]
+code L:110C 2	; not negative [F]
+code L:110E 2	; negative: its magnitude ...
+code L:1110 1
+code L:1111 2
+code L:1113 2	; ...
+code L:1115 2	; ... times 1.5: 1-10 [F]
+code L:1117 2	; times the aftertouch 0-127: at most 1270 [F]
+code L:1119 2	; times 32; S = bit 15 of the result (`shlw` sets S and Z, `mulu` none [M: instruction list]) [F]
+code L:111B 2
+code L:111D 3	; limit [F]
+|
+|L_1120:
+code L:1120 2	; a negative range takes the pulse width down with the aftertouch; the difference may be negative: below 8000H in the word [F][M: p. 78 "the pulse width becomes smaller with stronger aftertouch"]
+code L:1122 2
+code L:1124 2
+|
+|; a range that is not negative [F]
+|L_1126:
+code L:1126 2
+code L:1128 2
+code L:112A 2
+code L:112C 2	; range 0 ... +7: 1.5 * range * aftertouch * 32 ...
+code L:112E 2
+code L:1130 2	; ... added; S of the sum [F]
+code L:1132 2
+code L:1134 3	; limit [F]
+|
+|L_1137:
+code L:1137 3	; 8000H = no modulation [F]: the chip takes 2000H off target >> 2 [D: sweep2 smooth1 / smooth2, la32_registers.md "Register files", SMOOTH]
+code L:113A 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; tvf_mod_word  (L:113B)  the cutoff modulation of one partial as the LA32's SMOOTH target
+|;   In       as pw_mod_word [F]
+|;   Out      AX = 8000H +- (|lfo| * LFO depth >> 8, with the sign of +- lfo) +- ((1.5 * |aftertouch range|) *
+|;            aftertouch) * 16; no limit (the largest sum is 6400 + 20320) [F]
+|;            8000H = no modulation; 256 = one step of the cutoff = 1/16 octave [D: sweep2 smooth1, 6000H; above
+|;            8000H through CF60H: the capture set 2026-12-06/k1 (aftertouch range +7 and -7, 30A0H to
+|;            CF60H, make check-la32-k1); la32_registers.md "Register files", SMOOTH][D: the
+|;            unit of the cutoff, la32_registers.md]: an LFO at depth 100 moves the cutoff by +-25 steps = +-1.56
+|;            octaves, aftertouch at range 7 by up to 79 steps [F]
+|;   Changes  A, X, RP2, UP, flags; HL, DE, B, C, R7 kept [F]
+|;   Calls    -
+|;   Callers  L:104D, L:1068, L:123A (smooth_write) [F]
+|;   Runs     all 42, every instruction [E]
+|;   Notes    The signed product is made from the magnitude (`muluw` is unsigned [M]): it is rounded towards 0.
+|tvf_mod_word:
+code L:113B 3 op2={PP_TVF_MOD_LFO_SELECT}	; TVF MOD LFO Select, as in pw_mod_word [M: owner's manual p. 85]
+code L:113E 2
+code L:1140 2
+code L:1142 2
+code L:1144 1
+code L:1145 4 op2={lfo_out}
+code L:1149 1
+code L:114A 4 op2={lfo_out_h}
+code L:114E 1
+code L:114F 2
+code L:1151 3 op2={PP_TVF_MOD_LFO_SELECT}
+code L:1154 2	; CY = a "-" setting [F]
+code L:1156 1
+code L:1157 2
+code L:1159 3	; negated [F]
+code L:115C 2
+|
+|L_115E:
+code L:115E 2	; RP2 = +- the LFO's value, signed: the cutoff goes both ways [F]
+code L:1160 3 op2={PP_TVF_MOD_LFO_DEPTH}	; LFO depth 0-100 [M] ...
+code L:1163 2	; ... AX = 256 * depth [F]
+code L:1165 2	; S = the sign of the value (R5 = its high byte) [F]
+code L:1167 2
+code L:1169 2	; negative: multiply the magnitude ...
+code L:116B 3
+code L:116E 2
+code L:1170 2	; ... AX = |value| * depth / 256 ...
+code L:1172 3
+code L:1175 2	; ... and negate the product [F]
+code L:1177 2
+|
+|L_1179:
+code L:1179 2	; not negative: value * depth / 256 [F]
+code L:117B 2
+|
+|L_117D:
+code L:117D 3 op2={PP_TVF_MOD_AFTER_RANGE}	; aftertouch range -7 ... +7 [M]
+code L:1180 2	; S for the branch [F]
+code L:1182 2
+code L:1184 2
+code L:1186 1
+code L:1187 2
+code L:1189 2
+code L:118B 2	; 1.5 * |range| [F]
+code L:118D 2	; times the aftertouch [F]
+code L:118F 2	; times 16 [F]
+code L:1191 2	; a negative range lowers the cutoff [F][M: p. 85]
+code L:1193 2
+code L:1195 3
+code L:1198 1
+|
+|L_1199:
+code L:1199 2
+code L:119B 2
+code L:119D 2	; 1.5 * range [F]
+code L:119F 2
+code L:11A1 2
+code L:11A3 2	; a positive range raises it [F]
+code L:11A5 3
+code L:11A8 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; tva_mod_word  (L:11A9)  the level modulation of one partial as the LA32's SMOOTH target
+|;   In       as pw_mod_word [F]
+|;   Out      AX = F5FFH - ((4000H -+ lfo) * LFO depth >> 8) - (2 * |aftertouch range|)^2 * a, with
+|;              "+n": 4000H - lfo, "-n": 4000H + lfo (0 ... 7FFFH);
+|;              a = 127 - aftertouch for a range 0 ... +7, a = aftertouch for a negative range [F]
+|;            The word is an attenuation below FFFFH: 256 = one level step = 1/16 octave of amplitude, 0.376 dB
+|;            [D: sweep2 smooth1 / smooth2, E000H and 7FFFH, and F236H in every case of the sweeps;
+|;            la32_registers.md "Register files", SMOOTH][D: the unit of the level]. F5FFH = 10 steps down with
+|;            nothing else; an LFO at depth d takes up to d / 2 steps more off, at its top none; a positive range
+|;            takes 0.5 * range^2 steps off without aftertouch and gives them back with it [F]
+|;   Changes  A, X, RP2, flags; HL, DE, B, C, R7 kept [F]
+|;   Calls    -
+|;   Callers  L:107C, L:1097, L:1255 (smooth_write) [F]
+|;   Runs     all 42, every instruction [E] (L:11FA-1205, a negative aftertouch range, in the run envelopes only)
+|;   Notes    Checked on 350 words of a run of one note [E]. The LA32's ring slot (the
+|;            odd slot of a pair with ring modulation) takes a fixed neutral value (7FFEH, la32.cpp) in place of this word
+|;            [D: r_ss / r_sq2 with the target F236H: with this word in its place 1 / 500 frames each].
+|tva_mod_word:
+code L:11A9 3 op2={PP_TVA_MOD_LFO_SELECT}	; TVA MOD LFO Select [M: owner's manual p. 91]
+code L:11AC 2
+code L:11AE 2
+code L:11B0 2
+code L:11B2 1
+code L:11B3 4 op2={lfo_out}
+code L:11B7 1
+code L:11B8 4 op2={lfo_out_h}
+code L:11BC 1
+code L:11BD 2
+code L:11BF 3 op2={PP_TVA_MOD_LFO_SELECT}
+code L:11C2 2	; CY = a "-" setting [F]
+code L:11C4 2
+code L:11C6 3
+code L:11C9 2	; "-": 4000H + lfo [F]
+code L:11CB 2
+|
+|L_11CD:
+code L:11CD 3
+code L:11D0 2	; "+": 4000H - lfo: 0 at the LFO's top, 7FFFH at its bottom [F]
+code L:11D2 2
+|
+|L_11D4:
+code L:11D4 3 op2={PP_TVA_MOD_LFO_DEPTH}	; LFO depth 0-100 [M] ...
+code L:11D7 2	; ... times 256 [F]
+code L:11D9 2	; AX = that * depth / 256: the attenuation by the LFO, at most 31FFH = 50 steps [F]
+code L:11DB 2
+code L:11DD 3 op2={PP_TVA_MOD_AFTER_RANGE}	; aftertouch range 0-14 [M]
+code L:11E0 2	; CY (borrow) = a negative range [F]
+code L:11E2 2
+code L:11E4 2	; 2 * range ...
+code L:11E6 2
+code L:11E8 2	; ... squared: at most 196, in X [F]
+code L:11EA 2
+code L:11EC 2	; A = 127 - aftertouch: a positive range attenuates most without aftertouch [F][M: p. 91 "'+' values increase the volume by stronger aftertouch"]
+|
+|L_11EE:
+code L:11EE 2	; AX = (2 * range)^2 * that [F]
+code L:11F0 2
+code L:11F2 3	; F5FFH: 0A00H = 10 steps of headroom below the top [F]
+code L:11F5 2	; the word = F5FFH - both attenuations [F]
+code L:11F7 2
+code L:11F9 1
+|
+|L_11FA:
+code L:11FA 2	; a negative range: its magnitude ... [F][E: run envelopes]
+code L:11FC 1
+code L:11FD 2
+code L:11FF 2
+code L:1201 2	; ... (2 * |range|)^2 ...
+code L:1203 1	; ... times the aftertouch itself: stronger aftertouch, lower volume [F][M: p. 91]
+code L:1204 2
+|
+|; key mode Whole / Whole-S: 16 voices of the upper tone; groups 0, 2 = partial 1, groups 1, 3 = partial 2 [F]
+|L_1206:
+code L:1206 2	; two rounds: partial 1, partial 2 [F][E: the whole block in the run envelopes only]
+code L:1208 3 op2={LA32_E000}
+code L:120B 3 op2={tmp_upper_p1}
+|
+|L_120E:
+code L:120E 1	; round 1 (C = 2): CY = 0; round 2 (C = 1): CY = 1 ...
+code L:120F 2
+code L:1211 3
+code L:1214 2	; ... AX = 0000H / 0010H ...
+code L:1216 2	; ... HL = E000, then E010: groups 0 and 2 in round 1, groups 1 and 3 in round 2 (file 5 by the offsets 500H, 520H) [F][D]
+code L:1218 2	; the upper tone's LFOs [F]
+code L:121A 4 op2={aftertouch_upper}
+code L:121E 1	; and its aftertouch [F]
+code L:121F 3 op1={pw_mod_word}
+code L:1222 1
+code L:1223 1
+code L:1224 4
+code L:1228 1
+code L:1229 4	; entry 0 of group 0 / 1 [D]
+code L:122D 1
+code L:122E 1
+code L:122F 1
+code L:1230 4
+code L:1234 1
+code L:1235 4	; the same word to group 2 / 3: voices 8-15 play the upper tone too [F: voice_loop, B6:8034-803F]
+code L:1239 1
+code L:123A 3 op1={tvf_mod_word}
+code L:123D 1
+code L:123E 1
+code L:123F 4
+code L:1243 1
+code L:1244 4	; entry 1 [D]
+code L:1248 1
+code L:1249 1
+code L:124A 1
+code L:124B 4
+code L:124F 1
+code L:1250 4	; and in the other group [D]
+code L:1254 1
+code L:1255 3 op1={tva_mod_word}
+code L:1258 1
+code L:1259 1
+code L:125A 4
+code L:125E 1
+code L:125F 4	; entry 2 [D]
+code L:1263 1
+code L:1264 1
+code L:1265 1
+code L:1266 4
+code L:126A 1
+code L:126B 4	; and in the other group [D]
+code L:126F 1
+code L:1270 4 op2={tone_ring_bits}	; bit 0: the (upper) tone has ring modulation ...
+code L:1274 3	; ... then round 2 writes partial 1's words again [F]
+code L:1277 3 op2={tmp_upper_p2}	; else round 2 is partial 2 [F]
+|
+|L_127A:
+code L:127A 2
+code L:127C 1
+|
+|; unreached: a RET behind the routine's own (the byte 56H), as at L:0FF7 [F]; why it is there [O: why]
+code L:127D 1
+|; end unreached
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; penv_tick  (L:127E)  one step of the pitch envelope of all 16 voices
+|;   In       penv_state[] and the cells penv_voice reads; key_mode_now = key mode [F]
+|;   Out      what penv_voice leaves, for voice 0 ... 15: voices 0-7 with the upper tone's common block, voices 8-15
+|;            with the lower tone's, in Whole / Whole-S with the upper tone's too [F]
+|;   Changes  A, X, B, C (= 16), RP2, RP3, VP, UP, HL, UF, flags [F]
+|;   Calls    penv_voice, 16 times (In: C = voice, HL -> the tone's common block + CP_STRUCTURE)
+|;   Callers  L:27B0, the EPROM's timer 1 handler timer1_int: every 10.24 ms [F][D: hardware.md], register bank 2,
+|;            interrupts enabled (la32_int and MIDI can interrupt it, timer 0 cannot [M: manual 5.1.1; the levels the
+|;            firmware sets, L:223E-224F])
+|;   Runs     all 42, every instruction [E]
+|;   Notes    HL points 10 bytes into the common block, so that penv_voice's offsets 1, 2, 3 + n, 8 + n are the
+|;            parameters P-ENV velocity range, time key follow, time n + 1 and level n + 1 (CP_ 11, 12, 13-16,
+|;            18-21) [F][M: MIDI impl. p. 10]. It writes no LA32 word: partial_pitch reads penv_pitch on the main
+|;            loop's next pass [F].
+|penv_tick:
+code L:127E 2	; C = the voice [F]
+code L:1280 3 op2={tmp_upper_structure}	; the upper tone's common block + 10 [F]
+|
+|L_1283:
+code L:1283 3 op1={penv_voice}
+code L:1286 1
+code L:1287 1
+code L:1288 2	; voices 0-7 [F]
+code L:128A 2
+code L:128C 4 op2={key_mode_now}
+code L:1290 2	; Whole / Whole-S: 0 ...
+code L:1292 2	; ... voices 8-15 play the upper tone too [F: voice_loop]
+code L:1294 3 op2={tmp_lower_structure}	; else the lower tone's common block [F]
+|
+|L_1297:
+code L:1297 3 op1={penv_voice}
+code L:129A 1
+code L:129B 1
+code L:129C 2	; voices 8-15 [F]
+code L:129E 2
+code L:12A0 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; penv_voice  (L:12A1)  one 10.24 ms step of one voice's pitch envelope: move the value, or begin the next segment
+|;   In       C = the voice 0-15; HL -> the tone's common block + CP_STRUCTURE (see penv_tick);
+|;            penv_state[C]:  bit 7 = begin segment n at this step, bit 6 = stopped, bits 2-0 = n:
+|;              80H + n  begin segment n (n = 0, 1, 2: to level 1, 2, sustain level in time 1, 2, 3; n = 3: to the end
+|;                       level in time 4): 80H from voice_start (L:0773), 83H from voice_release (L:0787), the
+|;                       others from this routine [F][M: owner's manual p. 65, figure]
+|;              n        segment n is running
+|;              C3H      arrived at the sustain level: held until voice_release writes 83H
+|;              C4H      arrived at the end level; 44H: the same, and what voice_start writes while it sets a voice
+|;                       up (L:05D6); 84H -> 44H: a segment number above 3 only stops
+|;              00H      written by voice_start at L:06CF: read here as "segment 0 running" (Notes)
+|;              05H      the EPROM's init value (B6:82E9, through W_CC2F): one step with the cleared cells, then
+|;                       86H, then 46H: stopped [F]
+|;            penv_value/_h, penv_step/_h, penv_target/_h [2 * C]; penv_velo_factor[C], penv_time_ofs[C] [F]
+|;   Out      penv_value[2 * C] (word): the envelope's value, signed, 4 * the LA32's pitch unit (4096 per octave
+|;            [D: la32_registers.md, PITCH]); penv_pitch[2 * C] = penv_value >> 2 (arithmetic): what partial_pitch
+|;            adds for P-ENV mode (+) and takes off for (-) [F: L:0DE5-0DFE]; penv_state[C] advanced.
+|;            A running segment: value = value + step; arrived when it has passed the target (or overflowed): value
+|;            = target, state = 80H + n + 1, for n + 1 = 3 or 4 with bit 6: C3H, C4H [F]
+|;            A segment that begins, n = 0-3 (for n = 0 first penv_note_setup):
+|;              target = +- penv_level_tab[|level - 50|] * penv_velo_factor: level 50 at velocity range 0 (factor 65)
+|;                = 16380 = one octave [F][M: p. 66, the table of ranges];
+|;              t = time n + 1 (0-50) + penv_time_ofs, limited to 0 ... 50;
+|;              t = 0 (also a time parameter of 0): value = target at once, state as for an arrival;
+|;              else step = +- (|target - value| / d + 1), d = penv_time_tab[t] for t < 32, 4 * penv_time_tab[t]
+|;                from 32 on (the quotient / 4): the segment takes about d steps of 10.24 ms; the step is limited
+|;                to 7FFFH; state = n [F]
+|;   Changes  A, X, B, RP2, RP3, VP, UP, UF, flags; C and HL kept [F]
+|;   Calls    penv_note_setup (when segment 0 begins)
+|;   Callers  L:1283, L:1297 (penv_tick) [F]
+|;   Runs     all 42 [E]. In no run [F only]: L:12AE (bit 5 of the state: nothing sets it), L:13C3-13C5 and L:13F4-13F6
+|;            (the limit of the step). The limits of t and a falling segment with t of 32 and more (L:1391, 1397, 13BA)
+|;            in the run envelopes only [E]; a rising one with t of 32 and more (L:13EB) in pchange, params and
+|;            envelopes [E]
+|;   Notes    The "+ 1" makes a segment between near levels shorter than its time: "If the Levels of two adjacent
+|;            points are set to similar values, the time between these two points may prove to be shorter than what
+|;            is actually set, or even zero" [M: p. 66][F]. Every segment, also one with time 0, takes at least one
+|;            step of 10.24 ms before the next begins [F].
+|;            State 00H: between L:06CF and L:0773 of voice_start (0.44 ms in a run of one note) a tick finds bit 7 and
+|;            bit 6 clear and moves the new note's level 0 by penv_step towards penv_target, both left by the
+|;            voice's previous note; segment 0 then starts from there (docs/firmware-findings.md, B3) [F].
+|;            The levels are read when a segment begins: an edit acts from the next segment on [F].
+|penv_voice:
+code L:12A1 2	; B = the voice [F]
+code L:12A3 4 op2={penv_state}
+code L:12A7 3	; bit 6: stopped [F]
+code L:12AA 1
+|
+|L_12AB:
+code L:12AB 3	; bit 5: nothing in the firmware sets it [F: every store into penv_state]
+code L:12AE 1	; [F only: in no run]
+|
+|L_12AF:
+code L:12AF 1	; X = the state [F]
+code L:12B0 2	; B = 2 * voice: the word arrays [F]
+code L:12B2 4 op2={penv_value}
+code L:12B6 1	; ...
+code L:12B7 4 op2={penv_value_h}
+code L:12BB 1	; ... RP2 = the value [F]
+code L:12BC 4 op2={penv_step}
+code L:12C0 1
+code L:12C1 4 op2={penv_step_h}
+code L:12C5 1	; RP3 = the step per tick, signed [F]
+code L:12C6 4 op2={penv_target}
+code L:12CA 2
+code L:12CC 4 op2={penv_target_h}
+code L:12D0 2	; VP = the target [F]
+code L:12D2 1
+code L:12D3 3	; bit 7: a segment begins (the bit is cleared in A: A = n) [F]
+code L:12D6 2	; a running segment: one step ...
+code L:12D8 2	; ... an overflow counts as arrived [F]
+code L:12DA 2	; S = the sign of the step (R7 = its high byte) [F]
+code L:12DC 2
+code L:12DE 2	; falling: ...
+code L:12E0 3	; ... still at or above the target: go on (signed compare) [F]
+code L:12E3 2
+|
+|L_12E5:
+code L:12E5 2	; rising: ...
+code L:12E7 3	; ... still below the target: go on [F]
+|
+|; arrived: the value is the target; the state names the next segment or stops [F]
+|L_12EA:
+code L:12EA 2
+|
+|L_12EC:
+code L:12EC 1	; the next segment number [F]
+code L:12ED 2	; 3: the sustain level is reached ...
+code L:12EF 2
+code L:12F1 2	; ... 4: the end level is reached ...
+code L:12F3 2
+|
+|L_12F5:
+code L:12F5 2	; ... both stop the envelope: bit 6 [F]
+|
+|L_12F7:
+code L:12F7 2	; bit 7: with bit 6 clear the next segment begins at the next tick [F]
+code L:12F9 2
+code L:12FB 4 op1={penv_state}
+code L:12FF 2
+|
+|; store the value and a quarter of it [F]
+|L_1301:
+code L:1301 1
+code L:1302 4 op1={penv_value}
+code L:1306 1
+code L:1307 4 op1={penv_value_h}
+code L:130B 2
+code L:130D 2	; ...
+code L:130F 2
+code L:1311 2
+code L:1313 2	; ... an arithmetic shift right by 2, as in voice_start (L:064B) [F]
+code L:1315 4 op1={penv_pitch_h}	; penv_pitch = value / 4, the LA32's unit; the main code reads the word under `di` (partial_pitch) [F]
+code L:1319 1
+code L:131A 4 op1={penv_pitch}
+code L:131E 1
+|
+|; a segment begins: A = n (bit 7 cleared) [F]
+|L_131F:
+code L:131F 2
+code L:1321 2	; n >= 4: no such segment (84H after the end level) ...
+code L:1323 3
+code L:1326 2	; ... only stop: 44H and up [F]
+code L:1328 4 op1={penv_state}
+code L:132C 1
+|
+|L_132D:
+code L:132D 2	; B = 2 * voice [F]
+code L:132F 2	; UPL keeps n through the routine [F]
+code L:1331 2	; segment 0: the note's velocity factor and time offset first [F]
+code L:1333 2
+code L:1335 3 op1={penv_note_setup}
+|
+|L_1338:
+code L:1338 2	; ...
+code L:133A 2	; ... [HL + 3 + n]: time n + 1, 0-50 [M]
+code L:133C 2	; time 0: no ramp (the `bnz` tests this compare: `mov` leaves the flags) [F]
+code L:133E 2
+code L:1340 3
+|
+|; the target: the segment's level through penv_level_tab, times the voice's velocity factor [F]
+|L_1343:
+code L:1343 2	; ...
+code L:1345 2	; ... A = n again (UPL unchanged) [F]
+code L:1347 2
+code L:1349 2	; [HL + 8 + n]: level 1, 2, sustain level, end level, 0-100 = -50 ... +50 [M]
+code L:134B 2	; signed; S for the branch [F]
+code L:134D 2
+code L:134F 4 op2={penv_level_tab}	; |level| 0-50 -> 0-252 [F]
+code L:1353 1
+code L:1354 1
+code L:1355 4 op2={penv_velo_factor}	; the voice's velocity factor, 65-129 [F: penv_note_setup]
+code L:1359 2	; AX = level value * factor: at most 32508 [F]
+code L:135B 2
+code L:135D 2
+|
+|L_135F:
+code L:135F 2	; a negative level: the same with the magnitude ...
+code L:1361 1
+code L:1362 4 op2={penv_level_tab}
+code L:1366 1
+code L:1367 1
+code L:1368 4 op2={penv_velo_factor}
+code L:136C 2
+code L:136E 3
+code L:1371 2	; ... and the product negated [F]
+code L:1373 2
+|
+|; the time: parameter + key follow offset, limited to 0 ... 50; then the step per tick [F]
+|L_1375:
+code L:1375 4 op1={penv_target_h}	; penv_target = AX [F]
+code L:1379 1
+code L:137A 4 op1={penv_target}
+code L:137E 2
+code L:1380 2
+code L:1382 2
+code L:1384 2	; time n + 1 once more [F]
+code L:1386 2
+code L:1388 4 op2={penv_time_ofs}	; + the key's time offset, signed (penv_note_setup) [F]
+code L:138C 2	; not above 50 (signed) [F]
+code L:138E 3
+code L:1391 2	; [F][E: run envelopes]
+|
+|L_1393:
+code L:1393 2	; not below 0 [F]
+code L:1395 2
+code L:1397 2	; [F][E: run envelopes]
+|
+|L_1399:
+code L:1399 2
+code L:139B 2	; UPH = t [F]
+code L:139D 2	; t = 0 after the key follow: at once, as for time 0 [F]
+code L:139F 2
+code L:13A1 2	; CY = t < 32 ...
+code L:13A3 2	; ... kept in UF: the table holds the tick count for t < 32 and a quarter of it from 32 on [F]
+code L:13A5 4 op2={penv_time_tab}
+code L:13A9 1	; R6 = the divisor (A is spent) [F]
+code L:13AA 2	; target against value, signed [F]
+code L:13AC 3
+code L:13AF 2
+|
+|L_13B1:
+code L:13B1 2	; the target is below: the distance ...
+code L:13B3 2
+code L:13B5 2	; ... / table value: AX = the quotient, R6 the remainder [M: instruction list]
+code L:13B7 3
+code L:13BA 2	; t >= 32: a quarter of that [F][E: run envelopes]
+|
+|L_13BC:
+code L:13BC 3	; + 1: never 0, and a short distance arrives early [F][M: p. 66]
+code L:13BF 2	; S of the step ...
+code L:13C1 2
+code L:13C3 3	; ... limit [F only: in no run]
+|
+|L_13C6:
+code L:13C6 3
+code L:13C9 2	; RP3 = the step, negative [F]
+code L:13CB 1
+code L:13CC 4 op1={penv_step}
+code L:13D0 1
+code L:13D1 4 op1={penv_step_h}
+code L:13D5 2
+code L:13D7 2	; A = n ...
+code L:13D9 4 op1={penv_state}	; ... state = n: the segment runs from the next tick on [F]
+code L:13DD 2
+code L:13DF 3	; the value itself does not move in this tick [F]
+|
+|L_13E2:
+code L:13E2 2	; the target is at or above the value: the same, rising [F]
+code L:13E4 2
+code L:13E6 2
+code L:13E8 3
+code L:13EB 2	; [F][E: run envelopes]
+|
+|L_13ED:
+code L:13ED 3
+code L:13F0 2
+code L:13F2 2
+code L:13F4 3	; [F only: in no run]
+|
+|L_13F7:
+code L:13F7 2	; RP3 = the step, positive [F]
+code L:13F9 1
+code L:13FA 4 op1={penv_step}
+code L:13FE 1
+code L:13FF 4 op1={penv_step_h}
+code L:1403 2
+code L:1405 2
+code L:1407 4 op1={penv_state}
+code L:140B 2
+code L:140D 3
+|
+|; time 0: straight to the segment's level [F]
+|L_1410:
+code L:1410 2	; ...
+code L:1412 2	; ... A = n [F]
+code L:1414 1
+code L:1415 1
+code L:1416 4 op2={penv_velo_factor}	; X = the velocity factor [F]
+code L:141A 1
+code L:141B 1
+code L:141C 2
+code L:141E 2	; the segment's level [F]
+code L:1420 2
+code L:1422 2
+code L:1424 4 op2={penv_level_tab}
+code L:1428 2
+code L:142A 2	; RP2 = the target: the value jumps there [F]
+code L:142C 2	; A = n ...
+code L:142E 3	; ... and on as for an arrival [F]
+|
+|L_1431:
+code L:1431 2
+code L:1433 1
+code L:1434 4 op2={penv_level_tab}
+code L:1438 2
+code L:143A 3
+code L:143D 2	; a negative level [F]
+code L:143F 2
+code L:1441 3
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; penv_note_setup  (L:1444)  per note, when segment 0 begins: the velocity factor and the key's time offset
+|;   In       C = the voice; HL -> the tone's common block + CP_STRUCTURE; voice_velocity[voice] = the velocity (the EPROM);
+|;            voice_key[voice] = the key after key shift, semitones from C4, signed (voice_start, L:0594); UPL [F]
+|;   Out      penv_velo_factor[voice] = 65 for P-ENV velocity range 0, (velocity + 65) / 2 for 1, velocity + 2 for 2
+|;            [F]: with level +-50 (252) that is 1, at most 1.48 and at most 1.98 octaves [M: owner's manual p. 66:
+|;            +-1, +-1.5, +-2 octave]
+|;            penv_time_ofs[voice] = 0 for time key follow 0, else (-key) >> (5 - time key follow), arithmetic: taken
+|;            off every time for keys above C4, added below [F][M: p. 64, figure]
+|;            A = UPL (penv_voice keeps its segment number there); B = 2 * voice [F]
+|;   Changes  A, X, B, flags [F]
+|;   Calls    -
+|;   Callers  L:1335 (penv_voice) [F]
+|;   Runs     play, pchange, params, envelopes, overflow, bulkload, bulkload1, chase, channels, control, rxerror,
+|;            separate, sepoff, uikeys, uiedit, voices, every instruction [E] (L:1458-1465, velocity range 1, in
+|;            envelopes only)
+|;   Notes    voice_start computes the same factor for level 0 (L:05E6-063F) and stores it in the same cell [F].
+|;            Key follow 4 halves the key: C6 (+24) takes 12 off a time of 0-50 [F].
+|penv_note_setup:
+code L:1444 2	; ...
+code L:1446 2	; ... [HL + 1]: P-ENV velocity range 0-2 [M]
+code L:1448 2
+code L:144A 1	; S for the branch (`dec` sets S and Z, not CY [M]) [F]
+code L:144B 2
+code L:144D 2	; range 0: 65, whatever the velocity [F]
+code L:144F 4 op1={penv_velo_factor}
+code L:1453 2
+|
+|L_1455:
+code L:1455 1	; range 2 [F]
+code L:1456 2
+code L:1458 4 op2={voice_velocity}
+code L:145C 2	; range 1: (velocity + 65) / 2 [F][E: run envelopes]
+code L:145E 2
+code L:1460 4 op1={penv_velo_factor}
+code L:1464 2
+|
+|L_1466:
+code L:1466 4 op2={voice_velocity}
+code L:146A 2	; range 2: velocity + 2 [F]
+code L:146C 4 op1={penv_velo_factor}
+|
+|L_1470:
+code L:1470 2	; ...
+code L:1472 4 op2={voice_key}	; ... A = -key [F]
+code L:1476 1	; X = -key [F]
+code L:1477 3	; [HL + 2]: P-ENV time key follow 0-4 [M]
+code L:147A 1
+code L:147B 2
+code L:147D 2	; key follow 0: no offset [F]
+code L:147F 4 op1={penv_time_ofs}
+code L:1483 2
+|
+|L_1485:
+code L:1485 1	; A = the key follow, 1-4 ...
+code L:1486 2
+code L:1488 2	; ... B = 5 - key follow: the shift count 4 ... 1 [F]
+code L:148A 2	; ...
+code L:148C 2
+code L:148E 2	; ... A = 00H / FFH: AX = -key as a signed word [F]
+|
+|L_1490:
+code L:1490 2	; logical shifts of the word: its low byte is -key shifted arithmetically [F]
+code L:1492 2
+code L:1494 2
+code L:1496 1
+code L:1497 4 op1={penv_time_ofs}	; penv_time_ofs[voice] [F]
+|
+|L_149B:
+code L:149B 2	; B = 2 * voice, A = the segment number: as penv_voice left them [F]
+code L:149D 2
+code L:149F 2
+code L:14A1 1
+|
+|penv_time_tab:
+|; P-ENV time -> ticks: 51 bytes, index t = time 0-50 after the key follow (penv_voice, L:13A5) [F]. Entries 0-31 are
+|; the number of 10.24 ms ticks a segment takes, entries 32-50 a quarter of it (penv_voice divides the step by 4 from
+|; t = 32 on): 1 tick for t = 1, 23 for 15, 130 for 31 (1.33 s), 144 for 32, 1020 for 50 (10.4 s). The steps are 1 up
+|; to t = 7, 2 up to 15, then a factor of about 2^(0.155) per entry. No formula gives all entries (a script tried the
+|; geometric fit); entry 38 (48H = 288 ticks) lies 4 % above its neighbours' line [F]. Entry 0 is not
+|; read: t = 0 jumps (L:139F).
+db L:14A2 16
+db L:14B2 16
+db L:14C2 16
+db L:14D2 3
+|
+|penv_level_tab:
+|; P-ENV level -> pitch: 51 bytes, index = |level| 0-50 (the parameter 0-100 less 50) [F]. Times the velocity factor
+|; (65 at velocity range 0) the entry is 4 * the LA32's pitch unit: entry 50 = 252 gives 16380 / 4 = 4095, one octave
+|; [F][M: owner's manual p. 66, "+50: +1 octave"]. Piecewise linear: steps of 1 (0-5), 2 (5-13), 3 (13-20), 4
+|; (20-24), 5 and 6 (24-33), 7 (33-42), 10 and 11 alternating (42-50): fine near 0, coarse far out; no
+|; closed formula (every step listed by a script). Readers: voice_start for level 0 (L:05E6, L:0617),
+|; penv_voice for levels 1, 2, sustain, end (L:134F, 1362, 1424, 1434) [F].
+db L:14D5 16
+db L:14E5 16
+db L:14F5 16
+db L:1505 3
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; lfo_tick  (L:1508)  one 10.24 ms step of the six LFOs: phase, waveform, delay and fade-in, and for LFO-1 of each
+|;                     tone the two pitch modulation words
+|;   In       the temporary area: per LFO waveform, rate, delay time (tmp_upper_lfo1 + 4 * n, tmp_lower_lfo1 + 4 * n
+|;            [M: MIDI impl. p. 10: common 25-36]); pitch modulation LFO depth, lever and aftertouch sensitivity
+|;            (common 22-24); modulation_upper / modulation_lower = the modulation controller and aftertouch_upper / aftertouch_lower = the aftertouch
+|;            of the upper / lower tone, 0-127 (the EPROM: L:4E92-4E99, L:4CD3-4CDC; reset at L:5AB0, 5AE7) [F]
+|;   Out      per LFO: lfo_phase = phase - lfo_rate_tab[rate]: one period is 65536 / (16 * 2^(rate / 10)) ticks,
+|;            0.0238 Hz * 2^(rate / 10): 41.9 s at rate 0, 41 ms at 100 [F];
+|;            the waveform's value from lfo_wave; the delay / fade word advanced (below); lfo_out = value * fade
+|;            / 2 [F]
+|;            for LFO-1 of each tone: lfo1_raw, (CD44) = min(0FFFH, 65 * ((pmod_depth_tab[lever sensitivity] *
+|;            modulation) >> 8) + 65 * ((pmod_depth_tab[aftertouch sensitivity] * aftertouch) >> 8)), pmod_ctrl,
+|;            (CD50) = 65 * ((pmod_depth_tab[LFO depth] * fade) >> 9), pmod_lfo = lfo1_raw * min(0FFFH, (CD50) +
+|;            (CD44)) >> 16: LA32 pitch units, at most +-2047 = half an octave [F]
+|;            The LFO cells, six words each, index 2 * (LFO-1 ... 3 of the upper, then of the lower tone), reached
+|;            as offsets from HL -> lfo_phase[i]:
+|;              [HL]      lfo_phase   the phase, counting down
+|;              [HL+0CH]  lfo_out     the LFO's value after delay and fade-in, -4000H ... +3FFFH
+|;              [HL+18H]  (CD28)      delay / fade word: below 4000H the delay runs; 40xxH fading in, xx = the
+|;                                    amount 00-FFH; C0FFH done
+|;              [HL+24H]  (CD34)      the random waveform's value, held for half a period
+|;            and per tone (LFO-1 only), offsets from DE -> lfo1_raw / lfo1_raw_lower:
+|;              [DE]      lfo1_raw    LFO-1's waveform value before delay and fade, -8000H ... +7FFFH
+|;              [DE+04H]  (CD44)      the vibrato depth from the controllers, 0-0FFFH
+|;              [DE+08H]  pmod_ctrl   lfo1_raw * (CD44) >> 16: the pitch word of LFO mode A&L
+|;              [DE+0CH]  pmod_lfo    lfo1_raw * depth >> 16: the pitch word of LFO mode (+) / (-)
+|;              [DE+10H]  (CD50)      the programmed vibrato depth after LFO-1's delay and fade, 0-0FFFH
+|;   Changes  A, X, B, C, RP2, RP3, VP, UP, DE, HL, UF, flags [F]
+|;   Calls    lfo_wave, pmod_ctrl_word (LFO-1), lfo_fade_apply, pmod_depth_set (LFO-1; it runs on into pmod_lfo_word)
+|;   Callers  L:27B3, the EPROM's timer 1 handler timer1_int, after portamento_tick and penv_tick [F]: every 10.24 ms,
+|;            register bank 2
+|;   Runs     all 42, every instruction [E] (L:1585-1587, the limit of the controllers' depth, in the runs envelopes
+|;            and channels)
+|;   Notes    Delay and fade-in: while the word is below 4000H it grows by lfo_rate_tab[100 - delay time] per tick
+|;            and the LFO's value is 0 (3F00H / step ticks: 1 tick at delay time 0, 0.33 s at 50, 10.3 s at 100);
+|;            then the fade amount grows by lfo_fade_tab[delay time / 8] per tick from 0 to FFH (2 ticks up to
+|;            delay time 15, 0.66 s at 48-55, 2.6 s from 80 on) [F]. "Delay Time: This sets the time needed for the LFO to appear,
+|;            from the moment a key is pressed" [M: owner's manual p. 68]: the restart is lfo_restart_upper /
+|;            _lower, when the tone's first voice starts.
+|;            Negative products are made by ax_invert (ones' complement): they are 1 too low. For the four words
+|;            pmod_ctrl and pmod_lfo the EPROM's handler adds the 1 right after this routine (L:27B6-27CC) [F];
+|;            lfo_out keeps it.
+|;            Checked on a note: pmod_lfo = +-31 for LFO depth 8 at full fade (65 * 32767 >> 16)
+|;            (a run of one note) [E].
+|lfo_tick:
+code L:1508 2	; six LFOs; C counts 6 ... 1: 6 and 3 are LFO-1 of the upper and of the lower tone [F]
+code L:150A 3 op2={tmp_upper_lfo1}	; UP -> the LFO's four parameters: waveform, rate, delay time, sync [M]
+code L:150D 3 op2={lfo1_raw}	; DE -> the upper tone's pitch modulation cells [F]
+code L:1510 3 op2={lfo_phase}	; HL -> the LFO's cells [F]
+|
+|; per LFO
+|L_1513:
+code L:1513 1
+code L:1514 1
+code L:1515 3
+code L:1518 2	; RP3 = the phase before the step (for lfo_wave) [F]
+code L:151A 2
+code L:151C 3	; rate 0-100 [M]
+code L:151F 2
+code L:1521 2
+code L:1523 4 op2={lfo_rate_tab}	; 16 * 2^(rate / 10) ...
+code L:1527 1
+code L:1528 4 op2={lfo_rate_tab_h}
+code L:152C 2	; ... the phase counts down [F]
+code L:152E 1
+code L:152F 3
+code L:1532 1
+code L:1533 1
+code L:1534 3 op1={lfo_wave}	; AX = RP3 = the waveform's value; [HL+0CH] = the same, for lfo_fade_apply below [F]
+code L:1537 1
+code L:1538 2	; LFO-1 of the upper tone ...
+code L:153A 2
+code L:153C 2	; (UP is needed for the common block's pitch modulation parameters) [F]
+code L:153E 3 op2={modulation_upper}	; VP -> the upper tone's controller cells [F]
+code L:1541 3 op2={tmp_upper_pmod_lever}	; UP -> lever sensitivity, aftertouch sensitivity [M: common 23, 24]
+code L:1544 2
+|
+|L_1546:
+code L:1546 2	; ... or of the lower tone; the other four LFOs have no pitch modulation [F][M: owner's manual p. 54 "LFO-1: This can control Pitch"]
+code L:1548 2
+code L:154A 2
+code L:154C 3 op2={modulation_lower}
+code L:154F 3 op2={tmp_lower_pmod_lever}
+|
+|; LFO-1 of a tone: the raw value and the vibrato depth from the controllers [F]
+|L_1552:
+code L:1552 1
+code L:1553 1	; ...
+code L:1554 1
+code L:1555 3	; ... lfo1_raw = the value, before delay and fade [F]
+code L:1558 2	; pitch lever modulation 0-100 [M: p. 67]
+code L:155A 4 op2={pmod_depth_tab}	; -> 0-127 [F]
+code L:155E 1
+code L:155F 2	; the modulation controller 0-127 [F: L:4E99]
+code L:1561 2	; AX = the product, at most 16129 [F]
+code L:1563 2	; ...
+code L:1565 2	; ...
+code L:1567 2	; ... AX = 65 * the product's high byte (64 h + h for h up to 63): 0 ... 4095 [F]
+code L:1569 2
+code L:156B 3	; pitch aftertouch modulation 0-100 [M: p. 67]
+code L:156E 4 op2={pmod_depth_tab}
+code L:1572 1
+code L:1573 3	; the aftertouch 0-127 [F: L:4CDC]
+code L:1576 2
+code L:1578 2
+code L:157A 2
+code L:157C 2
+code L:157E 2	; both together ...
+code L:1580 3	; ... below 1000H [F]
+code L:1583 2
+code L:1585 3	; [F][E: run envelopes]
+|
+|L_1588:
+code L:1588 2
+code L:158A 3	; (CD44): the depth from the controllers [F]
+code L:158D 1
+code L:158E 3
+code L:1591 3 op1={pmod_ctrl_word}	; pmod_ctrl = lfo1_raw * that >> 16: the word for LFO mode A&L, without delay or fade [F][M: p. 74 "only by Aftertouch and Bender Lever"]
+code L:1594 2
+|
+|; every LFO: delay, then fade-in [F]
+|L_1596:
+code L:1596 3
+code L:1599 1
+code L:159A 3
+code L:159D 2	; RP2 = the delay / fade word [F]
+code L:159F 3	; bit 15: done [F]
+code L:15A2 3	; bit 14: fading in [F]
+code L:15A5 3	; the delay runs: delay time 0-100 [M] ...
+code L:15A8 2
+code L:15AA 1
+code L:15AB 2	; ... 100 - delay time ...
+code L:15AD 2
+code L:15AF 2
+code L:15B1 4 op2={lfo_rate_tab}	; ... its step from the rate table: a longer time, a smaller step [F]
+code L:15B5 1
+code L:15B6 4 op2={lfo_rate_tab_h}
+code L:15BA 2
+code L:15BC 2	; X = 0: no fade amount yet [F]
+code L:15BE 1
+code L:15BF 2	; below 3F00H: the delay goes on (the value becomes 0 in lfo_fade_apply) [F]
+code L:15C1 2
+code L:15C3 3	; the delay is over: fade amount 00H [F]
+|
+|; fading in [F]
+|L_15C6:
+code L:15C6 3
+code L:15C9 2	; delay time / 8: 0-12 [F]
+code L:15CB 4 op2={lfo_fade_tab}	; the fade step per tick [F]
+code L:15CF 2	; the amount is the low byte ...
+code L:15D1 2	; ... no carry: still fading [F]
+code L:15D3 3	; done: bit 15, amount FFH [F]
+|
+|L_15D6:
+code L:15D6 2	; X = the fade amount [F]
+code L:15D8 1
+|
+|L_15D9:
+code L:15D9 3
+code L:15DC 1
+code L:15DD 3
+code L:15E0 3 op1={lfo_fade_apply}	; lfo_out = value * amount / 2; R7 = the amount (for pmod_depth_set) [F]
+code L:15E3 1
+code L:15E4 2
+code L:15E6 2
+code L:15E8 4 op2={tmp_upper_pmod_depth}	; LFO-1: pitch modulation LFO depth 0-100 [M: p. 67]
+code L:15EC 2
+|
+|L_15EE:
+code L:15EE 2
+code L:15F0 2
+code L:15F2 4 op2={tmp_lower_pmod_depth}
+|
+|L_15F6:
+code L:15F6 3 op1={pmod_depth_set}	; (CD50) = the depth faded with LFO-1, and pmod_lfo [F]
+code L:15F9 1	; ...
+code L:15FA 1	; ... DE -> the lower tone's pitch modulation cells (after LFO-1 of the upper tone) [F]
+|
+|L_15FB:
+code L:15FB 1
+code L:15FC 1
+code L:15FD 3	; the next LFO's parameters [F]
+code L:1600 2
+code L:1602 1
+code L:1603 2	; after the upper tone's third ...
+code L:1605 2
+code L:1607 3 op2={tmp_lower_lfo1}	; ... the lower tone's LFO-1 [F]
+|
+|L_160A:
+code L:160A 2
+code L:160C 1
+|
+|L_160D:
+code L:160D 3
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; lfo1_key_sync_upper  (L:1610)  LFO-1 of the upper tone starts its wave again: the sync setting KEY
+|;   In       timer 1 masked (TMIC1.6 = 1: the callers set it) [F]; tmp_upper_pmod_depth; the cells of lfo_tick
+|;   Out      lfo_phase[0] = FFFFH, the waveform value and lfo1_raw = 7FFFH (the top), the random value 7FFFH;
+|;            pmod_ctrl; lfo_out[0] = 7FFFH * the present fade amount / 2: the delay is not started again;
+|;            (CD50), pmod_lfo; TMIC1.6 = 0: timer 1 unmasked [F]
+|;   Changes  A, X, RP2, RP3, UP, DE, HL, UF, flags [F]
+|;   Calls    lfo1_phase_reset (runs on into lfo1_raw_store, pmod_ctrl_word), lfo_fade_load (into lfo_fade_apply),
+|;            pmod_depth_set (into pmod_lfo_word)
+|;   Callers  L:28F0, L:2915 (the EPROM's voice update voice_update: the upper tone has sounding voices, voices_sounding, one more
+|;            starts, voices_starting, and upper LFO-1's sync parameter tmp_upper_lfo1_sync is 2) [F]: "KEY: LFO begins its
+|;            wave generation form the beginning each time a new key is played" [M: owner's manual p. 68]
+|;   Runs     envelopes, every instruction (a note on a held one with sync KEY in the upper tone); L:1623-162B also
+|;            through lfo1_key_sync_lower in pchange [E]
+|;   Notes    The timer 1 handler writes the same cells (lfo_tick): the caller masks it and this routine unmasks it;
+|;            a tick that fell into the routine is taken afterwards (the request flag stays set [M: manual
+|;            5.1.1]). The mask bit is changed under `di` [F].
+|lfo1_key_sync_upper:
+code L:1610 3 op2={lfo_phase}
+code L:1613 3 op2={lfo1_raw}
+code L:1616 3 op2={tmp_upper_lfo1}	; UP is not used on this path [F]
+code L:1619 3 op1={lfo1_phase_reset}	; phase, waveform value and lfo1_raw to the top; pmod_ctrl [F]
+code L:161C 3 op1={lfo_fade_load}	; lfo_out from the fade word as it stands; R7 = the fade amount [F]
+code L:161F 4 op2={tmp_upper_pmod_depth}	; pitch modulation LFO depth [M]
+|
+|L_1623:
+code L:1623 3 op1={pmod_depth_set}	; (CD50) and pmod_lfo [F]
+code L:1626 1
+code L:1627 3	; timer 1 unmasked again (TMMK1) [M: manual 5.1.1][F]
+code L:162A 1
+code L:162B 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; lfo1_key_sync_lower  (L:162C)  the same for LFO-1 of the lower tone
+|;   In       as lfo1_key_sync_upper, with lfo_phase_lower, lfo1_raw_lower, tmp_lower_pmod_depth [F]
+|;   Out      as lfo1_key_sync_upper, for the lower tone's LFO-1 [F]
+|;   Changes  A, X, RP2, RP3, UP, DE, HL, UF, flags [F]
+|;   Calls    as lfo1_key_sync_upper; ends in its last instructions (L_1623)
+|;   Callers  L:28F8, L:2948 (voice_update: L:28F8 in Whole mode right after the upper tone's, without a test of its own;
+|;            L:2948 when the lower tone has sounding voices, voices_sounding_hi, one more starts and tmp_lower_lfo1_sync is
+|;            2) [F]
+|;   Runs     pchange, envelopes, every instruction [E]
+|;   Notes    In Whole mode the lower tone's LFOs modulate nothing (smooth_write and partial_pitch take the upper
+|;            tone's for all voices); they are restarted all the same [F].
+|lfo1_key_sync_lower:
+code L:162C 3 op2={lfo_phase_lower}
+code L:162F 3 op2={lfo1_raw_lower}
+code L:1632 3 op2={tmp_lower_lfo1}
+code L:1635 3 op1={lfo1_phase_reset}
+code L:1638 3 op1={lfo_fade_load}
+code L:163B 4 op2={tmp_lower_pmod_depth}
+code L:163F 2
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; lfo_restart_lower  (L:1641)  the lower tone's three LFOs when its first voice starts: sync and delay
+|;   In       as lfo_restart_upper, with lfo_phase_lower, lfo1_raw_lower, tmp_lower_lfo1 [F]
+|;   Out      as lfo_restart_upper, for the lower tone's three LFOs [F]
+|;   Changes  A, X, C, RP2, RP3, UP, DE, HL, UF, flags [F]
+|;   Calls    the body of lfo_restart_upper (L_1655)
+|;   Callers  L:28D7 (voice_update, Whole mode: right after lfo_restart_upper), L:2936 (the lower tone has no sounding
+|;            voice, voices_sounding_hi = 0, and one starts, voices_starting_hi) [F]
+|;   Runs     play, pchange, params, envelopes, overflow, bulkload, bulkload1, chase, channels, control, rxerror,
+|;            separate, sepoff, uikeys, uiedit, voices, every instruction [E]
+|lfo_restart_lower:
+code L:1641 3 op2={lfo_phase_lower}
+code L:1644 3 op2={lfo1_raw_lower}
+code L:1647 3 op2={tmp_lower_lfo1}
+code L:164A 2
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; lfo_restart_upper  (L:164C)  the upper tone's three LFOs when its first voice starts: sync and delay
+|;   In       timer 1 masked (the callers); per LFO its sync and delay time parameters; the cells of lfo_tick [F]
+|;   Out      per LFO of the tone:
+|;              sync not OFF: lfo_phase = FFFFH, waveform value 7FFFH, lfo_out = 3FFFH, random value 7FFFH; for
+|;                LFO-1 also lfo1_raw = 7FFFH and pmod_ctrl [F]: "ON: When a key is played after all keys have been
+|;                released, the LFO begins its wave generating process form the beginning" [M: owner's manual p. 68]
+|;              delay time not 0: lfo_out = 0 and the delay / fade word = 0: the delay starts; for LFO-1 pmod_lfo
+|;                from the controllers' depth alone;
+|;              delay time 0: the fade word stays; for LFO-1 pmod_lfo with the depth (CD50) as it is [F]
+|;            TMIC1.6 = 0: timer 1 unmasked [F]
+|;   Changes  A, X, C, RP2, RP3, UP, DE, HL, UF, flags [F]
+|;   Calls    lfo1_raw_store (into pmod_ctrl_word), pmod_lfo_word: for LFO-1 only (C = 3)
+|;   Callers  L:28CF, L:2924 (voice_update: no voice of the tone sounds, voices_sounding = 0, and one starts, voices_starting not 0; in
+|;            Whole mode the test is on all 16 voices) [F]
+|;   Runs     play, params, envelopes, overflow, bulkload, bulkload1, chase, channels, control, rxerror, separate,
+|;            sepoff, uikeys, uiedit, voices, every instruction [E]
+|;   Notes    The delay is started again only here, by the first note after all keys of the tone are released, for
+|;            every sync setting; a note played while another is held does not start it, with sync KEY either
+|;            (lfo1_key_sync_upper leaves the fade word) [F]. Seen: the vibrato word is 0 from the note start to
+|;            about 0.7 s (delay time 50) in a run of one note [E].
+|lfo_restart_upper:
+code L:164C 3 op2={lfo_phase}
+code L:164F 3 op2={lfo1_raw}
+code L:1652 3 op2={tmp_upper_lfo1}
+|
+|L_1655:
+code L:1655 2	; three LFOs; C = 3 is LFO-1 [F]
+|
+|L_1657:
+code L:1657 3	; sync: 0 OFF, 1 ON, 2 KEY (LFO-1 only) [M: MIDI impl. p. 10; owner's manual p. 68]
+code L:165A 2
+code L:165C 2	; OFF: the wave runs on [F]
+code L:165E 2
+code L:1660 1	; the phase to its start, FFFFH [F]
+code L:1661 3
+code L:1664 3	; lfo_out and ...
+code L:1667 3	; ... the random value, low bytes FFH ...
+code L:166A 2
+code L:166C 3	; ... random value 7FFFH ...
+code L:166F 2
+code L:1671 3	; ... lfo_out = 3FFFH: the top of the wave at full fade [F]
+code L:1674 1
+code L:1675 2	; LFO-1: [F]
+code L:1677 2
+code L:1679 3
+code L:167C 2
+code L:167E 3 op1={lfo1_raw_store}	; lfo1_raw = 7FFFH, and pmod_ctrl from it [F]
+|
+|; the delay [F]
+|L_1681:
+code L:1681 3	; delay time 0-100 [M]
+code L:1684 2
+code L:1686 2	; 0: no delay [F]
+code L:1688 2
+code L:168A 3
+code L:168D 3	; lfo_out = 0 ...
+code L:1690 3
+code L:1693 3	; ... and the delay / fade word = 0: the delay starts [F]
+code L:1696 1
+code L:1697 2	; LFO-1: [F]
+code L:1699 2
+code L:169B 3	; the programmed depth counts as 0 until the fade-in (lfo_tick writes (CD50) at the next tick) [F]
+code L:169E 2
+|
+|L_16A0:
+code L:16A0 1
+code L:16A1 2	; LFO-1 without delay: ...
+code L:16A3 2
+code L:16A5 3
+code L:16A8 1
+code L:16A9 3	; ... the programmed depth (CD50) as it is [F]
+|
+|L_16AC:
+code L:16AC 3 op1={pmod_lfo_word}	; pmod_lfo [F]
+|
+|L_16AF:
+code L:16AF 3
+code L:16B2 2
+code L:16B4 1
+code L:16B5 1
+code L:16B6 2
+code L:16B8 1
+code L:16B9 3	; timer 1 unmasked [F]
+code L:16BC 1
+code L:16BD 1
+|
+|L_16BE:
+code L:16BE 3
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; lfo_wave  (L:16C1)  the waveform value of one LFO for this tick
+|;   In       UP -> the LFO's parameters ([UP] = waveform 0-3: TRI, SAW, SQU, RND [M: MIDI impl. p. 10; owner's manual
+|;            p. 68]); RP3 = the phase before this tick's step, RP2 = after it; HL -> the LFO's cells; C = 6 ... 1
+|;            (lfo_tick's counter, for RND); TM0 (RND) [F]
+|;   Out      AX = RP3 = [HL+0CH] (word) = the value, with p = the phase before the step (counting down from FFFFH):
+|;              TRI  2 * (p - C000H) for p >= 8000H, 2 * (3FFFH - p) below: from +7FFEH down to -8000H and up again
+|;              SAW  p - 8000H: from +7FFFH down to -8000H, then the jump back
+|;              SQU  7FFFH for p >= 8000H, 0000H below: not symmetric about 0
+|;              RND  a new value whenever bit 15 of the phase changes in the step, twice per period: the word at
+|;                   0400H + TM0, the low byte of the address + C without carry; kept in [HL+24H] between [F]
+|;            All four begin at the top, as the manual draws them ("Positive Phase", p. 78) [M][F]
+|;   Changes  A, X, VP (RND), flags [F]
+|;   Calls    -
+|;   Callers  L:1534 (lfo_tick) [F]
+|;   Runs     all 42, every instruction [E] (L:170B-171D, SAW and SQU, in the runs envelopes and separate)
+|;   Notes    The random numbers are words of the mask ROM's own code, the bytes 0400H-0601H (TM0 counts within 0 ... 01D3H
+|;            [D: hardware.md, MD0]; docs/firmware-findings.md, O1): tone_values_derive's end, partial_ctrl_set,
+|;            voice_pitch_write and the head of voice_start. A change to those bytes changes every RND LFO.
+|;            `L_03FE+2` is the address 0400H written so that it moves with the code it names [F].
+|lfo_wave:
+code L:16C1 2	; the waveform [M]
+code L:16C3 2
+code L:16C5 2	; 0: TRI [F]
+code L:16C7 1	; (`dec` sets Z [M])
+code L:16C8 2	; 1: SAW [F]
+code L:16CA 1
+code L:16CB 2	; 2: SQU [F]
+code L:16CD 1	; 3: RND. The high bytes of the phase before ...
+code L:16CE 2	; ... and after the step ...
+code L:16D0 3	; ... differ in bit 15: half a period has passed (the wrap at 0000H or the middle 8000H) [F]
+code L:16D3 3
+code L:16D6 1
+code L:16D7 3	; else the value kept [F]
+code L:16DA 2
+|
+|L_16DC:
+code L:16DC 2	; timer 0's counter: what the time happens to be [F]
+code L:16DE 3 op2={L_03FE+2}	; + 0400H: an address in the mask ROM's code (findings O1) [F]
+code L:16E1 2	; the LFO's counter 6 ... 1 on the low byte, without carry: six LFOs in one tick get different words [F]
+code L:16E3 2
+code L:16E5 2	; two code bytes as a word, low byte first ...
+code L:16E7 3
+code L:16EA 1
+code L:16EB 3
+code L:16EE 3	; ... kept as the LFO's random value [F]
+code L:16F1 2
+|
+|L_16F3:
+code L:16F3 2	; TRI: the phase before the step [F]
+code L:16F5 3	; second half of the period (the phase counts down: bit 15 clear comes second) [F]
+code L:16F8 3	; first half: 2 * (p - C000H): +7FFEH ... -8000H [F]
+code L:16FB 2
+code L:16FD 2
+|
+|L_16FF:
+code L:16FF 3	; second half: 2 * (3FFFH - p): -8000H ... +7FFEH [F]
+code L:1702 2
+code L:1704 3
+code L:1707 2
+code L:1709 2
+|
+|L_170B:
+code L:170B 2	; SAW [F][E: run envelopes] ...
+code L:170D 3	; ... p - 8000H [F]
+code L:1710 2
+|
+|L_1712:
+code L:1712 1	; SQU: by bit 15 of the phase [F][E: run envelopes]
+code L:1713 3
+code L:1716 3	; second half: 0 [F]
+code L:1719 2
+|
+|L_171B:
+code L:171B 3	; first half: the top [F]
+|
+|L_171E:
+code L:171E 2	; RP3 = the value, for the callers [F]
+code L:1720 1
+code L:1721 3
+code L:1724 1
+code L:1725 3
+code L:1728 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; lfo1_phase_reset  (L:1729)  LFO-1 of a tone to the start of its wave; runs on into lfo1_raw_store
+|;   In       HL -> the LFO's cells, DE -> the tone's pitch modulation cells [F]
+|;   Out      [HL] (phase) = FFFFH; [HL+0CH] (value) = 7FFFH; [HL+24H] (random value) = 7FFFH; RP3 = 7FFFH; then
+|;            as lfo1_raw_store [F]
+|;   Changes  A, X, RP2, RP3, UF, flags [F]
+|;   Calls    - (runs on)
+|;   Callers  L:1619 (lfo1_key_sync_upper), L:1635 (lfo1_key_sync_lower) [F]
+|;   Runs     pchange, envelopes, every instruction [E]
+|lfo1_phase_reset:
+code L:1729 2	; AX = FFFFH ...
+code L:172B 2
+code L:172D 1
+code L:172E 3
+code L:1731 3
+code L:1734 3
+code L:1737 2	; ... 7FFFH: the high bytes [F]
+code L:1739 3
+code L:173C 3
+code L:173F 2	; RP3 = AX = 7FFFH: the waveform value at the top [F]
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; lfo1_raw_store  (L:1741)  store LFO-1's raw value and compute pmod_ctrl from it; runs on into pmod_ctrl_word
+|;   In       AX = RP3 = the value; DE -> the tone's pitch modulation cells [F]
+|;   Out      [DE] (lfo1_raw) = the value; RP2 = [DE+04H], the controllers' depth; then as pmod_ctrl_word [F]
+|;   Changes  A, X, RP2, UF, flags [F]
+|;   Calls    - (runs on)
+|;   Callers  L:167E (lfo_restart_upper's body, for LFO-1) [F]
+|;   Runs     pchange, envelopes, channels, control, sepoff, uikeys, uiedit, every instruction [E]
+|lfo1_raw_store:
+code L:1741 3
+code L:1744 1
+code L:1745 1
+code L:1746 3
+code L:1749 1
+code L:174A 3
+code L:174D 2
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; pmod_ctrl_word  (L:174F)  pmod_ctrl = LFO-1's raw value times the controllers' depth
+|;   In       RP3 = the raw value, signed; RP2 = the depth 0-0FFFH; DE -> the tone's pitch modulation cells [F]
+|;   Out      [DE+08H] (pmod_ctrl) = |value| * depth >> 16 with the value's sign, a negative result by ones'
+|;            complement (1 too low: the EPROM's timer 1 handler adds 1, L:27B6-27CC) [F]. At most +-2047: half an
+|;            octave in the LA32's pitch unit. partial_pitch adds it for LFO mode A&L (L:0E41) [F]
+|;   Changes  A, X, UF, flags [F]
+|;   Calls    ax_invert
+|;   Callers  L:1591 (lfo_tick) [F]
+|;   Runs     all 42, every instruction [E]
+|;   Notes    UF is used as a scratch bit here and in lfo_fade_apply, pmod_lfo_word and penv_voice. In the timer 1
+|;            handler that is the handler's own PSW; lfo_restart_upper and the other three entries run in the voice
+|;            update before voice_loop, which sets UF for itself [F].
+|pmod_ctrl_word:
+code L:174F 2
+code L:1751 2	; ...
+code L:1753 2	; ... UF = negative [F]
+code L:1755 3
+code L:1758 3 op1={ax_invert}	; its magnitude (ones' complement) [F]
+|
+|L_175B:
+code L:175B 2	; AX = the high word of the product [M]
+code L:175D 3
+code L:1760 3 op1={ax_invert}	; negative again [F]
+|
+|L_1763:
+code L:1763 1
+code L:1764 3
+code L:1767 1
+code L:1768 3
+code L:176B 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; lfo_fade_load  (L:176C)  the fade amount from an LFO's delay / fade word; runs on into lfo_fade_apply
+|;   In       HL -> the LFO's cells [F]
+|;   Out      X = the low byte of [HL+18H] if the word is 4000H or more (fading or done), 0 while the delay runs;
+|;            then as lfo_fade_apply [F]
+|;   Changes  A, X, RP2, R7, UF, flags [F]
+|;   Calls    - (runs on)
+|;   Callers  L:161C (lfo1_key_sync_upper), L:1638 (lfo1_key_sync_lower) [F]
+|;   Runs     pchange, envelopes, every instruction [E]
+|lfo_fade_load:
+code L:176C 3
+code L:176F 1
+code L:1770 3
+code L:1773 3 op2={lfo_fade_apply}	; done ...
+code L:1776 3 op2={lfo_fade_apply}	; ... or fading: the low byte is the amount [F]
+code L:1779 2	; the delay runs: 0 [F]
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; lfo_fade_apply  (L:177B)  lfo_out = the LFO's waveform value times its fade amount
+|;   In       X = the fade amount 00-FFH; HL -> the LFO's cells; [HL+0CH] = the waveform value (lfo_wave) [F]
+|;   Out      [HL+0CH] (lfo_out) = |value| * (amount * 257 / 2) >> 16 with the value's sign (ones' complement): the
+|;            value / 2 at amount FFH, so -4000H ... +3FFFH; 0 at amount 0. R7 = the amount [F]
+|;   Changes  A, X, RP2 (R4, R5), UF, flags [F]
+|;   Calls    ax_invert
+|;   Callers  L:15E0 (lfo_tick) [F]
+|;   Runs     all 42, every instruction [E]
+|;   Notes    The cell holds the unfaded value between lfo_wave and here: readers outside the timer 1 handler
+|;            (smooth_write) never see that, the handler runs to its end first [F]. R7 is an output: pmod_depth_set
+|;            multiplies by it [F].
+|lfo_fade_apply:
+code L:177B 1
+code L:177C 2	; R7 = the amount, for pmod_depth_set [F]
+code L:177E 2	; AX = (amount, amount) >> 1: the amount as a 15-bit fraction, 7FFFH for FFH [F]
+code L:1780 2
+code L:1782 3
+code L:1785 1
+code L:1786 3
+code L:1789 2	; ...
+code L:178B 2	; ... UF = negative [F]
+code L:178D 3
+code L:1790 3 op1={ax_invert}
+|
+|L_1793:
+code L:1793 2	; value * amount / 2 [F]
+code L:1795 3
+code L:1798 3 op1={ax_invert}
+|
+|L_179B:
+code L:179B 3
+code L:179E 1
+code L:179F 3
+code L:17A2 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; pmod_depth_set  (L:17A3)  the programmed vibrato depth after LFO-1's fade; runs on into pmod_lfo_word
+|;   In       A = pitch modulation LFO depth 0-100; R7 = LFO-1's fade amount (lfo_fade_apply); DE -> the tone's pitch
+|;            modulation cells [F]
+|;   Out      AX = [DE+10H] (CD50) = 65 * ((pmod_depth_tab[A] * R7) >> 9): 0 ... 4095; then as pmod_lfo_word [F]
+|;   Changes  A, X, RP2, RP3, UF, flags [F]
+|;   Calls    - (runs on)
+|;   Callers  L:15F6 (lfo_tick), L:1623 (lfo1_key_sync_upper, and lfo1_key_sync_lower through it) [F]
+|;   Runs     all 42, every instruction [E]
+|pmod_depth_set:
+code L:17A3 4 op2={pmod_depth_tab}	; depth 0-100 -> 0-127 [F]
+code L:17A7 2	; times the fade amount: at most 32385 [F]
+code L:17A9 2	; ...
+code L:17AB 2
+code L:17AD 2
+code L:17AF 2	; ... AX = 65 * (the high byte >> 1) [F]
+code L:17B1 1
+code L:17B2 3
+code L:17B5 1
+code L:17B6 3
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; pmod_lfo_word  (L:17B9)  pmod_lfo = LFO-1's raw value times the whole vibrato depth
+|;   In       AX = the programmed depth (after the fade, or 0); DE -> the tone's pitch modulation cells: [DE] =
+|;            lfo1_raw, [DE+04H] = the controllers' depth [F]
+|;   Out      [DE+0CH] (pmod_lfo) = |lfo1_raw| * min(0FFFH, AX + [DE+04H]) >> 16 with lfo1_raw's sign (ones'
+|;            complement; the EPROM's handler adds 1 to a negative word, L:27B6-27CC) [F]. LA32 pitch units, at
+|;            most +-2047. partial_pitch adds it for LFO mode (+) and takes it off for (-) (L:0E12, L:0E2A) [F]
+|;   Changes  A, X, RP2, RP3, UF, flags [F]
+|;   Calls    ax_invert
+|;   Callers  L:16AC (lfo_restart_upper's body, for LFO-1) [F]
+|;   Runs     all 42, every instruction [E] (L:17DA-17DC, the limit, in the runs envelopes and channels)
+|;   Notes    "LFO Depth: This sets the depth of LFO-1, that controls the WG pitch"; lever and aftertouch "the
+|;            sensitivity of the vibrato depth controlled by" them [M: owner's manual p. 67]: the three add up to
+|;            one depth, and LFO-1's delay acts on the first only [F].
+|pmod_lfo_word:
+code L:17B9 2	; RP3 = the programmed depth [F]
+code L:17BB 1
+code L:17BC 1
+code L:17BD 3
+code L:17C0 2
+code L:17C2 2	; UF = lfo1_raw is negative [F]
+code L:17C4 3
+code L:17C7 3 op1={ax_invert}
+|
+|L_17CA:
+code L:17CA 2	; RP2 = its magnitude [F]
+code L:17CC 3
+code L:17CF 1
+code L:17D0 3
+code L:17D3 2	; + the controllers' depth ...
+code L:17D5 3	; ... below 1000H [F]
+code L:17D8 2
+code L:17DA 3	; [F][E: run envelopes]
+|
+|L_17DD:
+code L:17DD 2	; the high word [M]
+code L:17DF 3
+code L:17E2 3 op1={ax_invert}
+|
+|L_17E5:
+code L:17E5 3
+code L:17E8 1
+code L:17E9 3
+code L:17EC 1
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; ax_invert  (L:17ED)  the ones' complement of AX: the sign change of the LFO code's signed products
+|;   In       AX [F]
+|;   Out      AX = not AX = -AX - 1 [F]
+|;   Changes  flags [F]
+|;   Calls    -
+|;   Callers  L:1758, L:1760 (pmod_ctrl_word), L:1790, L:1798 (lfo_fade_apply), L:17C7, L:17E2 (pmod_lfo_word) [F]
+|;   Runs     all 42, every instruction [E]
+|;   Notes    Used before and after an unsigned multiplication: the magnitude is 1 too small (-8000H becomes 7FFFH,
+|;            which fits) and the negative result 1 too low. The EPROM corrects pmod_ctrl and pmod_lfo (L:27B6-27CC,
+|;            + 1 to a negative word); lfo_out is left as it is [F].
+|ax_invert:
+code L:17ED 2
+code L:17EF 1
+code L:17F0 2
+code L:17F2 1
+code L:17F3 1
+|
+|pmod_depth_tab:
+|; Depth curve, 101 bytes: a parameter 0-100 -> 0-127 [F]. Three nearly straight pieces: 0 ... 32 over 0-50, 32 ... 82
+|; over 50-86, 82 ... 127 over 86-100 (slopes 0.6, 1.4, 3.3); no formula (the steps listed by a script).
+|; Index: pitch modulation LFO depth (pmod_depth_set, L:17A3), lever and aftertouch sensitivity (lfo_tick, L:155A,
+|; L:156E) [F][M: owner's manual p. 67].
+db L:17F4 16
+db L:1804 16
+db L:1814 16
+db L:1824 16
+db L:1834 16
+db L:1844 16
+db L:1854 5
+|
+|lfo_fade_tab:
+|; LFO fade-in, 13 bytes: the amount added per 10.24 ms tick to an LFO's fade amount (00-FFH), index = delay time /
+|; 8 (lfo_tick, L:15CB) [F]: a longer delay time also fades in more slowly. 255, 128: full after 2 ticks; 64: 4;
+|; then 8, 16, 32, 64 ticks; 3: 86; 2: 128 (1.3 s, delay time 64-79); 1: 256 ticks (2.6 s, delay time 80-100).
+db L:1859 13
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; portamento_tick  (L:1866)  one 10.24 ms step of the gliding key pitch of all 16 voices
+|;   In       key_pitch_target[2 * voice] (voice_start: 256 * the key after key shift, 1/256 semitone from C4);
+|;            key_pitch[2 * voice]; hold_porta bit 0 / 1 = portamento on for voices 0-7 / 8-15 (the EPROM: L:249B-24DF,
+|;            portamento_flags, porta_upper_set: from the portamento mode and the switch tmp_porta_switch, kept in porta_switch_kept [F]); porta_time_upper / porta_time_lower = the portamento time 0-100 for
+|;            voices 0-7 / 8-15 (the EPROM: L:5AC4 / 5AFB from the patch's PT_PORTAMENTO_TIME, L:4EB0-4EB7 from the
+|;            controller) [F]
+|;   Out      per voice key_pitch: with the voice's bit clear or time 0 = the target; else moved towards the target
+|;            by 4 * porta_rate_tab[time], not beyond it [F]: 1/256 semitone per 10.24 ms, a constant rate: time 1
+|;            = 389 semitones a second, time 50 = 165, time 100 = 1.5 (an octave in 7.9 s)
+|;   Changes  A, X, B (= 32), RP2, RP3, VP, flags [F]
+|;   Calls    -
+|;   Callers  L:27AD, the EPROM's timer 1 handler timer1_int, first of its three calls [F]: every 10.24 ms
+|;   Runs     all 42, every instruction [E] (the glide L:18A8-18CD in the runs with portamento: play, envelopes)
+|;   Notes    partial_pitch multiplies key_pitch by the key follow (L:0F0A) [F]. voice_start decides the same way
+|;            whether the new note's pitch is taken at once (L:05A7-05D1), but by the tone (UF), where this routine
+|;            goes by the voice number: in Whole mode voices 8-15 take the lower set's bit and time here and the
+|;            upper set's there. The EPROM keeps the two sets equal in that mode (L:2491-24A1) [F: those lines;
+|;            porta_time_set and cc_porta_time write both time cells]. "Time: This sets the Portamento time from one note to another" [M: owner's manual p.
+|;            44]: what it sets is a rate; a wider interval takes longer [F].
+|;            The main code reads and writes the two words under `di`; the `di` here is not needed (the handler
+|;            is not interrupted by the main code) [F].
+|portamento_tick:
+code L:1866 2 op2={hold_porta}	; bit 0 / 1: portamento on, voices 0-7 / 8-15 [F]
+code L:1868 2
+code L:186A 3
+code L:186D 2	; ...
+code L:186F 2
+code L:1871 2	; ... A = FFH for voices 0-7 ...
+|
+|L_1873:
+code L:1873 2
+code L:1875 2
+code L:1877 2	; ... X = FFH for voices 8-15 ...
+|
+|L_1879:
+code L:1879 2	; ... VP = one bit per voice, voice 0 in bit 15 [F]
+code L:187B 2	; B = 2 * voice [F]
+|
+|L_187D:
+code L:187D 1
+code L:187E 4 op2={key_pitch_target}
+code L:1882 2
+code L:1884 4 op2={key_pitch_target_h}
+code L:1888 2	; RP2 = the target [F]
+code L:188A 4 op2={key_pitch}
+code L:188E 2
+code L:1890 4 op2={key_pitch_h}
+code L:1894 1
+code L:1895 2	; RP3 = the gliding pitch [F]
+code L:1897 2	; CY = the voice's bit [F]
+code L:1899 2	; off: the pitch is the target [F]
+code L:189B 1
+code L:189C 2	; the voice ...
+code L:189E 2	; ... 0 / 8: porta_time_upper for voices 0-7, porta_time_lower for 8-15 [F]
+code L:18A0 4 op2={porta_time_upper}	; portamento time 0-100 [F: L:5AC4]
+code L:18A4 2
+code L:18A6 2	; 0: at once [F]
+code L:18A8 2	; S = the target is below the pitch (the `bn` tests this compare; pitches are within +-3000H) [F]
+code L:18AA 2
+code L:18AC 4 op2={porta_rate_tab}	; the rate for this time ...
+code L:18B0 1
+code L:18B1 2
+code L:18B3 2	; ... times 4 [F]
+code L:18B5 2	; up ...
+code L:18B7 2
+code L:18B9 3	; ... and not beyond the target (signed) [F]
+code L:18BC 2
+|
+|L_18BE:
+code L:18BE 4 op2={porta_rate_tab}	; down [F]
+code L:18C2 1
+code L:18C3 2
+code L:18C5 2
+code L:18C7 2
+code L:18C9 2
+code L:18CB 3	; still above the target [F]
+|
+|; no glide, or arrived: the target [F]
+|L_18CE:
+code L:18CE 2
+|
+|L_18D0:
+code L:18D0 1
+code L:18D1 1	; the main code reads the word under `di` too [F]
+code L:18D2 4 op1={key_pitch}
+code L:18D6 1
+code L:18D7 4 op1={key_pitch_h}
+code L:18DB 1
+code L:18DC 1
+code L:18DD 1
+code L:18DE 1
+code L:18DF 3	; B = 32: all 16 done [F]
+code L:18E2 1
+|
+|porta_rate_tab:
+|; Portamento rate, 101 bytes, index = portamento time 0-100 (portamento_tick, L:18AC, L:18BE) [F]: 4 * the entry is
+|; what the pitch moves per 10.24 ms tick, in 1/256 semitone. Falling from 255 (time 1: 389 semitones a second) to 1
+|; (time 100: 1.5): steps of 1, 2, 4, 8 down to time 51, then smaller again; per entry, no formula.
+|; Entry 0 is not read (time 0 = no glide, L:18A6).
+db L:18E3 16
+db L:18F3 16
+db L:1903 16
+db L:1913 16
+db L:1923 16
+db L:1933 16
+db L:1943 5
+|
+|; unreached: one more byte 56H, a RET, behind the table: as at L:0FF7, L:127D, L:1A25 [F]; why [O: why]
+code L:1948 1
+|; end unreached
+|
+|; continues voice_start  (L:1949)  from L:0571, and goes back to L_0592: the key shift [F]. In: X = key - C4, UF.
+|; A patch of the mask: the code it replaces still lies at L:0574 (findings O6). Bank 6 holds the same lines once
+|; more, unused (B6_8158; findings O8).
+|; In no run [F only]: L:1961-1964 (a shifted key above C8: an octave down), L:196A-196D (below C0: an octave up).
+|L_1949:
+code L:1949 3
+code L:194C 4 op2={tmp_upper_key_shift}	; 0-48 = -24 ... +24 semitones [M]
+code L:1950 2	; signed shift [F]
+code L:1952 2
+|
+|L_1954:
+code L:1954 4 op2={tmp_lower_key_shift}
+code L:1958 2
+|
+|L_195A:
+code L:195A 2	; A = key - C4 + shift [F]
+|
+|; fold into -48 ... +48 by octaves, as the MIDI implementation says for notes outside 12-108 [M: note *2-1]
+|L_195C:
+code L:195C 2	; 30H = +48: C8 [F]
+code L:195E 3
+code L:1961 2	; an octave down [F]
+code L:1963 2
+|
+|L_1965:
+code L:1965 2	; 0D0H = -48: C0 [F]
+code L:1967 3
+code L:196A 2	; an octave up [F]
+code L:196C 2
+|
+|L_196E:
+code L:196E 3
+|
+|; continues tvf_env_start  (L:1971)  from L:08FB: the whole routine [F]. A patch of the mask: the code it replaces
+|; lies behind the jump at L:08FE and differs in one instruction, marked at L_19A4 (findings O6, B1).
+|; In no run [F only]: L:19AC (the limit of the depth key follow: findings B1), L:19FF-1A02, 1A07, 1A0D (the limits
+|; of x). The key-follow path L:1990-19AB and the limit at L:19B8 are executed in the run envelopes only [E].
+|L_1971:
+code L:1971 2
+code L:1973 1	; B = the LA32 partial number n: the index of the per-partial arrays [F]
+code L:1974 2 op2={cur_velocity}
+code L:1976 1
+code L:1977 3 op2={PP_TVF_ENV_VELO_RANGE}	; 0-100 [M]
+code L:197A 2
+code L:197C 2	; A = (range * velocity) / 64 [F]
+code L:197E 1
+code L:197F 2	; 109: at velocity 64 the factor is 109 whatever the range [F]
+code L:1981 3 op2={PP_TVF_ENV_VELO_RANGE}
+code L:1984 2	; A = 109 - range + range * velocity / 64: 9 ... 207 [F]
+code L:1986 1
+code L:1987 3 op2={PP_TVF_ENV_DEPTH_KF}	; 0-4 [M]
+code L:198A 2
+code L:198C 2
+code L:198E 2	; key follow 0: no key term (A = X = 0) [F]
+code L:1990 2
+code L:1992 2	; C = 4 - key follow, the shift count. Its Z flag is what the `bz` two lines down tests: mov leaves the flags [M] ...
+code L:1994 2 op2={cur_key}
+code L:1996 2	; ... key follow 4: the key itself, unshifted. X is still 0 there, so L_19A4 takes the term as not negative [F]
+code L:1998 1
+code L:1999 2
+code L:199B 2
+code L:199D 2	; AX = the key, sign extended [F]
+|
+|L_199F:
+code L:199F 2
+code L:19A1 2	; X = key >> (4 - key follow); the bits shifted in come from A, the sign [F]
+code L:19A3 1
+|
+|L_19A4:
+code L:19A4 1
+code L:19A5 2	; A = factor - key term. The old code adds here (L:092E): the only difference of the patch [F]
+code L:19A7 3	; the limit as the old code has it, written for the sum: a term that is not negative is let through. Here that is the case that underflows: a key term above the factor wraps to a large value (findings B1) [F][E: fw/cov/extra/keyfollow.txt] ...
+code L:19AA 2	; ... and a negative term without borrow would be set to 0; that needs factor + |term| > 255 and cannot happen (207 + 24) [F]
+code L:19AC 2
+|
+|L_19AE:
+code L:19AE 1
+code L:19AF 3 op2={PP_TVF_ENV_DEPTH}	; 0-100 [M]
+code L:19B2 2
+code L:19B4 2
+code L:19B6 2
+code L:19B8 2	; not above 255 [F][E: run envelopes; keyfollow.txt, the note of findings B1]
+code L:19BA 2
+|
+|L_19BC:
+code L:19BC 2	; A = (depth * factor) / 64 [F]
+|
+|L_19BE:
+code L:19BE 4 op1={tvf_env_scale}	; the scale of this envelope: (scale * level) / 256 is a file 0 level. Kept for tvf_env_segment and tvf_env_release [F]
+code L:19C2 1
+code L:19C3 3 op2={PP_TVF_ENV_LEVEL1}	; 0-100 [M]
+code L:19C6 2
+code L:19C8 1	; R5 = the first target, (scale * level 1) / 256, at most 99 [F]
+code L:19C9 3 op2={PP_TVF_ENV_TIME_KF}	; 0-4 [M]
+code L:19CC 2
+code L:19CE 2
+code L:19D0 2
+code L:19D2 2	; 5 - key follow: 4 ... 1 shifts (no case without a shift here) [F]
+code L:19D4 2 op2={cur_key}
+code L:19D6 1	; A = key >> (5 - key follow): -24 ... +24 [F]
+code L:19D7 2
+code L:19D9 2
+code L:19DB 2
+|
+|L_19DD:
+code L:19DD 2
+code L:19DF 2
+code L:19E1 1
+|
+|L_19E2:
+code L:19E2 4 op1={tvf_time_ofs}	; comes off every time of this envelope: higher keys, shorter times [F][M: owner's manual p. 82, the figure under "TKF"]
+code L:19E6 1
+code L:19E7 3 op2={PP_TVF_ENV_TIME1}	; 0-100 [M]
+code L:19EA 2
+code L:19EC 2	; time 1 = 0 [F]
+code L:19EE 1
+code L:19EF 1
+code L:19F0 4 op2={dist_speed_tab}	; the speed steps for the distance 0 -> target; a held partial's file 0 level is 0 [D: la32_registers.md, PITCH] [F]
+code L:19F4 2
+code L:19F6 2	; x = table + time 1 - key term. Time 1 is taken as it is; times 2-5 are multiplied by 1.25 (tvf_env_segment; findings O9) [F]
+code L:19F8 2
+code L:19FA 2
+code L:19FC 3
+code L:19FF 2
+code L:1A01 2
+|
+|L_1A03:
+code L:1A03 2	; time 0: "down, speed 127" towards a target above the level. Such a word arrives within about a frame [D: la32_registers.md, A3: 35 us; la32_registers.md "Interrupt status byte"]
+code L:1A05 2
+|
+|L_1A07:
+code L:1A07 2
+|
+|L_1A09:
+code L:1A09 2
+code L:1A0B 2
+code L:1A0D 1
+|
+|L_1A0E:
+code L:1A0E 2
+code L:1A10 2	; speed = 128 - x: 1 ... 127; bit 7 = 0: up [D: la32_registers.md, file 0]
+|
+|L_1A12:
+code L:1A12 2
+code L:1A14 1	; the interrupt handler writes ramp words through the same low-byte latch [D: "Bus interface"][F: la32_int]
+code L:1A15 4 op1={ramp0_seg}	; segment 0: on the way to point 1 [F]
+code L:1A19 1
+code L:1A1A 4
+code L:1A1E 1
+code L:1A1F 4	; the high byte commits the word [D]
+code L:1A23 1
+code L:1A24 1
+|
+|; unreached: a second RET behind the routine's own (the byte 56H) [F]; why it is there [O: why]. The same at L:0FF7.
+code L:1A25 1
+|; end unreached
+|
+|; The mask ROM behind its code, L:1A26-1FFF: rows of FF and 00 that nothing
+|; reads, 20 message lines, fill, and two jump stubs nothing reaches.
+|
+|L_1A26:
+|; 474 bytes that nothing in this firmware reads [F: no operand of a traced instruction in the five files has a value
+|; in L:1A26-1BFF; no address the tracer follows to an immediate has a base from which a byte or word index reaches
+|; them (the highest indexed table ends at L:1948); the pointer cells and the pointers the tracer cannot follow
+|; (rows of voice_partials, the LA32, RAM and the window) do not point here: a search of the operands, the
+|; words and the indexed readers. Limit: bank 4's tone data B4:8000-A9FF is not read yet] [E: the CPU reads no byte of L:1A26-1BFF as
+|; data in the 16 coverage runs: emulator --watch-sum, build/fw-cov/*.wsum]. Not a table: a table has a reader.
+|; The content follows the address [F: every row below]: a row of 16 bytes is 00 if address bits 4 and 7 differ and
+|; FF if they are equal, in both pages alike; the one exception is the byte 02 at 1BC7H. The unused words of the
+|; vector table and the CALLT table (L_0000, L_0040) follow the same rule with 00 and FF exchanged, so one rule for
+|; both areas needs a third address bit (9, 11 or 12), which these bytes cannot tell apart; L:1F48-1FF9 does not
+|; follow it (all FF). The EPROM's own low image has FF in all of 1A30-1BFF [F: eprom_low.asm]. Where the pattern
+|; comes from, and the byte 02, [O: image]: NEC's documents say nothing about bytes a ROM code leaves undefined [M: searched];
+|; NEC's ROM code file would decide it; the D-50's v2.22 does not (its low image has FF in 1A30-1BFF, as the D-550's
+|; EPROM). The byte 02 is the chip's content: MAME's dump and our own reading of the chip through the remote monitor
+|; agree [D].
+fill L:1A26 10	; L:1A26: bits 4 = 0, 7 = 0
+fill L:1A30 16	; L:1A30: bits 4 and 7 differ
+fill L:1A40 16	; L:1A40
+fill L:1A50 16	; L:1A50: bits 4 and 7 differ
+fill L:1A60 16	; L:1A60
+fill L:1A70 16	; L:1A70: bits 4 and 7 differ
+fill L:1A80 16	; L:1A80: bits 4 and 7 differ
+fill L:1A90 16	; L:1A90
+fill L:1AA0 16	; L:1AA0: bits 4 and 7 differ
+fill L:1AB0 16	; L:1AB0
+fill L:1AC0 16	; L:1AC0: bits 4 and 7 differ
+fill L:1AD0 16	; L:1AD0
+fill L:1AE0 16	; L:1AE0: bits 4 and 7 differ
+fill L:1AF0 32	; L:1AF0: bits 4 and 7 equal (two rows)
+fill L:1B10 16	; L:1B10: bits 4 and 7 differ
+fill L:1B20 16	; L:1B20
+fill L:1B30 16	; L:1B30: bits 4 and 7 differ
+fill L:1B40 16	; L:1B40
+fill L:1B50 16	; L:1B50: bits 4 and 7 differ
+fill L:1B60 16	; L:1B60
+fill L:1B70 16	; L:1B70: bits 4 and 7 differ
+fill L:1B80 16	; L:1B80: bits 4 and 7 differ
+fill L:1B90 16	; L:1B90
+fill L:1BA0 16	; L:1BA0: bits 4 and 7 differ
+fill L:1BB0 16	; L:1BB0
+db L:1BC0 16	; L:1BC0: a 00 row with the byte 02 at 1BC7H [D]; why [O: image]
+fill L:1BD0 16	; L:1BD0
+fill L:1BE0 16	; L:1BE0: bits 4 and 7 differ
+fill L:1BF0 16	; L:1BF0
+|
+|; The message lines: 20 lines of 40 characters, L:1C00-1F1F, and a 21st of 40 bytes FF (L_1F20). The EPROM prints
+|; 13 of the 20 and the FF line; each is reached by an immediate with its address and by nothing else: the EPROM's
+|; message setters store `#address` into msg_line1 / msg_line2 / blink_text, the line-2 wrapper L:2EB5 gets HL as an
+|; immediate, and the one computed text address of the EPROM (L:364C: 6E00H + 40 * A, A below 50H) stays inside the
+|; EPROM [F: a search of the operands and the words]. So a line without an immediate is not printed by this firmware, and its address may move
+|; only together with the EPROM's immediates (they are labels; the mask ROM itself is fixed on the real chip).
+|; Seven lines have no printer [E: of the 20 lines the 16 coverage runs read eight as data, L:1C00-1CC7 and
+|; L:1D90-1E07, and none of the seven; --watch-sum]. They are the D-50's lines: the D-50's EPROM v2.22, which
+|; runs on this mask, prints five of the seven, the banner L_1E30 / L_1E58 at power-on and L_1CC8, L_1D18, L_1D68 (its
+|; image 20F8 / 20FC, 4B94, 41B9, 41AD: MOVW of the line's address into its message line cells); L_1CF0 ("MIDI
+|; Communication Error") and L_1EF8 ("Compare") no traced v2.22 instruction names [F: build/d50trace-v2.22].
+|L_1C00:
+|; [F] printed by CALL !3FBEH at L:2EC0: HL = 1C00H at L:382C, length 40
+text L:1C00 40
+|
+|L_1C28:
+|; [F] printed by CALL !3FBEH at L:2EC0: HL = 1C28H at L:37FA, length 40
+text L:1C28 40
+|
+|L_1C50:
+|; [F] printed by CALL !3FBEH at L:2EC0: HL = 1C50H at L:3716, length 40
+text L:1C50 40
+|
+|L_1C78:
+|; [F] printed by CALL !3FBEH at L:2EC0: HL = 1C78H at L:5395, length 40
+text L:1C78 40
+|
+|L_1CA0:
+|; [F] printed by CALL !2635H at L:25E9: HL = 1CA0H at L:40BD, length 40
+text L:1CA0 40
+|
+|L_1CC8:
+|; No printer [F]: nothing names L:1CC8 (no operand; no word of the three images outside instruction bytes). It is the
+|; D-50's line: the D-50's EPROM v2.22 prints it with L_1CA0 as line 2 (its image 4B94) [F: build/d50trace-v2.22].
+text L:1CC8 40
+|
+|L_1CF0:
+|; No printer [F]: nothing names L:1CF0. The EPROM prints its own copy of this line, text_midi_error (set at L:40D5) [F].
+text L:1CF0 40
+|
+|L_1D18:
+|; No printer that runs [F]: the EPROM has a setter for this line with L_1CA0 as line 2, twelve bytes at L:408D,
+|; which nothing calls (main.asm, between `; unreached:` marks). The EPROM's text array has "Int Memory Protected ."
+|; of its own at L:73F0.
+text L:1D18 40
+|
+|L_1D40:
+|; [F] printed by CALL !2635H at L:25E9: HL = 1D40H at L:4099, length 40
+text L:1D40 40
+|
+|L_1D68:
+|; No printer [F]: nothing names L:1D68 (one word of bank 4's tone data, in the line B4:9B98, has the value; its
+|; neighbours are no addresses). The EPROM prints its own "Card Not Ready", L_4065 (set at L:4059), spaced otherwise.
+text L:1D68 40
+|
+|L_1D90:
+|; [F] printed by CALL !2635H at L:25E9: HL = 1D90H at L:4241, length 40
+text L:1D90 40
+|
+|L_1DB8:
+|; [F] printed by CALL !2635H at L:25E9: HL = 1DB8H at L:40E1, length 40
+text L:1DB8 40
+|
+|L_1DE0:
+|; [F] printed by CALL !2635H at L:25E9: HL = 1DE0H at L:2E86, length 40
+text L:1DE0 40
+|
+|L_1E08:
+|; [F] printed by CALL !2635H at L:25E9: HL = 1E08H at L:40C9, length 40
+text L:1E08 40
+|
+|L_1E30:
+|; No printer [F]: nothing names L:1E30. The D-550 prints its own banner, L_2113 ("D-550"), at power-on (L:20F5).
+|; This line names the D-50: the D-50's EPROM v2.22 prints it with L_1E58 as line 2 at power-on (its image 20F8 / 20FC:
+|; MOVW of 1E30H / 1E58H into its two message line cells) [F: build/d50trace-v2.22].
+text L:1E30 40
+|
+|L_1E58:
+|; No printer [F]: nothing names L:1E58. The EPROM's own copy is L_213B (L:20F9).
+text L:1E58 40
+|
+|L_1E80:
+|; [F] printed by CALL !2635H at L:25E9: HL = 1E80H at L:21D7, length 40
+text L:1E80 40
+|
+|L_1EA8:
+|; [F] printed by CALL !2635H at L:25E9: HL = 1EA8H at L:21E5, length 40
+text L:1EA8 40
+|
+|L_1ED0:
+|; [F] printed by CALL !2635H at L:25E9: HL = 1ED0H at L:21F3, length 40
+text L:1ED0 40
+|
+|L_1EF8:
+|; No printer [F]: nothing names L:1EF8 (one word of bank 4's tone data, B4:9320, has the value). The EPROM's
+|; text array has the same line at L:7670.
+text L:1EF8 40
+|
+|L_1F20:
+|; [F] printed by CALL !2635H at L:25E9: HL = 1F20H at L:40ED, length 40
+|; 40 bytes FF, used as a message line: L:40ED sets both lines to it and L:3F38 the pointer blink_text [F]. On the LCD
+|; FF is the character with all dots set [M: HD44780U data sheet, Table 4 p. 17, ROM code A00] (which ROM
+|; the module has: [O: board]), so this is a
+|; display of 80 black cells: L:40ED is msg_all_dots, the test mode's LCD test [F]. The bytes must stay FF and at a label of their own:
+|; the fill below is free space, these 40 bytes are not.
+db L:1F20 40
+|
+|; fill: FF, L:1F48-1FF9: nothing names an address in it [F: the operand and word search; the eight
+|; `MOVW RP0,#1FFFH` of partial_pitch are a limit value, not an address]. The mask ROM's free space [F].
+fill L:1F48 178
+|
+|; unreached: two jump stubs into the window, six bytes at the end of the ROM [F: read with fwsrc.py fragment
+|; --entry]. Nothing reaches them: no operand and no word of the images names 1FFAH or 1FFDH while the mask ROM is
+|; visible. The EPROM's own low image has the same two stubs at the same addresses, `br !chorus_update` and `br !reverb_update`
+|; (eprom_low.asm, ctest_chorus_update / ctest_reverb_update), and its chip test calls them with bank 4 selected (E:062B, 06F7, 0721): that
+|; code runs with /EA low and reads the EPROM's stubs, never these. The targets here, ACD8H and AC0FH, are no code
+|; in v1.02 (bank 4: inside the data blocks from B4:ACD4 and B4:AC04; bank 6: erased), so they stay numbers. That
+|; they are the same two stubs for another EPROM (bank 4's effect routines at other addresses) is what the bytes
+|; suggest: [O: image: an earlier D-550 EPROM; not the D-50's v2.22, whose low image has the EPROM's stubs
+|; `br !0AF43H ; br !0AE7AH` and whose bank 4 has chorus_update / reverb_update at those same addresses and data at
+|; ACD8H / AC0FH, as here].
+|L_1FFA:
+code L:1FFA 3 op1=hex
+|
+|L_1FFD:
+code L:1FFD 3 op1=hex
+|; end unreached

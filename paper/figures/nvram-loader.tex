@@ -1,0 +1,40 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The loader over MIDI as a sequence: one request, one answer. Drawn by hand from docs/system.md 7.4.1 "The loader
+% over MIDI" and 7.4.2 "The command channel" (STAGE_WR, STORE_FIXED, RELOAD), hdl/boot/README.md 4.1 (the messages,
+% the check, LEAVE) and model/tools/d550load.py's docstring (fixed: STAGE_WR for every page, then STORE_FIXED with the
+% file's length and CRC32). The protocol is ours.
+\begin{tikzpicture}[x=1cm, y=1cm, font=\scriptsize\sffamily]
+  \tikzset{life/.style={thin, faint, dashed}, msg/.style={-{Stealth[length=1.6mm]}, thin},
+           act/.style={draw, thin, fill=faint!40, minimum width=2.2mm, inner sep=0pt, anchor=north},
+           hd/.style={chip, minimum width=26mm, minimum height=8mm, font=\footnotesize\sffamily}}
+  \foreach \x/\n/\t in {0/h/{host script},4.2/b/{boot ROM\\[-2pt]\scriptsize main CPU, MIDI},8.4/f/{flash CPU},12.2/s/{SPI flash}}
+    { \node[hd] (\n) at (\x,0) {\t}; \draw[life] (\x,-0.45) -- (\x,-9.6); }
+  % HELLO
+  \draw[msg] (0,-0.9) -- node[above] {HELLO} (4.2,-0.9);
+  \draw[msg] (4.2,-1.25) -- node[below] {version, why entered, the boot's result} (0,-1.25);
+  % STAGE_WR, repeated
+  \draw[msg] (0,-2.2) -- node[above] {STAGE\_WR $p$: 256\,B in 309\,B, 98.9\,ms} (4.2,-2.2);
+  \draw[msg] (4.2,-2.45) -- node[above] {page buffer, CMD} (8.4,-2.45);
+  \node[act, minimum height=4mm] at (8.4,-2.5) {};
+  \node[anchor=west] at (8.6,-2.7) {page $p$ into the staging area};
+  \draw[msg] (8.4,-2.95) -- node[below] {RESULT} (4.2,-2.95);
+  \draw[msg] (4.2,-3.2) -- node[below] {answer} (0,-3.2);
+  \node[anchor=east, align=right] at (-0.15,-2.7) {for every page\\(repeat on 40--42H)};
+  \draw[thin] (-0.1,-2.05) -- (-0.1,-3.4);
+  % STORE_FIXED
+  \draw[msg] (0,-4.1) -- node[above] {STORE\_FIXED $n$, length, CRC32 of the file} (4.2,-4.1);
+  \draw[msg] (4.2,-4.35) -- (8.4,-4.35);
+  \node[act, minimum height=30mm] at (8.4,-4.4) {};
+  \node[anchor=west, align=left] at (8.6,-4.75) {CRC32 over the staged bytes:\\a mismatch refused before any erase};
+  \draw[msg] (8.4,-5.6) -- node[above] {erase the image's sectors} (12.2,-5.6);
+  \draw[msg] (8.4,-6.2) -- node[above] {program, read back every page} (12.2,-6.2);
+  \draw[msg] (8.4,-6.8) -- node[above] {the directory entry last} (12.2,-6.8);
+  \draw[msg] (8.4,-7.3) -- node[below] {RESULT} (4.2,-7.3);
+  \draw[msg] (4.2,-7.5) -- node[below] {answer} (0,-7.5);
+  % LEAVE
+  \draw[msg] (0,-8.3) -- node[above] {LEAVE} (4.2,-8.3);
+  \draw[msg] (4.2,-8.5) -- node[above] {RELOAD} (8.4,-8.5);
+  \draw[msg] (8.4,-8.85) -- node[below] {0: every image loads} (4.2,-8.85);
+  \node[anchor=west] at (4.3,-9.35) {done: the firmware starts};
+\end{tikzpicture}

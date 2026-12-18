@@ -1,0 +1,25 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% HyperRAM clocks per 32 kHz frame (3 072 clocks of 98.304 MHz), worst case, fixed latency: a single read 15 clocks,
+% a 24-bit word one two-word read of 16. Computed, not measured: docs/system.md 6.3 (its demand table and the three
+% sums under it), from the ISSI data sheet's timing as hdl/hyperram/README.md 3.2 reads it. Drawn by hand.
+\begin{tikzpicture}
+  \begin{axis}[xbar stacked, width=0.78\linewidth, height=42mm, bar width=4.2mm, xmin=0, xmax=4200,
+      ytick={0,1,2}, yticklabels={as placed, the chip test running, everything in the HyperRAM},
+      y dir=reverse, ymin=-0.6, ymax=2.6, xlabel={HyperRAM clocks per frame}, tick label style={font=\scriptsize},
+      label style={font=\footnotesize}, legend style={font=\scriptsize, draw=none, legend columns=5,
+      at={(0.5,1.03)}, anchor=south}, legend cell align=left, enlarge y limits=false, xmajorgrids,
+      grid style={faint}]
+    \addplot[fill=accent, draw=accent] coordinates {(960,0) (960,1) (960,2)};
+    \addlegendentry{PCM (64 reads)}
+    \addplot[fill=accent2, draw=accent2] coordinates {(45,0) (0,1) (45,2)};
+    \addlegendentry{tone RAM, card}
+    \addplot[fill=accent2!50, draw=accent2] coordinates {(0,0) (705,1) (705,2)};
+    \addlegendentry{EPROM fetches (47)}
+    \addplot[fill=gray!60, draw=gray] coordinates {(0,0) (0,1) (1664,2)};
+    \addlegendentry{reverb memory}
+    \addplot[fill=gray!25, draw=gray] coordinates {(0,0) (0,1) (600,2)};
+    \addlegendentry{chorus lines}
+    \draw[thick, dashed] (axis cs:3072,-0.6) -- (axis cs:3072,2.6) node[pos=0.5, right, font=\scriptsize, fill=white, inner sep=1pt] {one frame, 3\,072};
+  \end{axis}
+\end{tikzpicture}

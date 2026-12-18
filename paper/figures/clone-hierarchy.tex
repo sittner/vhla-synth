@@ -1,0 +1,79 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The FPGA clone's top level as built (hdl/stage5, the instrument's form of docs/system.md 7.2): blocks, the buses
+% between them, the pins. Drawn by hand from hdl/stage5/README.md 2 (the hierarchy as built: stage5_core with u_cpu,
+% u_d550, u_snd, u_vol, u_au, u_rom / u_ram, u_boot, g_fcpu.u_fcpu, u_hr, u_dbg) and 5 (the pins), docs/system.md 7.2,
+% 7.3.2, 7.3.3, 7.4 and 7.4.2 (the flash CPU's ports: the flash, the mask ROM's second port, mem_eprom's port B, the
+% HyperRAM's third port, the command channel FC10-FC1F through d550_bus, the card register and base, the power-fail
+% input), hdl/boot/README.md 1 (the boot block) and hdl/vol_pot/README.md 1; widths from the port tables there.
+% Same styles as figures/signal-chain.tex.
+\begin{tikzpicture}[x=1cm, y=1cm]
+  \tikzset{blk/.style={chip, minimum width=22mm, minimum height=9mm, font=\footnotesize\sffamily},
+           pin/.style={analog, minimum width=17mm, minimum height=7mm, font=\scriptsize\sffamily},
+           tst/.style={analog, minimum width=22mm, minimum height=9mm, font=\footnotesize\sffamily}}
+  % control side
+  \node[blk] (cpu) at (0,0) {upd78312\_chip\\[-1pt]\scriptsize CPU, \cref{ch:cpu}};
+  \node[blk] (bus) at (3.9,0) {d550\_bus\\[-1pt]\scriptsize decode, banks, /EA};
+  \node[mem] (ep) at (2.7,1.7) {mem\_eprom\\[-1pt]\scriptsize 56\,KiB, ports A, B};
+  \node[mem] (wk) at (5.1,1.7) {mem\_work\\[-1pt]\scriptsize 8\,KiB};
+  \node[blk] (boot) at (8.1,1.7) {boot\\[-1pt]\scriptsize boot ROM, FC06--FC0A};
+  \node[blk] (fcpu) at (8.1,3.4) {flash\_cpu\\[-1pt]\scriptsize RISC-V, SPI, channel};
+  \node[blk] (ga) at (8.1,0) {d550\_ga, d550\_card\\[-1pt]\scriptsize IC28 / IC27 ports};
+  \node[blk] (hr) at (3.9,-1.8) {hyperram\\[-1pt]\scriptsize PCM, CPU, flash CPU};
+  % sound side
+  \node[blk] (la) at (0,-3.7) {la32\\[-1pt]\scriptsize \cref{ch:la32}};
+  \node[blk] (rv) at (3.9,-3.7) {mb87126 + 16K$\times$24\\[-1pt]\scriptsize reverb, \cref{ch:reverb}};
+  \node[blk] (ch) at (8.1,-3.7) {mb87137 + lines\\[-1pt]\scriptsize chorus, \cref{ch:chorus}};
+  \node[blk] (ao) at (3.9,-5.4) {audio\_out\\[-1pt]\scriptsize high pass, 3\,:\,2, gain, I2S};
+  \node[blk] (vol) at (8.1,-6.9) {vol\_pot\\[-1pt]\scriptsize duty cycle to gain};
+  \node[tst] (dbg) at (0,-5.6) {stage5\_dbg (test only)\\[-1pt]\scriptsize writes, MIDI, CRC32};
+  \begin{scope}[on background layer]
+    \node[draw, rounded corners=2pt, fit=(cpu)(ep)(boot)(fcpu)(ga)(la)(ch)(ao)(vol)(dbg), inner sep=3mm,
+      label={[lbl, anchor=south west]north west:stage5\_core (no vendor primitive)}] (core) {};
+  \end{scope}
+  % top level: clocks and pins
+  \node[blk, minimum width=18mm] (clk) at (-3.8,-3.7) {clkgen\\[-1pt]\scriptsize 2 MMCM, enables};
+  \node[pin] (midi) at (-3.3,0) {MIDI in / out};
+  \node[pin] (dbgp) at (-3.3,-5.6) {debug stream\\[-1pt]\scriptsize J9-5};
+  \node[pin] (fl) at (11.6,3.4) {SPI flash\\[-1pt]\scriptsize via STARTUPE2};
+  \node[pin] (pf) at (11.6,4.6) {power fail\\[-1pt]\scriptsize J2-18};
+  \node[pin] (pnl) at (11.6,0) {LCD, keys, LEDs};
+  \node[pin] (hram) at (11.6,-1.8) {HyperRAM, 8\,MiB\\[-1pt]\scriptsize via hyperram\_io};
+  \node[pin] (dac) at (11.6,-5.4) {DAC (I2S), XSMT};
+  \node[pin] (pot) at (11.6,-6.9) {volume pot\\[-1pt]\scriptsize J2-9};
+  % CPU bus
+  \draw[bus] (cpu.east) -- node[lbl, above, text=black] {A16, D8} (bus.west);
+  \draw[ctl, <->] ([xshift=-6mm]bus.north) -- (ep.south);
+  \draw[ctl, <->] ([xshift=6mm]bus.north) -- (wk.south);
+  \draw[ctl, <->] (bus.east) -- (ga.west);
+  \draw[ctl, <->] (bus.north east) -- (boot.south west);
+  \draw[ctl, <->] (bus.south) -- node[lbl, right] {CPU byte, wait} (hr.north);
+  \draw[ctl, <->] (bus.south west) to[bend right=15] node[lbl, above left, pos=0.5] {E000--E7FF} (la.north);
+  \draw[ctl, <->] (bus.south east) to[bend left=10] node[lbl, right, pos=0.75] {F000--F007} (ch.north west);
+  \draw[ctl] (ga.south) to[bend left=15] node[lbl, right, pos=0.3] {word port} (rv.north east);
+  % the flash CPU: the image loads, the command channel, the HyperRAM's third port
+  \draw[ctl] ([yshift=3mm]fcpu.west) -| node[lbl, above, pos=0.25] {mask ROM port} (cpu.north);
+  \draw[ctl] (fcpu.west) -| node[lbl, left, pos=0.75] {port B} (ep.north);
+  \draw[ctl, <->] ([yshift=-3mm]fcpu.west) -| node[lbl, right, pos=0.6] {FC10--FC1F} (bus.north);
+  \draw[ctl, <->] ([yshift=-3mm]fcpu.east) -- (10.0,3.1) |- ([yshift=2mm]hr.east);
+  \node[lbl, right] at (10.0,-0.9) {third port};
+  % sound
+  \draw[ctl, <->] (la.north east) -- node[lbl, below right, pos=0.4] {PCM} (hr.south west);
+  \draw[sigflow] (la) -- node[lbl, above] {4 $\times$ 16} (rv);
+  \draw[sigflow] ([yshift=1.5mm]rv.east) -- node[lbl, above] {Y3a, Y3b} ([yshift=1.5mm]ch.west);
+  \draw[sigflow] ([yshift=-1.5mm]ch.west) -- node[lbl, below] {L, R} ([yshift=-1.5mm]rv.east);
+  \draw[sigflow] (rv) -- node[lbl, right] {2 $\times$ 20 bit} (ao);
+  \draw[sigflow] (ao) -- (dac);
+  \draw[ctl] (vol.west) -| node[lbl, above, pos=0.25] {gain} (ao.south);
+  \draw[ctl] (la.north west) to[bend left=25] node[lbl, left] {/INT} (cpu.south west);
+  \draw[ctl] (clk.east) -- node[lbl, below, align=center] {step\_ce,\\xtal\_ce, rst} (la.west);
+  \draw[ctl, densely dotted] (rv.south west) to[bend left=20] node[lbl, below, pos=0.5] {frame\_sync} (la.south east);
+  % pins
+  \draw[ctl, <->] (midi) -- node[lbl, above] {RxD, TxD} (cpu);
+  \draw[ctl, <->] (ga) -- (pnl);
+  \draw[ctl, <->] (fcpu) -- (fl);
+  \draw[ctl] (pf.west) -- (fcpu.north east);
+  \draw[ctl, <->] ([yshift=-2mm]hr.east) -- ([yshift=-2mm]hram.west);
+  \draw[ctl] (pot) -- (vol);
+  \draw[ctl] (dbg) -- (dbgp);
+\end{tikzpicture}

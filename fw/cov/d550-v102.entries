@@ -1,0 +1,5 @@
+# Entries of the D-550 v1.02 firmware that the tracer cannot read from the code, with the emulator run that showed
+# them (fw/cov/runs.txt). Written by model/tools/fwcov.py entries; checked by make check-fw-cov.
+#   X VIEW:ADDR run              executed, and not reached from the vector table by the trace
+#   J VIEW:ADDR VIEW:ADDR run    a transfer seen at this instruction: the bank of a call into the window that the
+#                                P0 state does not give, or the target of a BR / CALL with a register operand

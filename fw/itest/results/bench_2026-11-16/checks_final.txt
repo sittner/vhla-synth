@@ -1,0 +1,15 @@
+== after removing the CALLT / CCW special case (final binary): q12 s3 camp focused: 66 / 73 (the 7: internal RAM 5, mask ROM 1, IRQ TPF=1 1)
+== check-cycle-timing
+baseline (two TM0 reads): 42 / 42 states
+1680 / 1680 forms agree within half a state per instruction (columns: emulator, chip, difference; resolution 6 / 32 states)
+== check-remon check-hdl-decode check-hdl-remon
+ok   alive after the errors
+327680 / 327680 encodings agree
+20000 instructions agree
+== itest
+3710 tests
+3708 / 3710 tests agree
+== firmware
+6.000 s emulated, cycle mode: 35118731 states, 10508317 fetches (223798 dropped), 0 resyncs, 0 access mismatches
+LCD |I-11 ------------------    U: ----------|
+    | SEP-S   SP C7   Bal100    L: ----------|

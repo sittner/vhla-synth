@@ -1,0 +1,742 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{The CPU: NEC \upd}
+\label{ch:cpu}
+
+The \upd{} is the one chip of the instrument with a public description. NEC's user manual \cite{nec-upd78312a-um}
+and data sheet \cite{nec-upd7831x-ds} give the instruction set with its encodings, a state count per instruction, the
+registers of every peripheral and the bus timing at the pins in fractions of a clock period. What they do not give is
+the machine behind the pins: the manual's block diagram \cite[p.~35]{nec-upd78312a-um} draws an instruction queue, a
+micro sequencer and a micro ROM, a 16-bit bus around the ALU and the register file, and says nothing about how these
+work together in a state. The data sheet adds three sentences that turned out to carry the whole design: \enquote{The
+internal processor clock is two-phase, and thus machine states are executed at a rate of 6 MHz. The shortest
+instructions require three states \textelp{} The CPU contains a three-byte instruction prefetch queue}
+\cite[p.~1]{nec-upd7831x-ds}.
+
+A clone that runs the D-550's firmware with its sound engine in the CPU's mask ROM, and that shares a memory with the
+sound chips' sample data, has to reproduce more than the instruction set: the number of states of every instruction,
+the order and kind of every bus cycle, and the instants at which interrupts are taken. This chapter describes how that
+machine was found. The work went from function to time (\cref{sec:cpu-function}), from the instructions' results to
+the bus cycles at the pins (\cref{sec:cpu-bus}); a timing model fitted to the captures failed as a design and was
+replaced by a machine on paper (\cref{sec:cpu-machine}); the two clock phases (\cref{sec:cpu-phases}), the prefetch
+queue and the internal ROM's fetch (\cref{sec:cpu-queue}), the interrupt controller and standby
+(\cref{sec:cpu-irq}) and the peripherals (\cref{sec:cpu-periph}) followed; the VHDL core was then written from the
+documented blocks (\cref{sec:cpu-vhdl}).
+
+\Cref{fig:cpu-blocks} is the chip as the work left it: the manual's block diagram with the parts that had to be
+added to explain the measurements. Throughout the chapter a \emph{state} is one period of the internal system clock
+fCLK (\SI{166.7}{ns} at \SI{6}{MHz}); \emph{S} is the edge at which a cycle's address changes, a state's start, and
+\emph{H} the edge in its middle (\cref{sec:cpu-phases}); T1 to T4 are the states of an external bus cycle. A
+\emph{word} is one micro-word, a \emph{row} the words of one instruction.
+
+\begin{figure}[tbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/cpu-blocks}}
+  \caption{The \upd{} at block level: the manual's block diagram \cite[p.~35]{nec-upd78312a-um} (black) completed by
+  the parts this work added (blue). The ring is the manual's 16-bit internal bus, with at most one transfer per state;
+  the path P is the bar the manual draws behind the ALU, which feeds the program counter's prefetch copy SPC, the bus
+  unit's address and the internal ROM's address register RA (\cref{sec:cpu-queue}). The peripherals are reached by
+  SFR cycles of the bus unit.}
+  \label{fig:cpu-blocks}
+\end{figure}
+\src{docs/upd78312/cpu.md 1.1 - 1.4; docs/upd78312/rom-fetch.md 0; NEC's µPD78312A user's manual p.35; NEC's
+µPD78310A/µPD78312A data sheet p.1}
+
+% ---------------------------------------------------------------------------------------------------------------------
+\section{Function first, then time}
+\label{sec:cpu-function}
+
+The CPU was the first chip to be understood as a function, because the emulator (\cref{ch:emulator}) needed it on the
+first day; it ran the firmware from MAME's dump of the D-50's mask ROM \cite{mame}, and MAME's 78K/3 disassembler was
+the reference for its decoding. The first job of our own monitor EPROM (\cref{sec:monitor}) was to read the mask ROM out of the
+instrument's own CPU; it was identical to MAME's set \texttt{d78312g-022}. From then on two implementations of the
+instruction set existed side by side, the emulator's C++ core and a table-based functional VHDL core, and they were
+run in lockstep instruction by instruction.
+
+The chip itself became the judge through a generator of instruction tests. For every opcode form the generator
+decodes the form with marker bytes to find which byte is an address, an immediate or a displacement, fills them so
+that every access stays inside fixed test areas, and wraps the instruction in a harness that loads one register bank,
+the PSW, SP and two memory areas, runs the instruction, and saves a block of 120 result bytes. The monitor writes a
+batch of such tests into the instrument's RAM, calls it and reads the results back. Of \num{3710} generated tests,
+\num{3594} agreed with the emulator in the first run. The differences came down to six findings: one opcode decoded as
+the wrong one of a pair (a decrement of SP taken for an increment); a group of bit instructions on short-direct
+addresses decoded as branches of another length (an increment counted behind the instruction measured how many bytes
+it took); shifts by a count of zero that leave the value \emph{and all flags} alone; the order in which the 16-bit
+multiply writes its two result words; the place of the PSW in the push and pop lists (in the slot of register pair 5,
+written into the bank in which the instruction started); and the PSW, read through the SFR addressing forms, which in
+most forms does not answer at all (\cref{sec:cpu-irq}). The first five were fixed in the emulator and the core, the
+two decoding faults also in MAME's disassembler. The sixth was recorded and not modelled: the core returns the PSW,
+the documented meaning of the address, where the chip returns something else (\cref{sec:cpu-vhdl}). After the fixes
+\num{3677} of \num{3710} agreed; the rest were 32 tests of one opcode group and one PSW read.
+
+The 32 tests showed that the instrument's chip is the plain \upd, not the \upd A the manual describes. The
+encodings of the page 09 that the manual lists as 16-bit moves to and from an absolute address, an instruction its
+Table~1-2 gives to the \upd A alone \cite[p.~40]{nec-upd78312a-um}, are on this chip four operations selected by the
+low two bits of the second byte: a byte load into A; a byte store of A; a decrement of register C that also reads the
+byte at the next instruction's address and writes it to a fixed address; and a write of a byte that is not known to
+an SFR. The emulator keeps a switch between the two variants. The core models the plain part only, since that is the
+chip in the instrument; but Table~1-2 does not settle what the plain part lacks, because the same chip refutes the
+table once: the table lists the timer's start on an external trigger as missing from the plain part, and a stored
+record shows the instrument's chip starting its timer on that trigger. The one function the table gives to the
+\upd A alone that the core holds, a mode of the count unit, is built with the functions known only from the manual
+(\cref{sec:cpu-vhdl}) and marked as the \upd A's. The division by zero, documented nowhere for this family, was
+measured with 32 directed tests: the results are those of a restoring division (DIVUW returns AX = FFFFH and the
+dividend's low byte as remainder).
+
+Time came second. A timing test runs one instruction form 32 times between two reads of timer~0, counting at fCLK/6;
+\num{1681} forms were timed this way through the monitor. They showed the first systematic differences from the
+manual's Table~10.1: taken conditional branches about one state faster, MULU, MULUW and DIVUW one state and DIVUX two
+states faster, DI and EI five states instead of three, and about two extra states for every access to a register of
+the count unit, which the manual leaves at \enquote{0 to 2}. With the timer's \num{6}-state resolution these were
+statements to about 0.2 state per instruction; the bus captures of the next section made them exact.
+\Cref{fig:cpu-counts} shows where the chip's state counts differ from Table~10.1 in the end. Of the \num{543} forms
+and string lengths that the VHDL core's manual gate compares, \num{469} have the manual's count; \num{62} have another
+count that captures of the chip pin, and \num{12} differ where no capture runs the form and the row as built was
+accepted against the manual (four of them as probable misprints of the table). The machine's own comparison, row by row, gives \num{184} rows as the
+manual, \num{43} different and \num{50} not comparable (entries and rows that have no line in the table).
+
+\begin{figure}[tbp]
+  \centering
+  \begin{tikzpicture}[x=0.62cm, y=1cm]
+    \input{data/cpu-counts}
+  \end{tikzpicture}
+  \caption{State counts of the \upd{} against the manual's Table~10.1 \cite[pp.~255--279]{nec-upd78312a-um}, where they
+  differ. Blue: measured on the chip (bus captures and timer measurements); grey: no capture runs the form, the
+  micro-program row was accepted against the manual's figure. Forms that differ only in the string's direction or the
+  compare condition are drawn once; $n$ is the number of string elements, \enquote{count} and
+  \enquote{condition} say what ended a compare string. The single-element POP list (46 against 18 states) is cut at the
+  axis: a list ends behind its last set bit, where the manual's formula counts all eight. Data: the state-count table
+  of the core's gate against the manual (\texttt{hdl/upd78312/gates/counts.txt}, with the accepted entries of \texttt{counts\_accepted.txt}).}
+  \label{fig:cpu-counts}
+\end{figure}
+
+Three patterns are visible in the figure. Instructions with a long internal loop (multiply, divide, the strings) are
+one or two states shorter than the table, as if the table counted one more pass than the chip makes. Returns and the
+software interrupt are longer or shorter by a fixed number of states: RETI takes 17 states with the stack in internal
+RAM against the table's 14, BRK 16 against 20, CALLT 9 against 13. Where the chip was measured, the capture holds:
+for CALLT, the table's four extra states, placed in front of the row or at its end, fail exactly the captures that pin
+the form. And the forms that move SP or the PSW as a whole are a state shorter than the table, because SP
+and the PSW are reached by an internal two-state cycle (\cref{sec:cpu-bus}).
+
+In the end the instruction function was closed against the chip by its own test results: the micro-program of
+\cref{sec:cpu-machine} reproduces \num{3707} of \num{3708} result blocks of the ordinary instructions, and the VHDL
+core \num{3708} of the \num{3710} tests. The other two are listed by test with the exact bytes they differ in: the PSW
+read through the SFR prefix, and one test of the page-09 decrement in which the chip, besides the decrement, leaves
+FFH in a memory byte that no rule and no other record explains.
+\src{fw/itest/README.md "Results on the D-550's µPD78312", "Timing", "FPGA against the chip"; fw/itest/exceptions.txt
+(tests 44, 1821); docs/upd78312/cpu.md 1.4, 3.2.3, 3.4.8, 7 (the encodings 09 80 to 09 97, MANUAL\_ONLY);
+docs/upd78312/generic-audit.md rows 1 - 3, 15 - 17 (Table 1-2 refuted by the A16 / P14 record);
+docs/upd78312/check-lines.md (manual 184 / 43 / 50, func 3707 / 3708); hdl/upd78312/gates/counts.txt (543 entries:
+469 / 62 / 12), counts\_accepted.txt; hdl/upd78312/README.md 2.16, 4.6, 4.7; private: the plan of the split, 8 (the core
+models the plain µPD78312; DECC)}
+
+% ---------------------------------------------------------------------------------------------------------------------
+\section{Bus cycles at the pins}
+\label{sec:cpu-bus}
+
+The bus captures went through four probe sets (\cref{sec:probes}). The first, with five of the eight address / data
+lines, ALE, /RD and /WR at \SI{1}{ns} per sample, gave 94 captures of instruction blocks and a first reading that
+looked complete: every bus cycle four states long, ALE high for one state, the address on the bus before and during
+ALE, the data after it; fetches back to back every four states; and a prefetch queue of two bytes, refilled whenever
+the bus was idle and emptied by a taken branch. Two of its statements were wrong: the queue holds three bytes, as the
+data sheet says, and a request flag set by software does cause an interrupt. The first reading also missed what
+mattered most later: that the cycles have several lengths, and that every edge sits on a half state.
+
+\Cref{tab:cpu-cycles} gives the cycle kinds as the captures settled them. An external cycle has four states plus the
+programmed wait states $m$ (0 to 3, MM bits 5--4); everything inside the chip that is still addressed through the
+bus unit shows an address and an ALE pulse at the pins, but no strobe. The internal RAM, the stack pointer and the PSW
+at FFFCH--FFFFH take two states; an SFR takes three, the count unit's and the timer unit's registers longer, because
+such a cycle ends on that unit's own clock edge (every three or six states). A fetch from the internal ROM is no bus
+cycle at all; only a branch target in the ROM shows one address cycle. The refresh cycle for pseudo-static RAM has no
+ALE. A word that needs the bus while a cycle or a refresh is on it stands for whole states.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.52\linewidth}lp{0.25\linewidth}@{}}
+    \toprule
+    cycle & states & at the pins \\
+    \midrule
+    external fetch, read or write (2000H--FDFFH) & $4 + m$ & ALE, /RD or /WR \\
+    16-bit access to external memory (a vector with /EA low) & $2 \times (4 + m)$ & even byte first \\
+    internal RAM FE00H--FEFFH; SP, PSW at FFFCH--FFFFH; a data read of the internal ROM; a store to 0000H--1FFFH & 2
+      & ALE, no strobe \\
+    SFR & 3 & ALE, no strobe \\
+    SFR of the count unit / timer unit & 3--5 / 3--10 & ends on the unit's clock edge \\
+    write to PWM0 & 2 & ALE, no strobe \\
+    fetch from internal RAM & 3 & ALE, no strobe \\
+    fetch from the internal ROM & -- & nothing; a branch target shows one address cycle \\
+    refresh & 3 & no ALE \\
+    \bottomrule
+  \end{tabular}
+  \caption{Bus cycle kinds of the \upd, from the stored captures; $m$ is the number of wait states. A read word
+  lasts as long as its cycle; a write word ends one state before its cycle, so the next word runs beside the write's
+  last state.}
+  \label{tab:cpu-cycles}
+\end{table}
+
+\Cref{fig:cpubus-q18r} shows one read and one write cycle as the logic analyser recorded them. The low address byte on
+the multiplexed bus is latched at the falling edge of ALE; /RD or /WR goes low about 0.6 state later, and the bus
+then carries the data. The capture belongs to bench set q18r; the bench sets are named by the question they were taken
+for, and the figures' captions keep the names so that the appendix can point to the stored data. It was taken on the
+last probe wiring of \cref{sec:probes}, which added four of the high address lines and, on two analog channels, ALE
+and A8 as voltages. The round on that wiring, \num{808} captures, was planned to answer one structural
+question: is a cycle's address formed ahead of its cycle, so that the high address byte would sometimes lead the low
+byte? It never does. In register modes, with absolute addresses, at branch targets and in pushes and pops the high
+and the low byte change together, and between cycles the high byte carries the page of the prefetch pointer. The same
+round showed that an extra ALE pulse seen in front of some cycles is switching noise that depends on the address
+value, not a micro-operation, and that the \enquote{B} state of the earlier models and the first state of a branch are
+one and the same thing: a cycle whose address goes out one state early, with ALE two states wide. We call it the
+\emph{doubled first state}; which rows have it is part of the micro-program (in the paged instructions, those with a
+memory destination).
+
+\begin{figure}[tbp]
+  \centering
+  \begin{tikzpicture}[wave]
+    \input{data/cpubus-q18r}
+  \end{tikzpicture}
+  \caption{A read and a write cycle on the D-550 board: raw logic-analyser samples (16\,ns) from bench set q18r, ALE
+  also on the scope (2\,ns, the pod-to-scope skew removed). The bench's monitor copies a test pattern: the byte read
+  (65H) is written again in the next cycle. Hatched: the bus changing (a value held for less than 0.3 state).
+  A13, 12, 9, 8: the four high address lines probed in this wiring.}
+  \label{fig:cpubus-q18r}
+\end{figure}
+
+Measured over many cycles, the edges fall into a pattern (\cref{fig:cpu-phases}). Counted from the edge at which the
+address changes, ALE rises half a state later and falls one and a half states later; /RD and /WR fall two states
+after the address and rise at three and a half; write data go out with the strobe. No edge lies between the
+half-state marks, at the slow clock (fXX/8) of the reset sequence as at the fast one: the manual's timing table is
+written in halves of the clock period too \cite[pp.~489--496]{nec-upd78312a-um}. This is the observation on which
+\cref{sec:cpu-phases} builds.
+
+\begin{figure}[tbp]
+  \centering
+  \begin{tikzpicture}[x=1.65cm, y=1cm]
+    \input{data/cpu-phases}
+  \end{tikzpicture}
+  \caption{The pin edges of each kind of cycle, in states from the S at the start of T1 (S: whole states, H: half
+  states). Each edge is drawn at the median over the cycles of six captures of set q18r (the monitor's copy loop and
+  five instruction tests in internal RAM; \SI{16}{ns} samples, a tenth of a state). External cycles at $m = 0$; the
+  doubled first state includes the branch targets' fetches. Every edge lies within one sample of an S or an H. Data:
+  \texttt{paper/data/cpu-phases.txt}.}
+  \label{fig:cpu-phases}
+\end{figure}
+\src{docs/upd78312/cpu.md 3.1.1, 3.1.2, chapter 5 (5.1 - 5.6); docs/upd78312/two-phase.md 1.1; fw/itest/README.md "Bus
+traces"; docs/upd78312/open-questions.md, open question 2 (bus\_timing.md's two wrong statements: section 2 of that
+file); hdl/upd78312/seqmodel/README.md "Peripheral bus"; bus capture sets cpubus\_2026-11-14, cpubus\_bench\_2026-11-26
+(w17)}
+
+% ---------------------------------------------------------------------------------------------------------------------
+\section{From a fitted timing model to a machine on paper}
+\label{sec:cpu-machine}
+
+The first timing model was built into the emulator: a bus and queue model that, given the instruction stream,
+predicts every bus cycle. It was fitted step by step to the captures and grew a vocabulary to match them:
+instructions that take no time, a queue that is \enquote{peeked} or \enquote{taken}, bytes that are \enquote{fresh},
+execution of \enquote{$k$} words at once. On the timer measurements it agreed with \num{1680} of \num{1680} forms
+within half a state; on whole bus captures, \num{314} of \num{380} agreed in every cycle, and after a further bench
+session \num{708} of \num{784}, later \num{713}. By those numbers it was a success.
+
+It was then ported to VHDL as a state-level bus unit and execution unit, and the port showed what the model was. The
+execution unit ran up to ten micro-steps within one state, \enquote{as far as it could}; a commit queue held four
+instructions; the register file was read as 256 bytes at once; the three-byte queue needed six slots; read data were
+known before their cycle ended. Synthesis produced a netlist of \SI{940}{MB}. None of this is how a microcontroller of
+1985 is built, and the work had been checked only against the emulator's own trace, never against the chip. It was
+withdrawn the day it was written. The fitted model stayed in the emulator as what it is, a summary of the
+measurements, and the rule that came out of it (\cref{sec:rules}) shaped everything after: a structure is first
+stated as the machine a design team of the time would have built, then tested against the chip's captures directly.
+
+The machine on paper started from the data sheet's numbers. One micro-word per state, read from a micro ROM under a
+micro-program counter; the ALU's inputs TA and TB; one port into the register file; a three-byte queue. Each
+instruction became a row of words, each word naming what happens in its state: a transfer on the ring, an ALU pass, a
+bus request, the queue bytes it needs. The first Python model of this machine reproduced \num{502} of \num{514}
+captures cycle for cycle. A second model added the datapath as fields under enforced limits: one register-file access,
+one ring transfer and one 16-bit ALU pass per state, the three-state minimum, the Boolean processor; with the fields
+alone it reproduced \num{738} of \num{738} function tests of the forms it covered.
+
+Many rows came out longer than their jobs required, and five structural hypotheses were put up to explain the extra
+states each by one mechanism, among them a handover from execution unit to bus unit, a boundary between
+micro-routines, a byte-serial queue and a bus request issued two states ahead. None survived as stated: the handover
+failed on the write data of a memory increment and on the addresses of PUSH PSW and POP PSW, the routine boundary on
+an absolute store. The words without a job stayed in the rows as empty words; they stand in fixed places (between an
+address formed in the instruction and its first bus word, behind a row's last job, in the multiply and divide tails),
+the chip takes these states, and why is not known. The micro-program as it stands has \num{187} rows for \num{277}
+instruction forms and entries, \num{1425} words and 60 branch words; \num{282} words set no field at all.
+The captures it reproduces grew with the bench rounds to \num{904} of \num{904} stored captures and \num{808} of
+\num{808} of the round on the last probe wiring, cycle for cycle.
+
+What the drawing in \cref{fig:cpu-blocks} adds to the manual's is listed in \cref{tab:cpu-added}, each part marked as
+\emph{forced} (no design without it meets the measured counts and results) or \emph{chosen} (one design that meets
+them). The distinction matters for the clone: a forced part must be built, a chosen one may be replaced by anything
+that passes the same captures. Several parts are forced only under a rule the rows were built under, such as one
+transfer per state; they are marked chosen, because the rule itself is a model assumption that no capture forces by
+itself.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.27\linewidth}lp{0.56\linewidth}@{}}
+    \toprule
+    added part & & ground \\
+    \midrule
+    AD, DO: the bus unit's address and write-data registers & forced & the pins hold a cycle's address and write data
+      through states in which the next word already runs; a push writes one word in two cycles \\
+    RBL, the register bank latch & forced & an instruction that changes the bank finishes in the old bank, its last
+      write in the new one (function tests) \\
+    the scan counter & forced & named in the manual's text \cite[p.~186]{nec-upd78312a-um}, not drawn; its counting
+      is measured (\cref{sec:cpu-irq}) \\
+    the clock chain & forced & one free-running divider gives the count unit's and the timer unit's clock edges \\
+    queue as pin latch + two latches & chosen & three bytes are the manual's \cite[p.~280]{nec-upd78312a-um}; the
+      split follows from when a fetched byte is usable \\
+    SP's own counter & chosen & under one transfer and one pass per state PUSH PSW (five states) needs it; through
+      the ALU it would take six \\
+    MD with Q, a multiply / divide step unit & chosen & under one 16-bit pass per state and no shifter the measured
+      17, 26, 25 and 48 states leave no room for an add and a shift per bit \\
+    L, the ALU's result latch; D, the read-data register & chosen & a result or a read byte is used in a later word \\
+    ZL, CO, T, N: conditions and list counter & chosen & a condition is kept over another pass (DBNZ, bit branches)
+      \\
+    decode and operand former & chosen & every operand is a fixed function of the instruction's bytes \\
+    \bottomrule
+  \end{tabular}
+  \caption{What was added to the manual's block diagram, and on what ground. \enquote{Forced}: no design without it
+  meets the measured state counts and results; \enquote{chosen}: one design that meets them.}
+  \label{tab:cpu-added}
+\end{table}
+\src{hdl/upd78312/seqmodel/README.md steps 6-8; docs/upd78312/cpu.md chapter 4, 1.2, 3.2.2;
+docs/upd78312/ucode-rows.md; docs/upd78312/check-lines.md; docstrings of hdl/upd78312/machine/m1.py, m2.py, m3.py,
+hyp.py; private: the project's logbook ("State-level CPU VHDL withdrawn", "CPU core: cycle reference in the emulator",
+"CPU machine"; the withdrawn units, m1 502 / 514, the five hypotheses, w17)}
+
+% ---------------------------------------------------------------------------------------------------------------------
+\section{The two phases: where a state begins}
+\label{sec:cpu-phases}
+
+A two-phase clock gives every state two edges, and every pin edge sits on one of them (\cref{fig:cpu-phases}). That
+leaves the question which of the two begins a micro-word's state. All models up to then counted from ALE's fall, the
+edge the logic analyser's tables were referenced to; but counted that way the chip has every cycle's address on the
+pins half a state \emph{before} the cycle's first state begins, also for cycles whose own word forms the address. Either the word's state runs from ALE's fall, and the chip forms every address half a state ahead
+of the word that names it; or the state runs from the address edge, and the address is that word's own transfer,
+visible from the start of the phase because the address register is a latch that is transparent while it is loaded.
+
+Two searches of the stored captures decided it, without a new measurement. The first looked for cycles whose address
+comes from a register-file read in the cycle's own word, directly behind a word that uses the file's one port itself:
+the writes of a block move, the second read of a block compare, the first read of a memory compare, the memory read of
+a macro-service transfer. \num{125} such cycles were found in 82 captures, and in every one the address is out early,
+where it is in all \num{642371} cycles of those captures. Counted from ALE's fall, that means two file accesses in one
+state in 125 measured places; but each of the four row shapes could be rewritten, on paper, with the address transfer
+one word earlier, so this search alone did not decide. The second search looked where no rewriting is possible: a
+return directly behind an instruction whose result leaves the ALU in its last word and is written into the file by
+the next row's first word. Six such cases exist in the stored captures; in all six exactly one state lies between the
+word that makes the result and the stack read, and the stack address is on the pins in the middle of that state.
+Counted from ALE's fall, that state would need two ring transfers (the result into the file, SP into the address
+register), which no row allows and no rewriting removes. Counted from the address edge it needs nothing.
+
+The state therefore runs from S, the edge at which a cycle's address changes, to the next S; H is its middle
+(\cref{fig:cpu-phases}). This was a decision on the evidence as far as the stored captures and the rows' limits go,
+not a measurement, and it is stated as such. It is also the manual's own drawing, whose clock period begins where the
+address changes \cite[p.~496]{nec-upd78312a-um}, and it turns four separate oddities into one ordinary design: the
+early address, the read data taken at /RD's rise in the middle of a state, write data changing at state boundaries,
+and the half-integer delay of NMI (\cref{sec:cpu-irq}), which becomes a sample at a state boundary.
+
+Phase~1 (S to H) carries the transfer, phase~2 (H to S) the ALU pass and the bit operation; a value transferred in a
+state passes the ALU in the same state, and the result is on the ring from the next. Which register loads on which
+edge follows (\cref{tab:cpu-edges}). In the VHDL core every register has one of the two edges as its clock enable;
+the core's list has \num{115} registers, \num{87} at S, \num{20} at H and 8 on the fast clock (the clock generator
+and the pending write of the internal ROM's second port), and a phase monitor checks every one in every gate run
+(\cref{sec:cpu-vhdl}).
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.34\linewidth}p{0.2\linewidth}p{0.38\linewidth}@{}}
+    \toprule
+    registers & loads at & reason \\
+    \midrule
+    TA, TB (the ALU's inputs) & H & transfer and pass lie in one state, in this order (forced) \\
+    DO, D, a write into the register file & H & sinks of the transfer (chosen) \\
+    L, the flags, ZL, CO, T, BP's changed byte & S & behind the pass, usable from the next state (forced) \\
+    SP, N, the program counter's count & S & counted at the end of the state (chosen) \\
+    pin latch (read data) & closes at H & data are taken where /RD rises (forced) \\
+    address at the pins & S of T1 & measured (forced) \\
+    ALE & rises at H of T1, falls at H of T2 & measured \\
+    /RD, /WR & fall at S of T3, rise at H of the last state & measured \\
+    queue latches, interrupt flags, scan counter & S & effects seen in whole states (chosen) \\
+    \bottomrule
+  \end{tabular}
+  \caption{Which register loads on which edge of a state, as it follows from the decision that a state runs from S to
+  S and from the pin edges; forced where the pins or a measured count fix the edge.}
+  \label{tab:cpu-edges}
+\end{table}
+
+The phases are made from the crystal: fCLK is fXX/2 or, after reset, fXX/8, chosen by STBC's bit CK1. The reset
+captures caught the switch: a write that changes CK1 acts inside its own cycle; the second state keeps its eight
+crystal periods, the state behind it is the first short one and has three, and every later state has the new length.
+How those seven periods divide inside the chip cannot be seen at the pins.
+\src{docs/upd78312/cpu.md 2.1 - 2.4; docs/upd78312/open-questions.md, open question 2 (the two searches, the 125 and 6
+cases); docs/upd78312/two-phase.md 1, 2, 9; hdl/upd78312/phases.txt (counted: the entities core, seq, biu, dp, ic,
+sys, 115 lines, 87 S, 20 H, 8 clk; README 1.2 said 107 at the review before the split, private)}
+
+% ---------------------------------------------------------------------------------------------------------------------
+\section{Prefetch queue and the internal-ROM fetch}
+\label{sec:cpu-queue}
+
+With the code in external memory the queue behaves as a latch at the pins and two queue latches: a fetched byte is
+usable in the last state of its cycle, from the pin latch, and is in a queue latch from the state after; when both
+queue latches are full it stays in the pin latch and is used from there. A latch counts as in use to the end of the
+state in which its byte is taken. A fetch starts when the bus is free, the running word does not need it and one of
+the three places was free at the end of the state before. A branch word empties the queue and puts the target's
+address out in the same state, as a doubled first state; the fetch follows in the next.
+
+The order of fetch and data cycles was the last queue rule to be settled, from records of the peripheral bench rounds
+(a loop polling a timer's flag) and the reset captures. When a fetch could start and the running
+word asks for the bus, the word goes first, except in the state right behind a fetch's last state in which no word
+asked: there the next fetch goes first, if a queue latch is free for its byte. 730 cases of the word behind an idle
+state and 19 of a taken branch with both queue latches full pin it; two combinations never occurred in any record and
+were decided as the rule states them.
+
+Code in internal RAM is not prefetched: a fetch is a three-state cycle that starts only when the sequencer lacked a
+byte in the state before, holds the sequencer while it runs, and fetches one byte more than was asked for.
+
+Code in the internal ROM was the hardest part of the CPU and the only one closed by a decision against the data.
+The manual says only that ALE stays inactive for ROM accesses and that the opcode is fetched \enquote{concurrently
+with instruction execution} when the peripheral bus is idle, one state per byte
+\cite[pp.~51, 280]{nec-upd78312a-um}. A ROM fetch leaves no trace at the pins, so its rules had to be inferred from
+the timing of the external cycles around ROM code. A list of cases (a fetch two states behind a busy bus, then one per
+byte; a place freed two states after its byte is taken) reproduced the older captures of ROM code exactly, including
+all 28 reset captures. The last bench sets ran the D-550's own routines from the mask ROM, with stores to
+external RAM and table reads from external memory between four-byte instructions, and the list was one to three
+states off per instruction: a store took 11 states on the chip and 12 by the list, a table read 10 against 12, a load
+from an absolute address 10 against 11; a whole call through the mask ROM came out \SI{1.9}{\percent} long and the same call entered further on
+\SI{8.3}{\percent}. Every single rule tried
+to mend it broke another group: a rule that fits the stores breaks the pushes of a CALL and the reset captures; the
+hypothesis that a doubled first state keeps a ROM fetch in flight fits the new sets and fails every reset capture; a
+\enquote{handover} between fetch and data cycle was refuted on the older sets.
+
+The question was then turned round, following the rule of the simplest circuit (\cref{sec:rules}): instead of fitting
+rules, draw the circuit the manual's block diagram allows, and see how far it goes. The diagram has one 16-bit bar
+behind the ALU that feeds the prefetch counter SPC, the bus unit's address and the ROM's address input; the ROM's
+output joins the external data lines into the queue. In the circuit (\cref{fig:cpu-fetch}) the ROM is a synchronous
+memory behind an address register RA on this shared path P: RA loads P at H, the byte enters the queue at the next S.
+A fetch takes place in a state when P is free in its first phase and a queue place was free; it is not delayed, given
+up or retried: if it cannot take place, it simply happens in the next state that allows it. A data cycle never waits
+for a fetch.
+
+\begin{figure}[tbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/cpu-fetch}}
+  \caption{The fetch path as decided: the shared address path P, the internal ROM as a synchronous memory behind its
+  address register RA, the queue of three places. Drawn from the manual's block diagram \cite[p.~35]{nec-upd78312a-um}
+  and the circuit worked on paper before it was held against any capture.}
+  \label{fig:cpu-fetch}
+\end{figure}
+
+The circuit was fixed on paper before it was held against a capture, and then worked by hand through the contested
+cases (\cref{tab:cpu-romfetch}). It is exact on the stores, one state off on the table read and the absolute load, and
+inside a third of a percent and \SI{1.1}{\percent} on the two whole routines, where the list was \SI{1.9}{\percent}
+and \SI{8.3}{\percent} off; it is three states early on the reset routine and one state early on a return, which the
+list reproduced exactly. No bus cycle is added or lost, and no result changes. We took the circuit and declared the
+reset timing a non-goal: the VHDL core's gate against the chip's reset captures compares the order, address and data
+of every cycle and lets the time offset float. It accepts a change of offset only where it has a cause it can name: in
+each capture exactly one that the internal ROM causes, the three states of the ROM's reset routine; besides those, a
+refresh (the captures do not record /RFSH, so the chip's refresh is placed by the time base's rule) and the end of a
+cycle to a count-unit or timer-unit register on that unit's clock edge. A change of offset anywhere else fails the
+gate.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}lrrr@{}}
+    \toprule
+    case & chip & list of cases & circuit \\
+    \midrule
+    store to external RAM (states, step to step) & 11 & 12 & 11 \\
+    table read from external memory & 10 & 12 & 11 \\
+    load from an absolute address in external RAM & 10 & 11 & 11 \\
+    a call through the mask ROM (push to push) & 316 & 322 & 315 \\
+    the same call entered further on & 180 & 195 & 182 \\
+    reset: first external fetch (T1, states from /RESET) & 26 & 26 & 23 \\
+    a return in older ROM code (T1 of its first pop) & 46 & 46 & 45 \\
+    \bottomrule
+  \end{tabular}
+  \caption{The internal ROM's fetch: state counts of the chip against the list of cases and the decided circuit,
+  worked by hand on the stored captures (the bench set that ran routines of the mask ROM, an
+  older set of ROM code, and the reset captures). Counts only: the routines are the firmware's.}
+  \label{tab:cpu-romfetch}
+\end{table}
+
+What the residual points at was recorded and not pursued: the states in which the chip seems to lose a byte or refuse
+a fetch are states in which the external data lines carry an address or write data, as if those lines were a second
+shared resource. The circuit with one shared path was simpler and good enough, and the instrument's sound engine,
+which runs in the ROM, is within about one percent of the chip.
+\src{docs/upd78312/cpu.md 3.1.3 - 3.1.6; docs/upd78312/rom-fetch.md 0 - 3; docs/upd78312/open-questions.md,
+open question 1; hdl/upd78312/README.md 2.2 (gate 1: offset classes rom / refresh / unit / elsewhere; last full run rom 28,
+refresh 72, unit 27, elsewhere 0); private: the CPU core's design records of the bus and of the closing; capture set
+2026-11-29/q59slot (q59, q59b), q41, the reset captures}
+
+% ---------------------------------------------------------------------------------------------------------------------
+\section{Interrupts, NMI, standby and the PSW latch}
+\label{sec:cpu-irq}
+
+The manual's chapter on interrupts describes a priority scan: \enquote{The scan counter performs count operation as
+0~$\to$~1~$\to$ \ldots{} 7~$\to$~0 \ldots{} if the scan counter value matches the priority level of the interrupt,
+the scan counter stops and the interrupt is acknowledged \textelp{} the scan counter counts one when two system clocks
+are input} \cite[p.~186]{nec-upd78312a-um}. The bench sets on interrupts (entries and their timing, the scan counter,
+macro service, the returns and standby) confirmed the scan and found what the manual leaves out or gets wrong:
+\begin{itemize}
+  \item A level is compared once per count, in the count's first state; a request at a level the counter has just
+    passed waits for the next round.
+  \item The counter's last count is the highest level in service: with level $L$ in service it counts $0 \ldots L$, so
+    a higher level is passed every $2(L + 1)$ states. No document says this.
+  \item A write to any interrupt control register clears the counter, and so does IE being set by EI or by the PSW a
+    return restores; the end of a macro-service transfer does too. The return's reset of the in-service bit does
+    \emph{not}, against the manual: the counter counts on.
+  \item A request flag is taken into its register on the counter's two-state phase: a flag set in a state of the other
+    parity waits one state. This was pinned by polling a timer's flag in a loop: \num{2236} polls, \num{240} of them
+    finding the flag, all at the place the rule predicts.
+  \item NMI and the watchdog's interrupt nest into each other's routines in the order WDM's PRC bit gives, against
+    the manual's statement that they cannot nest \cite[p.~195]{nec-upd78312a-um}.
+  \item A string instruction is not suspended: with a request pending it ends behind a complete element by a branch to
+    its own address, the entry follows, and the return starts the string again. This way out is not optional: a
+    compare string of 192 or 256 elements takes about \SIrange{430}{600}{\micro\second}, and the D-550's firmware runs
+    such strings with interrupts enabled while it must take a MIDI byte within \SI{320}{\micro\second}.
+\end{itemize}
+The vectored entry takes 16 states with the stack in internal RAM, as the manual says; a return holds the bus for one
+state in which the controller resets the in-service bit, one state late, and takes no request for three states after
+it. Macro service runs one state longer than the manual's table, and context switching takes 11 states, the figure of
+the manual's text \cite[p.~206]{nec-upd78312a-um} where its table gives 12 \cite[p.~183]{nec-upd78312a-um}.
+
+\paragraph{NMI.} The NMI pin goes through an analog noise remover \cite[p.~178]{nec-upd78312a-um}; what can be
+measured is the time from the pin's edge to the first state in which the request is at the sequencer. A first fit gave
+8.45 states plus the wait states of the external cycles, an odd dependence for an input that has nothing to do with
+the bus. It was the tool's time axis: the edge had been counted from the scope's trigger, the end of a marker write,
+which lies $1.9 + m$ states behind the marker's ALE. Counted from the marker's ALE on the pods' own time axis, the
+dependence on $m$ disappears and one number fits all 57 captures of a running CPU and of HALT released by NMI:
+\num{6.45} states, the fraction being the pin's analog delay. \Cref{fig:cpu-nmi} shows the HALT release: the first
+ALE rises within one state of that time in every capture, the window of a synchroniser.
+
+\begin{figure}[tbp]
+  \centering
+  \begin{tikzpicture}[x=0.55cm, y=1cm]
+    \input{data/cpu-nmi}
+  \end{tikzpicture}
+  \caption{From the NMI pin's edge to the bus. Top: one capture of HALT released by NMI (the pin's voltage on
+  the scope at \SI{2}{ns}, ALE and the strobes on the pods at \SI{16}{ns}); no address or data lanes are drawn. The
+  shaded state is where the request reaches the sequencer by the fitted \num{6.45} states. Below: every stored capture,
+  the time from the edge to the first ALE rise for HALT (two bench sets) and to the vector read's ALE fall for a
+  running CPU (one set, half scale), where the request waits for the end of the instruction. Data:
+  \texttt{paper/data/cpu-nmi.csv}.}
+  \label{fig:cpu-nmi}
+\end{figure}
+
+\paragraph{The external interrupt inputs.} For INTE2 the manual specifies a noise remover of \enquote{three system
+clocks}. A stimulus of pulses of stepped widths on the pin, 205 captures, showed otherwise: the pin is sampled once per
+state, and a request is made by the second high sample in a row. This reproduces 204 of the 205 captures; three
+samples miss at least 18, sampling every half state at least 12, a width rule without a clock at least 13. INTE0, INTE1 and
+NMI were not measured and are given the same circuit. In the clone INTE0's remover turned out to be load-bearing: it
+decided whether the \lathirtytwo's interrupt pulse was seen at all (\cref{sec:la32-int}).
+
+\paragraph{Standby.} \texttt{MOV STBC,\#byte} sets the HALT or STOP flip-flop in its write cycle's second state; at the
+next instruction boundary the sequencer enters a standby row whose first word stops the CPU clock. A bus cycle running
+at that moment stands with the clock: when a fetch stands, /RD stays low for the whole standby, against the manual's
+table of pin states in HALT \cite[p.~216]{nec-upd78312a-um}. HALT is released through the scan, two states behind a
+match; with IE~=~0 a request releases HALT and is not acknowledged. In STOP the oscillator stands until an NMI edge;
+the watchdog's counter then times the oscillator's start-up over 256 periods of its tap whether or not it is running,
+and requests nothing.
+
+\paragraph{The PSW latch.} One question was pursued longer than it deserved. The PSW is reached as memory at FFFEH and
+FFFFH, and the function tests had shown that most forms that read it through the SFR prefix do not get the PSW: the
+low byte is the queue's head, the high byte something else. Seven capture sets followed, each with a rule predicted
+before the capture: first that the high byte is the last low byte of the stack path, then that it is loaded by every
+cycle addressed through the bus unit's address register, then that stores load it and loads keep it. Each rule failed
+on part of the next set; one set refuted our own prediction together with the rule it tested. Before the last set a stop
+rule was agreed: one rule without a list of cases for every latch byte, or the item is closed as open. The last set
+showed the same input giving different bytes; only \enquote{an external load clears bit~7} held without exception.
+The item was closed: the best rule (stores load the latch, loads keep it) explains 123 of 194 latch bytes, the
+predictions written down for the last set were right in 16 of its 30 tests, and the clone returns the PSW, the documented meaning of the address. The firmware never reads the PSW
+this way. The lesson went into the method (\cref{tab:wrong}): a stop rule belongs before the first capture of a
+question that may have no simple answer.
+\src{docs/upd78312/cpu.md 3.6 (3.6.1 - 3.6.4), 3.7 - 3.10, 6.9; docs/upd78312/open-questions.md, open questions 4, 6, 10;
+NEC's µPD78312A user's manual (the interrupt chapter, standby and reset); hdl/upd78312/machine/m2.py NMI\_PIN,
+NMISETS, INTE\_*; hdl/upd78312/README.md 4.2, 4.3, 16; private: the project's logbook ("q58 and the stop rule for the
+PSW latch", "Bench slot w17", "CPU machine, pointer / reset session"); bus capture sets cpubus\_bench\_2026-11-26b/nmi,
+nmi\_b (q29), cpubus\_bench\_2026-11-28b/halt, halt\_b, halt\_c, cpubus\_bench\_2026-11-28c/halt\_d (q47, q47b),
+cpubus\_bench\_2026-11-28d/inte2\_* (q54), capture sets 2026-11-28/q58slot, 2026-11-28/w17slot}
+
+% ---------------------------------------------------------------------------------------------------------------------
+\section{Peripherals: serial, A/D, PWM, timers}
+\label{sec:cpu-periph}
+
+The peripherals were done the other way round from the core: on paper from the manual first, register by register,
+then checked in bench rounds whose tests were predicted before they ran, most of them with the monitor and MIDI alone,
+a few with one probe lead. The manual turned out to be right in most of what it says; what the rounds added are the
+instants it leaves open and a handful of corrections.
+
+\paragraph{Clocks.} One free-running divider gives an edge every three states, the count unit's clock, and every
+second of those, every six states, the timer unit's and the A/D converter's; one more stage gives the one-shot timer's
+fCLK/12. A cycle to a count-unit or timer-unit register ends on that unit's edge, which is the source of the
+\enquote{extra states} of the first timing tests (\cref{sec:cpu-function}). The time base counter, 20 bits of fCLK
+cleared only by /RESET, clocks the refresh request, the watchdog, the PWM periods, the serial clock selector and the
+capture latch from its taps.
+
+\paragraph{What was found.} The refresh cycle costs nothing where it takes the slot of a prefetch whose byte would be
+thrown away, and three states otherwise. A write to the baud-rate register reloads the transmission generator and
+clears both of its dividers, so the first output behind the write begins a bit: the start bit falls 4.0 to 4.2 states
+behind the write's ALE fall, modulo the generator's period. The transmitter's flag STF comes half a bit before
+the start bit, and the transmit bit clock runs free. The A/D converter starts at the first six-state edge at
+least four states behind the write that starts it. The PWM has no byte latch: a width written as two bytes around the
+period's edge gives a half-new width. The one-shot timer is two counters with a clock selector each, against the single
+selector of the manual's figure. The receiver samples every bit in its middle and loads the received byte at the stop
+bit's sample, also when it sets an error flag.
+
+\paragraph{What was corrected.} Several earlier statements of our own fell when the stored records were read again
+before a new bench round: a timer control register that \enquote{reads 33H} had been the decimal printout of 21H; a
+timer write \enquote{that does not reach the counter} while it counts does reach it. The manual has misprints too: an
+\enquote{(ALV)} in the timer output's description where the output is the toggle flip-flop XOR NOT ALV
+\cite[p.~134]{nec-upd78312a-um}; two rows of the serial mode register labelled for reception that control transmission
+\cite[p.~152]{nec-upd78312a-um}; the transmit buffer \enquote{cleared} at reset in the text
+\cite[p.~159]{nec-upd78312a-um} and \enquote{undefined} in the data sheet's register table.
+
+\paragraph{One instant for every unit.} No capture sees the instant at which a unit's register takes a write; what the
+captures time is a write's effect behind it. The clone therefore defines the SFR write and read instants once, in the
+core's peripheral port (the data stand through the cycle's second state and are stored at its end; a read is taken in
+the cycle's last state), and a unit whose pins need another timing adds a register of its own at the pin. The serial
+unit is the one that does: its outputs change half a state later than the shared instant would give, so that the start
+bit falls where the captures put it.
+
+In the clone the serial interface, the ports with the real-time output port, the timer unit, the count and capture
+units, the time base with the watchdog, the external interrupts and the A/D converter are built and checked against
+the stored records of the bench rounds. The converter has no comparator in the clone: each input is an 8-bit value
+with a start pulse out and a busy input, and the rest is the chip's (ten steps of 12 or 18 states on the clock
+chain's six-state edges, the result and the request flag one state behind the last step). A unit bench from the manual judges it, and so do sixteen stored records of the chip, replayed
+cycle by cycle on the joined chip; a flag one state early fails them. Two parts of the chip are not built yet: the PWM
+unit, whose registers read FFH and take no write, and macro service, so that a program that uses macro service enters
+an interrupt vector it did not set up. Both are functions the manual and the records describe; they are scheduled as
+later work on the core in its own repository (\cref{sec:cpu-vhdl}).
+\src{docs/upd78312/cpu.md chapter 6 (6.7 the A/D converter), 2.4, 3.1.6, 7 ("Units not built yet");
+docs/upd78312/sfr-timing.md; docs/upd78312/check-lines.md 2; NEC's µPD78312A user's manual (capture, PWM, timers and
+the real-time output port; the count unit; ports, clock, reset and refresh); hdl/upd78312/README.md 6, 9, 10, 12 - 17
+(17.4: tb\_adc, capreplay.py run adsync 16 / 16); docs/upd78312/generic-audit.md rows 18 - 20, 25; private: the
+project's logbook ("µPD78312 peripherals", third and fourth part), the CPU core's design records of the serial ports,
+the timers and the A/D converter, the plan of the split, 8 (after the split, in the CPU repository); capture set
+2026-11-28/periph}
+
+% ---------------------------------------------------------------------------------------------------------------------
+\section{The VHDL core, built from the documented blocks}
+\label{sec:cpu-vhdl}
+
+The core that runs in the clone is the fourth attempt. The first was the state-level port of the emulator's fitted
+model (\cref{sec:cpu-machine}). The second was transcribed from the Python machine; it matched the machine, but
+synthesised to \num{9288} LUTs and \num{1502} flip-flops with a negative slack of \SI{55.6}{ns}, and was stopped at
+that point. The third was written from the documents alone, with the chip's captures at the pins and the manual as
+the only judges and the Python machine given no part; it came to \num{1990} LUTs with positive slack, and its
+registers and multiplexers, several of them existing once per clock step, were the starting point for the design of
+the fourth. That design was done on paper first: every register of the chip assigned to one of the two
+edges (\cref{tab:cpu-edges}), the register file a single-port RAM with one access per state, the sequencer with one
+micro-ROM read per state, and a cost estimate of \numrange{1500}{1750} LUTs before any code. \Cref{tab:cpu-attempts}
+puts the four side by side.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.48\linewidth}rrl@{}}
+    \toprule
+    attempt & LUT & FF & slack \\
+    \midrule
+    state-level port of the emulator's fitted model & \multicolumn{2}{c}{\SI{940}{MB} netlist} & -- \\
+    transcribed from the Python machine & \num{9288} & \num{1502} & \SI{-55.6}{ns} \\
+    written from the documents & \num{1990} & \num{920} & \SI{+0.52}{ns} \\
+    two-phase core, as built & \num{2015} & \num{608} & \SI{+2.50}{ns} \\
+    \midrule
+    the CPU with its peripherals, in the instrument's build & \num{3700} & \num{1246} & -- \\
+    \bottomrule
+  \end{tabular}
+  \caption{The four CPU cores, each in its last synthesis out of context (Spartan-7 XC7S25 at \SI{98.304}{MHz}). The
+  two-phase core's figure is the joined core with its five entities and 4 RAMB36 + 3 RAMB18 for the micro-ROM, the
+  decode tables and the internal ROM; its paths under the one multicycle constraint have \SI{+50.3}{ns}. Synthesis of
+  single blocks was given up once the instrument was built; the figure that counts now is the last row, the chip as
+  built (core, serial interface, ports, the timer side and the A/D converter) inside the whole instrument's design.}
+  \label{tab:cpu-attempts}
+\end{table}
+
+The two-phase core is generic: its clock inputs are a system clock and an enable per crystal period, the divider and
+the two phase enables are made inside, and it runs from the chip's own \SI{12}{MHz} or, in the clone, from
+\SI{98.304}{MHz} with eight or nine clocks per phase and one multicycle timing constraint, which is proven on the
+netlist. Its entities are the manual's blocks: sequencer with micro-ROM, decode and operand former; bus unit with the
+queue and the internal ROM's fetch on the path P; datapath with the register file; interrupt controller; system
+control. The micro-program is data: the rows, the branch table, the decode and the operand former's words are the
+Python machine's fit to the chip's captures, generated once into a VHDL package that is kept in the repository as a
+source. The RTL, its builds and its gates read only that package and never the machine; a check generates it again
+and requires the stored file to be the same, byte for byte. The core holds no ROM image either: its internal ROM is
+block RAM that is empty in the configuration and is loaded at run time through a second port, which only the clone
+uses (\cref{sec:clone-boot}); a test bench that needs the chip's mask ROM passes the image as a parameter. Functions
+that only the manual describes and no chip record has checked (the count unit's pin modes, the serial interface's
+I/O mode, the further serial clock taps and others) are built from the manual's wording behind one switch, off by
+default; off, the core holds only what a record of the chip has checked.
+
+Where the core deliberately differs from the chip, the difference is mostly at an interface. Its bus is not
+multiplexed: separate address and data, and an address strobe that marks the cycle's start. A cycle's address reaches
+the core's port one state later than the chip's pins, because an edge-triggered register cannot show what the chip's
+transparent latch shows from the start of the phase; a latch on the strobe's fall sees no difference. A wait input,
+which the chip does not have, lets the shared memory behind the clone's arbiter stretch an external cycle. The
+internal ROM's fetch is the decided circuit, with its known residual. The interrupt controller is the minimum: the
+take on the scan's two-state phase is built, the scan counter itself is not, so the acknowledge latency is not the
+chip's. Three differences reach a result or a state count. A read of the PSW through the SFR prefix returns the PSW,
+where the chip returns the next instruction byte and a latch byte. The page-09 form that writes an unknown byte to an
+SFR runs as a four-byte no-operation of the chip's length, because nothing can be written without the value. And code
+in internal RAM is fetched ahead like external code, which the chip does not do, so that the page-09 decrement run from
+internal RAM makes its write \num{15} states behind its read where the chip takes 9.
+
+The core is judged by gates that compare with the chip or the manual, never with our own models
+(\cref{tab:cpu-gates}). The most valuable of them were found the hard way (\cref{tab:finders}): the chip's reset
+captures caught a prescaler state after the clock switch, the chip's own function tests caught a pop list with one
+post bit, a review against the manual caught a 16-bit external access that had not been split into two byte cycles,
+and a song played by the firmware on the board showed that INTE0's noise remover is load-bearing
+(\cref{sec:la32-int}).
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.6\linewidth}r@{}}
+    \toprule
+    gate & result \\
+    \midrule
+    the chip's captures at the pins: order, address, data of every cycle, floating offset (28 reset captures) & 28 / 28 \\
+    the manual: every instruction class against its definition & \num{2607} / \num{2607} checks \\
+    \quad every form's state count against Table 10.1 (equal, measured, accepted) & \num{543} / \num{543} entries \\
+    interrupts: strings' way out, priority, nesting, take and acknowledge, NMI & 455 / 455 \\
+    16-bit external cycles, /EA low & 122 / 122 \\
+    the wait input: waits at and one clock off the decision edges, both clock rates, $m = 0$ to 3 & \num{2907} / \num{2907} \\
+    the peripherals' unit benches from the manual (serial interface, ports, timer side, A/D converter) & pass \\
+    the chip's stored records of the bench rounds, replayed cycle by cycle & 97 / 97 records \\
+    the chip's function tests (\num{3710}, 2 listed by test as known differences) & \num{3708} equal \\
+    the unmodified monitor on the joined chip: its replies at \SI{31250}{baud} & 86 / 86 bytes \\
+    \bottomrule
+  \end{tabular}
+  \caption{The core's gates and their last results. A phase monitor checks in every run that each of the core's
+  \num{115} registers loads only on its edge. The function tests' packed programs and the chip's result blocks are not
+  in the repository; that gate reads them as a private input.}
+  \label{tab:cpu-gates}
+\end{table}
+
+\paragraph{What is open.} The items no stored capture decides were settled by the manual or by the simplest circuit,
+marked as such in the documents, and none of them changes what the D-550's firmware observes: a refresh between the
+two byte cycles of a 16-bit external access; the PSW forms without the SFR prefix, taken with the two-state cycle; the
+two orders of fetch and data cycle no record has; an interrupt behind an instruction that clears IE after its row
+ends; the PSW latch's byte; a return while a nonmaskable request is in service; the instants at which the peripheral
+registers load; the split of the serial output's 3.5 states; how NMI's 6.45 states divide; the state counts of the two
+STBC / WDM writes (7 against the manual's 6, accepted); the internal ROM's residual; undefined opcodes, run as
+no-operations of their length. Three questions of the page-09 encodings stay open: the byte that the form writing to
+an SFR writes, the high byte of the decrement's write address (the four probed lines were high, the other four are
+assumed high), and the byte that one function test leaves in memory. One more stays open in the refresh mode register:
+the value a macro-service transfer stores for its bit~6, which every instruction reads as 0, as the manual draws it
+and as the core gives it. Not built yet are the scan counter, macro service, context switching, the second vector table that the TPF flag
+selects for interrupts, HALT and STOP, the PWM unit, ports P4
+and P5, the memory modes of MM, the /RFSH pin (the core runs the refresh cycle but has no output for it), the PSW's
+low byte as the chip gives it through the SFR prefix, and code in internal RAM fetched as the chip fetches it; they are
+scheduled as later work on the core in its own repository. Thirty-four further points are recorded as not known. All
+but three cannot be seen from outside, such as the multiply unit's structure or the cause of the three-state minimum;
+the three a program can observe concern the page-09 encodings and the refresh mode register's bit above.
+\src{hdl/upd78312/README.md 1 (1.1, 1.7: MROM\_INIT / MROM\_IMG, the second port), the header ("The tables are data
+from the machine": rtl/upd78312\_tab\_pkg.vhd, make check-upd78312-pkg), 1.4 (MANUAL\_ONLY), 2.1 - 2.7 (gate 5),
+2.12, 2.15 (97 records), 2.16, 3 (3.1 the last out-of-context runs, 3.2: the CPU with the A/D 3 700 LUT / 1 246 FF in
+stage-5 build c1b89c52), 5 - 7; docs/system.md (the CPU row: 3 700 / 1 246 in c1b89c52); docs/upd78312/cpu.md 7, 8
+(34 items; 22, 24, 32 observable); docs/upd78312/generic-audit.md (rows 2, 3, 5, 6, 7; the DECC write 15 states behind
+its read, the chip's 9; gate 2 2 607 / 2 607, 543 / 543); fw/itest/README.md "FPGA against the chip", exceptions.txt
+(3 708 / 3 710; the chip's function-test data, outside the public tree); docs/upd78312/two-phase.md 9 - 12 (9.1: the
+core before the two-phase design, 1 990 LUT / 920 FF); hdl/upd78312/clone\_rows.txt, phases.txt; private: the CPU core's design records
+(the A/D converter's, 5: gate 5 2 907 / 2 907), the brief of the two-phase core, the review before the split (/RFSH),
+the plan of the split, 7, 8 (the not-built list, in the CPU repository)}

@@ -1,0 +1,422 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{Gate arrays and the board}
+\label{ch:gatearray}
+
+Two semi-custom chips sit between the CPU and the rest of the D-550. The gate array IC28 (Hitachi HG61H25B18F)
+decodes the CPU's addresses, latches the low address byte, turns five bytes into a serial word for the reverb chip,
+sends the display's buffer to the LCD, drives the panel's key matrix, and reports the end of each transfer on one
+interrupt line. IC27 (NEC µPD65005G-062) is the interface to the memory card. Neither has a data sheet; the
+service notes give their pin names and directions and nothing else \cite{roland-d550-sn}.
+
+The two chips were never probed at their pins. Everything in this chapter was read from three sources: the
+firmware, which says what it asks of them; the schematic, which says where their pins go; and the CPU itself, which
+the monitor (\cref{sec:monitor}) used to read and write the gate array's registers and to sample its interrupt line.
+That choice was made on purpose. The clone replaces the reverb chip and the gate array by one design, so the
+serial wire between them does not exist in it; what has to be exact is only what the firmware can see.
+\Cref{fig:ga-block} shows IC28 as it came out of this: its pins, and the blocks that the measurements from the
+CPU's side require. The chapter ends with the one part of the board that is not digital, the analog output chain.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/gatearray-block}}
+  \caption{The gate array IC28 at chip level: pins with their numbers from the service notes' pin table and
+  schematic, and the internal blocks that the CPU-side measurements require, each with the section that establishes
+  it. The serial transfer to the reverb chip (dashed) was never measured: only its timing as seen from the CPU is
+  known. Grey bars: multi-bit buses (width in brackets).}
+  \label{fig:ga-block}
+\end{figure}
+\src{docs/system.md §3.1, §4; private: the brief of the software-only gate-array round ("Why software only is enough for
+the clone").}
+
+\section{IC28 as the CPU sees it}
+\label{sec:ga-cpu}
+
+\paragraph{What the firmware asked for.} Before any measurement the gate array existed only as the firmware's
+expectations. The reverb port answers every word with a falling edge on the CPU's INTE1 input (P2.2), with a
+status byte at F9BF that says \enquote{go on} (bit~1) or \enquote{again} (bit~0); the end of a display send sets bit~2
+and raises the same edge. The emulator's first model of this was a guess that let the firmware run: an answer a
+fixed \SI{67}{\micro\second} after the word, a status that read busy for \SI{1.47}{\milli\second}, bit~2 as the level
+\enquote{display idle}, no parity check. It booted the firmware and played, and it was not a prediction of anything
+(\cref{sec:emu-board}).
+
+The firmware's code already narrowed the circuit. Its interrupt handler reads the status within at most
+\SI{0.66}{\milli\second} of the edge and needs bit~1 still set; its power-on code reads it \SI{2.9}{\milli\second}
+after a word and then waits for bit~1 to be \emph{clear}. A status latched at the answer and cleared by the read
+satisfies both without any time; a status that is a timed level satisfies both only if it lasts between
+\SI{0.66}{\milli\second} and \SI{2.9}{\milli\second}. And one sentence of our own records contradicted the firmware:
+the monitor's first run had noted that F9BF read 02H after a word and 00H afterwards, with the display idle. If
+literal, bit~2 is 0 at rest; but the firmware's power-on clears its copy of bit~2 and then waits for it before every
+display send, so with a bit that is 0 at rest the display would stay dark after every power-on. One of the two had
+to be wrong.
+
+\paragraph{The round, planned with a scope and run without one.} A bench round was first prepared with three probe
+layouts: leads soldered to the gate array's flat-pack pins for SCK, SXD, BUSY and ERCL, the reverb chip's data
+bus, and a loaded routine that makes exactly the bus accesses a test list names and nothing else. Before any
+test was designed, the pins' own descriptions in the service notes were read and three circuits for the serial
+port were written down, each with its signature: (A) a free-running shift clock started by the write, answering a
+fixed 5 to \SI{39}{\micro\second} later; (B) a transfer that waits for the reverb chip's frame, answering 10 to
+\SI{62}{\micro\second} later in a band one frame wide; (C) one bit per frame, answering after about
+\SI{1.25}{\milli\second}. We then cut the round to software only, on the probe wiring that was on: the clone
+has no serial wire, and everything the firmware depends on is visible to the CPU itself. The loaded routine samples
+P2 every \SI{6.2}{\micro\second} (bit~2 is INT2, bit~1 the \lathirtytwo's interrupt) and logs every byte a list reads.
+Every prediction was written down and committed before the bench was used. The round's logs are named by their test
+lists: G for the gate array's reverb port and status, L for the display sends; the appendix uses the same names.
+The sample period is the emulator's
+cycle timing of the routine, not a time measured on the chip; the repeat counts of the logs (the 41-byte send fell at
+sample 400 in two runs with different settings) show that it is stable.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[name=rv, width=0.52\linewidth, height=42mm, xmin=0, xmax=80, ymin=-0.3, ymax=1.5,
+        ytick={0,1}, yticklabels={low, high}, xlabel={\si{\micro\second} after the write of F804},
+        ylabel={INT2}, grid=major, grid style={faint}, legend pos=south west,
+        legend style={font=\scriptsize, draw=none, fill=white, fill opacity=0.8, text opacity=1},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize},
+        title={\footnotesize (a) reverb answers}]
+      \addplot[const plot, thick, accent, mark=*, mark size=0.8pt]
+        table[x=t, y expr=\thisrow{int2}+0.04, comment chars={\#}] {data/gatearray-int2-g1.csv};
+      \addplot[const plot, thick, accent2, mark=o, mark size=1pt]
+        table[x=t, y expr=\thisrow{int2}-0.04, comment chars={\#}] {data/gatearray-int2-g6.csv};
+      \legend{program word (G1), null word (G6)}
+    \end{axis}
+    \begin{axis}[at={(rv.east)}, anchor=west, xshift=14mm, width=0.44\linewidth, height=42mm, xmin=2540,
+        xmax=2610, ymin=-0.3, ymax=1.5, ytick={0,1}, yticklabels={low, high},
+        xlabel={\si{\micro\second} after the write of F87F}, grid=major, grid style={faint},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize}, xticklabel style={/pgf/number format/1000 sep={}},
+        title={\footnotesize (b) end of a 41-byte send (L2)}]
+      \addplot[const plot, thick, accent, mark=*, mark size=0.8pt]
+        table[x=t, y=int2, comment chars={\#}] {data/gatearray-int2-l2.csv};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{INT2 as the CPU sampled it on the instrument (the bench round's runs of 2026-11-29, logs G1, G6 and L2), one point
+  per sample of P2; times from the emulator's cycle timing of the sampling routine. (a) A program word is answered
+  between \num{53.4} and \SI{59.6}{\micro\second}, a null word between \num{28.6} and \SI{34.8}{\micro\second}:
+  both inside one band a frame (\SI{31.25}{\micro\second}) wide, and \numrange{19}{31}\,\si{\micro\second} apart. (b) The display send's report falls between
+  \num{2572.6} and \SI{2578.8}{\micro\second}. In all three INT2 then stays low until the status is read.}
+  \label{fig:ga-int2}
+\end{figure}
+
+\paragraph{What the logs showed.} \Cref{fig:ga-int2} shows INT2 in three of them. Of the round's 21 predictions,
+15 held as written; of the six that failed, four concern the gate array (the other two the \lathirtytwo's status
+byte, \cref{ch:la32}). Each refuted log was read again on the bench with the same accesses and a look behind the
+reads. The logs showed, the refuted predictions marked:
+\begin{itemize}
+  \item \emph{At rest F9BF reads 00H} (seventeen reads; refuted). The prediction from the firmware's need, bit~2 as the level
+    \enquote{display idle}, was wrong and the monitor's old note right: bit~2 is an \emph{event}, set when a send
+    ends and cleared by the read (04H, then 00H). Bits 3--7 are driven 0; F97F is the same register, while the
+    undecoded neighbours F9BE and F9FF return their own low address byte from the floating bus.
+  \item \emph{The status is held until it is read}, and INT2 with it (as predicted): 02H at \SI{3.4}{\milli\second} and still at
+    \SI{20}{\milli\second}, INT2 low throughout. Time clears nothing.
+  \item \emph{A write of F800 clears the status bits but not INT2} (refuted). The prediction had a held status released by the
+    read and left intact by F800; in three runs the read behind an F800 returned 00H with INT2 still low, and that
+    read released it. Status bits and interrupt line are two things.
+  \item \emph{One read returns one report} (refuted). With a reverb answer and a display send's end both pending, the
+    prediction was a single read of 06H; the log gave 02H with INT2 still low, then 04H. Behind the first read the
+    edge flag was set again: the line rises for less than one sample and falls once more, so every report has its
+    own edge.
+  \item \emph{A refusal does not stick} (refuted). A word with wrong parity reads 01H, and the next right word reads 02H
+    without a write of F800 between them; the guess had been that the refusal holds until F800.
+\end{itemize}
+The answer times decided the port's circuit. A program word was answered \numrange{53.4}{59.6}\,\si{\micro\second}
+after its last byte, a null word \numrange{28.6}{34.8}\,\si{\micro\second}. Both lie in circuit B's band and far
+below C's; and two transfers of the same 40 bits whose times differ by \numrange{19}{31}\,\si{\micro\second} rule
+out a shift clock started by the write, which would take the same time for every word. Two words are a small
+sample. The planned sweep over 64 frame phases was dropped with the
+scope, so the fixed part of the answer is known only to about a frame (\cref{sec:ga-reverb}).
+
+\paragraph{The circuit.} From these logs the simplest circuit of the period that gives every one of them was drawn
+before any code was changed: two interrupt-pending latches, one per report source (the reverb answer, the end of a
+display send); INT2 low while either is set; the reverb port's two status bits beside its latch, loaded at the
+answer, cleared by a write of F800; a read of F9BF presents one source, the reverb answer first, returns its bits
+and clears its latch, with INT2 released for a short time behind the read so that a second pending latch makes a new
+edge. Which report comes first when both become pending at the same instant was not measured; the one test had the
+answer first in time. Against this circuit, worked through by hand, the firmware's power-on still reaches the display:
+its display set-up runs with interrupts off, the report of its last send waits in the latch, and the handler takes
+it as soon as interrupts are enabled, which brings bit~2 back before the first message is shown. The emulator was
+changed to this circuit, and the boot reached the same screens.
+
+The guessed model had reproduced none of the \num{32} stored logs; the circuit reproduces all \num{32}. That second
+count is a fit: the circuit was drawn from the same logs, so the count shows that nothing in them was left out, not
+that the circuit is the chip's. What judged it independently was the firmware: the power-on prediction made before
+the change, and later the clone's gate array block, built from this circuit, under the stock firmware on the
+FPGA board (\cref{ch:clone,ch:validation}). The block's own gate replays the \num{32} cases against the model.
+
+\paragraph{The release, a definition of ours.} How long INT2 stays high behind a read, the logs bound only from above:
+less than one sample, \SI{6.2}{\micro\second}. The clone and the emulator therefore define it: every read of F9BF or
+F97F releases INT2 for 32 crystal cycles (\SI{2.67}{\micro\second}), also when a report is set in or right behind the
+read, and a report left by the read or set meanwhile pulls the line low at the release's end, a new falling edge per
+report. The CPU's manual asks of its interrupt inputs a width of more than three system clocks; 32 crystal cycles are
+four at the \SI{1.5}{MHz} that the firmware's set-up gives. The first form released the line only after a read that
+left a report pending. A report set a few clocks behind the read that cleared the last one then got a high time of
+zero to a few clocks, below the width the CPU's input filter needs: its edge was lost, and since the firmware reads
+the status once per edge, the display stopped. What the original does in that case is not known; the bench was closed
+before the question arose.
+\src{docs/system.md §4.1 (F9BF row, "For the clone's port"), §7.7 "INT2" (T\_REL = 32 crystal cycles, the manual's
+"wider than three system clocks", NEC PDF 178); docs/firmware.md rows R3, R5, R12, R13, L1; capture set
+2026-11-29/ga-sw (README; G1, G3a-d, G3b\_r1/r2, G4, G4b, G6, G9, G10, G10\_r2, L1, L2); hdl/d550/README.md §1, §4.1,
+§1.2 "INT2's release"; private: the briefs of the gate-array and LA32 rounds (the first design on paper, 0.1-0.3; the
+cut to software only; the predictions, written before the bench; the results) and of the board model (32 / 32, the
+old model 0 / 32), the merge of the VHDL block, the release behind every read and T\_REL = 32 in the clone and the
+emulator.}
+
+\section{Panel, LCD, LEDs}
+\label{sec:ga-panel}
+
+\paragraph{Keys.} The panel's 36 switches form a matrix of five scan lines S0--S4 and eight return lines R0--R7, all
+on IC28 pins, each switch in series with a diode whose anode is on the return line, \SI{15}{\kilo\ohm} pull-ups on
+every return line and on all eight scan pins (S5--S7 end there). A low scan line selects; a pressed key pulls its
+return line low; the diodes let any number of keys be down without a false one. The firmware writes a walking 0 to
+F93F, reads the returns \SI{7.3}{\micro\second} later, and takes one changed key per pass of its main loop, a pass
+being \numrange{7.8}{12.8}\,\si{\milli\second} at rest. Nothing debounces: a contact that bounces across two passes
+acts twice. The key code is $8S + R$. This reading was written as a table from the schematic, and a check compares
+every row with the firmware's own panel test, which prints a name for each code, and with emulator runs that press
+every place of the matrix: schematic and firmware agree in every row. On the instrument, with no key down, every
+scan line read FFH. The rise time of a return line when the scan moves on (\SI{15}{\kilo\ohm} against the line's
+capacitance inside \SI{7.3}{\micro\second}) was not measured; the instrument does not read keys twice, so it is
+short enough. The pin DSCAN goes to a pull-up and nowhere else.
+
+\paragraph{LEDs.} The three LEDs (CHASE, MONO, MIDI) are not gate-array outputs. They hang on the CPU's port bits
+P0.0--P0.2 through digital transistors; a high pin lights its LED. The firmware reads the latches back as its own
+mode flags (chase on, mono mode), so a clone's port must return what was written.
+
+\paragraph{The display send.} The LCD is a 2 $\times$ 40 module with a controller of the HD44780 type behind IC28's
+buffer: F840 holds the instruction byte, F841 onwards the characters, and any write to F87F starts a send. The
+module's R/W pin is tied to ground \cite{roland-d550-sn}, so the gate array can never read the controller's busy
+flag and must pace the bytes itself. The controller needs \SI{37}{\micro\second} per instruction or character at
+\SI{270}{\kilo\hertz} \cite[Table~6]{hitachi-hd44780u}; the first guess was one fixed period of about
+\SI{40}{\micro\second} per byte. The firmware sends few lengths: a whole line of 41 bytes, a blinking field of two
+to seven, a block of 17 for the user-defined glyphs once at power-on, single instructions before that. At power-on
+it waits by counted loops with interrupts off, so a one-byte send must be over within about
+\SI{125}{\micro\second}; afterwards it sends only when it has seen the previous send's report.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[name=lt, width=0.5\linewidth, height=48mm, xmin=0, xmax=44, ymin=0, ymax=2800,
+        xlabel={bytes sent $n$}, ylabel={F87F to INT2 / \si{\micro\second}},
+        grid=major, grid style={faint}, legend pos=north west, legend cell align=left,
+        legend style={font=\scriptsize, draw=none, fill=none}, tick label style={font=\scriptsize},
+        label style={font=\footnotesize}, yticklabel style={/pgf/number format/1000 sep={}},
+        title={\footnotesize (a) send time}]
+      \addplot[thin, gray, domain=0:44] {23 + 62.5*x};
+      \addlegendentry{board model $23 + 62.5\,n$}
+      \addplot[only marks, mark=*, mark size=1.4pt, accent, error bars/.cd, y dir=both, y explicit]
+        table[x=bytes, y=mid, y error=err, comment chars={\#}] {data/gatearray-lcd.csv};
+      \addlegendentry{measured}
+    \end{axis}
+    \begin{axis}[at={(lt.east)}, anchor=west, xshift=14mm, width=0.44\linewidth, height=48mm, xmin=0, xmax=44,
+        ymin=-16, ymax=8, xlabel={bytes sent $n$}, ylabel={less the board model / \si{\micro\second}},
+        grid=major, grid style={faint}, tick label style={font=\scriptsize}, label style={font=\footnotesize},
+        title={\footnotesize (b) residual}]
+      \addplot[thin, gray, domain=0:44] {0};
+      \addplot[only marks, mark=*, mark size=1.4pt, accent, error bars/.cd, y dir=both, y explicit]
+        table[x=bytes, y=res, y error=err, comment chars={\#}] {data/gatearray-lcd.csv};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Time from the write of F87F to INT2's fall against the number of bytes sent, on the instrument (the
+  bench round's runs of 2026-11-29: L1, 3 bytes; L3, 17 bytes, twice; L2, 41 bytes, twice, the repeats identical). Bars: the
+  interval between the last high and the first low sample. Grey: the board model's rule, two frames per byte;
+  (b) the measurement less that rule. The time scale is the emulator's cycle timing of the sampling routine,
+  which agrees with the chip's to about \SI{1}{\percent}: \SI{26}{\micro\second} at 41 bytes.}
+  \label{fig:ga-lcd}
+\end{figure}
+
+\Cref{fig:ga-lcd} shows what the bench round found. A send of three bytes reported after
+\numrange{204}{210}\,\si{\micro\second}, one of 41 bytes after \numrange{2573}{2579}\,\si{\micro\second}: the line
+through the two gives \SI{62.3}{\micro\second} per byte (62.2 to 62.5 from the sample bounds), two frames of the
+sound clock, and a fixed part of 17 to \SI{23}{\micro\second}. The board model took the round numbers, two frames
+and the upper end of the fixed part; at 41 bytes it is \SI{10}{\micro\second} late against the samples, less than
+the uncertainty of the time scale itself. The gate array paces the display in the sound clock's frames, at well under the
+controller's speed, and the power-on's single instructions (about \SI{85}{\micro\second}) and its 17 glyph bytes
+(about \SI{1.1}{\milli\second}) fit inside the firmware's counted waits.
+
+How the gate array knows the length was the round's other display question, with three answers: a count of the
+writes, the highest buffer address written, or the last one. A list that wrote F840, F841, F842 and then F850
+reported after 17 bytes, which rules out the count but not the other two. The 17-byte point also checks the line,
+which was fitted without it: it falls about \SI{3}{\micro\second} later than the line says, half a sample, within
+what the routine's offsets (also taken from the emulator) allow, and a send of 16 or 18 bytes would be
+\SI{62}{\micro\second} away. A second list wrote eleven bytes, started the send and rewrote F841
+\SI{28}{\micro\second} into it: the send ended after two bytes, and the display showed the old byte at the first
+character. So the end is \emph{the last address written}, a write during a send moves it, and the byte in progress
+had already been taken. The display, read by eye after each test, showed one more thing that is not understood: a
+send whose middle bytes had not been rewritten since the previous send put wrong characters in two places, while a
+full line arrived exactly. The firmware never sends such a buffer; the board model does not reproduce it, and the
+effect stays open.
+\src{docs/firmware.md "The key matrix", "What the firmware requires of the panel port, the LEDs and the LCD send" (K1-K6,
+D1, L3-L7), rows L1, L2; docs/system.md §3.2 (P0.0-P0.2), §4.1 rows F840 / F87F / F93F, "Further pins"; make
+check-fw-keys (model/tools/keycheck.py); capture set 2026-11-29/ga-sw (G9, L1-L4, L2\_r2, L3\_r2, README "display read
+by the user"); paper/tools/fig\_gatearray\_int2.py; private: the firmware source's step on the panel and its brief.}
+
+\section{Tone RAM bank and IC27 (card)}
+\label{sec:ga-bank}
+
+The CPU's window 8000--BFFF is switched by three port bits: bank $= 4\,\mathrm{P0.5} + 2\,\mathrm{P0.7} +
+\mathrm{P0.6}$, giving the tone RAM's two halves (banks 0, 1), the card's (2, 3) and the EPROM's upper half (4--7).
+The formula was first read from the firmware's selects and matches the bank map that MAME's D-50 driver
+\cite{mame} uses; the schematic later gave the same table from its gates. \Cref{fig:ga-bank} shows the path: IC28's
+output /ERAM enables a 74HC139 that decodes P0.7 and P0.5, and P0.6 is address bit 14 of the tone RAM and the card; the decoder's other two outputs enable the EPROM and set its address bit 14 through two gate packages. Four pull-ups on P0.7, P0.6, P0.5 and P0.3 make the window show the EPROM while the port is still undriven
+after reset.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{0.95\linewidth}{!}{\input{figures/gatearray-bank}}
+  \caption{The decode of the banked window to the tone RAM, the card interface and the EPROM, from the schematic
+  (service notes PDF 13, 14; Y2 and Y3 followed on the \SI{400}{dpi} scan). The EPROM is enabled for CPU A15 low or
+  by Y2 or Y3, and IC20 makes its A14: CPU A14 below 8000, 0 for Y2 and 1 for Y3, so banks 4--7 are its upper half
+  and P0.6 does not reach it. The tone RAM's enable passes an inverter and a NAND gate on the battery supply, whose other
+  input is /RESET: while /RESET is low the RAM is deselected. It does not pass IC27.}
+  \label{fig:ga-bank}
+\end{figure}
+
+The tone RAM's chip enable was first written down as passing IC27, through a pin \enquote{RCS} in IC27's pin
+table. Following the schematic line by line showed otherwise: decoder output Y0 goes through an inverter (with a
+\SI{10}{\kilo\ohm} resistor to ground at its input) to a NAND gate powered from the battery's \SI{4.3}{\volt}, whose
+other input is /RESET, and from there to the RAM's /CE. RCS is in the pin table and in none of the four schematics.
+IC27 has no part in the tone RAM.
+
+IC27 sits between the CPU's bus and the 34-pin card connector. It takes the multiplexed address and data with ALE
+and latches the low address itself; its /CS is the decoder's Y1 (P0.7 = 1, P0.5 = 0); it drives the card's address
+CA0--14 and passes its data CD0--7 both ways. From the card it gets one status line, CST. The firmware asks of it
+exactly one thing that is not memory: a read of bank~3, BFFF returns a status byte with bit~1 = \enquote{a card is
+ready} and bit~0 = \enquote{it may be written}. This byte, too, was first read as something else, a header flag
+stored on the card; the code showed it to be a status the card does not store. A store must read back in the next
+bus cycle; there is no wait, no interrupt, no busy bit.
+
+Without a card in the slot the status byte read F8H in ten of ten reads (bit~1 = 0, \enquote{not ready}; bits 2 and
+0 low as well, so something drives the byte), and the rest of the window FFH. Everything with a card stayed open,
+for want of a card: the status bits with a card inserted, how two bits come from one status line, what a ROM card
+returns, whether a write to BFFF reaches the card, the card's access time. The clone's card interface is therefore
+the firmware's side only: it holds 64 cards in the HyperRAM, kept in the flash with the tone RAM (\cref{ch:nvram}),
+and mounts card 0, an empty writable card, at power-on, so that BFFF reads FFH (ready, writable); the measured F8H
+of the empty slot is returned only when no card is selected.
+\src{docs/system.md §3.1, §3.2 (P0.5-P0.7, RA8), §4.2; docs/firmware.md "The memory: tone RAM, card, bank switching",
+"Bank switching", "What the firmware requires of the card and of IC27" (K1-K14), "The card on the bench";
+docs/hardware.md "CPU memory map"; docs/system.md §6.2 (the cards in the HyperRAM), §7.4.1 (64 cards; the default
+selection card 0, writable), §7.4.2 "The cards", §7.7 "d550\_card" (F8H with no image mounted); hdl/stage5/README.md
+§1.1 (C3:BFFF reads FFH); private: the firmware source's step on the card ("The card on paper", "What the first
+design and the work corrected": the correction of the tone RAM's enable) and its brief.}
+
+\section{The reverb serial control}
+\label{sec:ga-reverb}
+
+\paragraph{The interface.} A reverb word is five writes: F800 the step number, F801--F804 two 16-bit words, low
+byte first; the write of F804 starts the transfer (the format is in \cref{sec:reverb-port}). Bit~15 of the second
+word makes the ones of all five bytes odd, and it is the firmware that computes it, from the bytes as they go out.
+Between the words the firmware writes F800 alone, for every step its update scans that has nothing to send:
+126 lone writes in a scan with one word.
+
+The pins say more than the firmware. In the reverb chip's pin table \cite{roland-d550-sn} SCK is an \emph{input}
+(\enquote{serial data read-in clock}), so the gate array is the clock master; BUSY is \enquote{serial data transfer
+error output (parity check)}, so the chip's parity flag, not a busy signal; ERCL is \enquote{busy reset input}. The
+gate array also receives the chip's time base TMB, the frame sync LOAD, and an inverted copy of the
+\SI{16.384}{\mega\hertz} sound clock: the serial port runs in the sound clock's domain and is tied to the frame. It
+is the system's one synchroniser between the CPU and the reverb chip. A sixth line, the chip's INCK (\enquote{data
+latch clock input for initialization}), does not come from the gate array: it is wired straight to the CPU's port
+bit P0.3, which the firmware holds low for \SI{3.1}{\milli\second} around the configuration word at power-on. The
+line was followed by eye on one schematic image, and a second time with a line tracer on the
+400\,dpi scan, from the reverb chip's pin~22 to the CPU's pin~4, with no other pin on the net.
+
+\paragraph{What was measured.} From the CPU's side (\cref{sec:ga-cpu}): every word is answered by INT2's fall, a
+program word \numrange{53.4}{59.6}\,\si{\micro\second} after F804 and a null word
+\numrange{28.6}{34.8}\,\si{\micro\second}; a right word gets status 02H, a word with wrong
+parity 01H, the three all-zero null words of the power-on included; a refusal does not stick to the next word;
+sixteen lone writes of F800 start nothing and set no flag. The simplest reading of the two answer times is that the
+transfer starts at the next frame start and the answer comes a fixed time later, between 22 and
+\SI{29}{\micro\second}. The board model takes \SI{25.5}{\micro\second}; a fixed delay of about
+\SI{44}{\micro\second} would fit the two words as well, and the firmware cannot tell the two apart. A histogram of
+answer times over many frame phases, the way to settle it, was given up with the scope round: only these two words
+were timed.
+
+Whether a refused word is still stored by the chip could not be seen on the CPU's side, since the parity flag
+says only that the chip noticed. The emulator stored it (it had no parity check at all). The round answered it by
+ear: with a chord sounding, a step that sets the upper output's level was sent three times while the audio was
+recorded: once to zero with wrong parity, once to zero with right parity, once back. The rule for
+\enquote{dropped} and \enquote{stored} and its threshold (the restoring step must raise the level by at least
+\SI{3}{\decibel}) were fixed before the bench. Both runs showed the pattern \enquote{dropped}: no change at the
+refused word, the fall at the right one. The first run passed the rule (\num[retain-explicit-plus]{+0.6}, \num{-2.7}, \SI[retain-explicit-plus]{+3.1}{\decibel}); the
+second fell \SI{0.03}{\decibel} short of the threshold (\num{0.0}, \num{-3.0}, \SI[retain-explicit-plus]{+2.97}{\decibel}) and stands in
+the record as \enquote{undecided}; the threshold was not moved afterwards. The clone drops refused words.
+
+This makes one firmware fault visible. The update loop marks a word as sent before it tries, and on
+\enquote{again} it jumps back and finds nothing marked: a refused program word is never sent again (\cref{sec:fw-bugs}).
+Since the chip drops it, the word is lost until its parameter changes. On the bench every right word was taken, so
+the fault needs a transmission error to show.
+
+\paragraph{What was left out, and one fault found by leaving it out.} The serial wire itself (bit order, clock
+rate, the edges of BUSY and ERCL, the frame step at which a word takes effect) was never captured, by decision: it
+is how IC28's serial port is built, and only a drop-in replacement of the single chip would need it. In the clone,
+the gate array block holds a right word and hands it to the reverb core in the frame's last step; a refused word is
+not handed over. Writing that block from the specification turned up one more error in the emulator: its code
+passed a refused word to the reverb models although its own comment said it dropped it. The comparison of the
+block's specification with the model, row by row, before any VHDL was written, found it.
+\src{docs/system.md §4.1 row F800 and "Further pins", §7.7; docs/firmware.md "The effect chips" rows R1-R11;
+docs/mb87126.md "Register writes", "Checked against the firmware's code"; docs/firmware-findings.md B8; hdl/d550/README.md
+§4.1 row 1; capture set 2026-11-29/ga-sw (G1, G4, G4b, G5a-c, G5.wav, G5\_r2, G6, G7); private: the briefs of the
+gate-array and LA32 rounds (0.1, 0.2; G1, G4, G4b, G5, G6, G7; "Dropped"), the parity resend seen through the monitor,
+the firmware source's step on the port's code (P0.3 = INCK), the refused word in the emulator.}
+
+\section{Analog output chain}
+\label{sec:ga-analog}
+
+From the reverb chip's output words to the jacks the signal passes a converter and five analog stages, the same for
+both channels (\cref{tab:ga-analog}). The converter is a 16-bit PCM54 with four more bits summed in through a
+latch and a resistor array; one converter serves both outputs, and an analog switch with a hold capacitor per
+channel splits its time-multiplexed output.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.2\linewidth}p{0.4\linewidth}p{0.32\linewidth}@{}}
+    \toprule
+    stage & parts & effect \\
+    \midrule
+    D/A, I/V & PCM54 + 4 low bits; op-amp, \SI{2.7}{\kilo\ohm} $\parallel$ \SI{5}{\pico\farad} & flat (pole near \SI{12}{\mega\hertz}) \\
+    deglitch & \SI{100}{\ohm} + \SI{6.8}{\nano\farad} & pole near \SI{230}{\kilo\hertz} \\
+    demultiplex, hold & µPD4066 switches, \SI{4.7}{\nano\farad}, buffer & zero-order hold at \SI{32}{\kilo\hertz}:
+      \SI{-1.4}{\decibel} at \SI{10}{\kilo\hertz}, \SI{-3.9}{\decibel} at \SI{16}{\kilo\hertz} \\
+    anti-image filter & TFB-3 (packaged passive low pass), \SI{3.3}{\kilo\ohm} terminations, \SI{3.3}{\nano\farad} & not
+      documented \\
+    gain, treble boost & non-inverting stage, \SI{33}{\kilo\ohm} $\parallel$ \SI{220}{\pico\farad}, \SI{10}{\kilo\ohm} $\parallel$
+      (\SI{1}{\kilo\ohm} + \SI{2.7}{\nano\farad}) & \SI{12.7}{\decibel}; \SI[retain-explicit-plus]{+4.4}{\decibel} at \SI{10}{\kilo\hertz},
+      \SI[retain-explicit-plus]{+6.2}{\decibel} at \SI{15}{\kilo\hertz} \\
+    coupling & \SI{2.2}{\micro\farad} to the output amplifiers & high pass, about \SI{20}{\hertz} (measured) \\
+    \bottomrule
+  \end{tabular}
+  \caption{The analog output chain per channel, from the schematic (service notes p.~13). The effects are computed
+  from the parts, except the coupling high pass, which was measured. The TFB-3's response is given nowhere.}
+  \label{tab:ga-analog}
+\end{table}
+
+The chain was first described from the schematic, after a measurement had seemed to show something else: early
+equaliser captures had dips near \SI{840}{\hertz} and \SI{75}{\hertz}; repeated captures were smooth, and the dips
+were artefacts of the recording. The coupling high pass was then fitted to the onset of a
+note recorded through the audio interface, and the residual had a sharp minimum between 20 and
+\SI{30}{\hertz}; \SI{25}{\hertz} was taken. The A/B bench against the clone, whose own high pass is known exactly,
+later put the instrument's at \num{19.65} and \SI{20.05}{\hertz} for the two sides. The onset fit had measured the
+instrument and the interface's input together; the A/B compares two devices through the same inputs. The clone's
+high pass, and the emulator's with it, was moved to that corner: \SI{19.93}{\hertz}, a pole of $1 - 2^{-8}$
+(\cref{sec:clone-audio}).
+
+The treble went through the same two steps. The first figure for the whole chain was indirect: the ratio of a
+recorded sawtooth to the emulator's, which has no output chain, gave \enquote{flat within \SI{\pm1}{\decibel} up to
+\SI{11}{\kilo\hertz}} and \SI{-5.4}{\decibel} at \SI{15.5}{\kilo\hertz}, and the clone's output filter was first fitted
+to that. The direct comparison, the D-550 and the clone recorded through one interface while playing the same
+notes, showed the instrument's treble higher than that: relative to \SI{1}{\kilo\hertz}, \SI[retain-explicit-plus]{+1.45}{\decibel} at
+\SI{8}{\kilo\hertz}, \SI{-0.14}{\decibel} at \SI{13}{\kilo\hertz} and \SI{-4.70}{\decibel} at
+\SI{15}{\kilo\hertz}, repeatable to \SI{0.1}{\decibel} up to \SI{11}{\kilo\hertz} (\cref{fig:treble}). The two stages
+that can be computed from their parts, the hold and the treble boost, give a rise of \SI[retain-explicit-plus]{+2.5}{\decibel} at
+\SI{8}{\kilo\hertz} and \SI[retain-explicit-plus]{+2.7}{\decibel} at \SI{15}{\kilo\hertz}; what remains is a smooth low pass falling ever
+faster, to \SI{-7.4}{\decibel} at \SI{15}{\kilo\hertz} and \SI{-11.7}{\decibel} at \SI{15.4}{\kilo\hertz}, which is
+what a passive LC low pass with its edge near \SI{15}{\kilo\hertz} does. That remainder is attributed to the TFB-3,
+but since the filter's response is documented nowhere, the attribution is checked against nothing.
+
+The clone's output filter was refitted to the direct measurement. A later take, recorded after the refit,
+showed the clone within \SI{0.15}{\decibel} of the instrument up to \SI{14}{\kilo\hertz}. That shows the
+measurement repeats and the refit implements it; it says nothing about the TFB-3, since the refit was made to
+follow exactly this curve. Above \SI{15.4}{\kilo\hertz} the fit rests on one take of harmonics far below the
+fundamental, and the fit up to \SI{15.9}{\kilo\hertz} stays open until a second take.
+\src{docs/hardware.md "Analog output chain" (table, "Measured total", "Measured directly"); hdl/audio\_out/README.md;
+model/tools/audio\_out/ab\_treble\_2026-12-07.json, \_top.json; private: the record of the A/B of 2026-12-07 ("Results" 3,
+"The second session": the treble refit, the high pass 19.65 / 20.05 Hz), the brief of the treble refit (the fit
+above 15.4 kHz open; the clone's and the emulator's high pass at 19.93 Hz).}

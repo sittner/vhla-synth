@@ -1,0 +1,835 @@
+# fwann 1 bank6.asm view B6 8000-C000
+|; EPROM C000-FFFF: bank at 8000-BFFF with P0 = AxH
+|;
+|; What is here: B6_8000 is a jump to the init at engine_init; voice_loop (B6:8003) is the routine the voice
+|; update calls once per pass, the EPROM's side of a note; behind it two routines nothing calls; then the
+|; init, tables and the PCM wave tables pcm_length_tab / pcm_start_tab the mask ROM reads.
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; B6_8000  (B6:8000)  the first bytes of bank 6: a jump to engine_init, so that the EPROM's fixed part can call the
+|;            bank's init at an address that does not move with the code in front of it
+|;   In       as engine_init
+|;   Out      as engine_init
+|;   Changes  as engine_init
+|;   Callers  L:27DE
+|;   Runs     all 42, every instruction [E]
+|B6_8000:
+code B6:8000 3 op1={engine_init}
+|
+|; -------------------------------------------------------------------------------------------------------------------
+|; voice_loop  (B6:8003)  once per pass of the voice update: start the voices that have a new note, write the pitch of
+|;                        all the others, release the voices that are to be released
+|;   In       register bank 0 and bank 6 selected (the caller: L:287B, L:2881); voices_starting = 16 bits, one per voice
+|;            0-15 from bit 0: start a note; release_mask = 16 bits: release; voice_partials_ptr; key_mode_now (key mode);
+|;            tone_values_derive has run in this pass (L:2898); what the three mask ROM routines read [F]
+|;   Out      for voices 0-15 in turn voice_start where the bit of voices_starting is set; then for voices 0-15
+|;            voice_pitch_write where it is clear; then for voices 0-15 voice_release where the bit of release_mask is
+|;            set. voices_starting and release_mask are 0 afterwards (each loop shifts its mask out; voices_starting is saved for the
+|;            second). At the end voices_sounding |= start_mask | start_mask2 and voices_sounding_hi |= start_mask_hi | start_mask2_hi [F]: start_mask is the start
+|;            mask voice_update made voices_starting from (voice_start_req), so the started voices become "sounding";
+|;            start_mask2 is a second start mask that no code sets (only cleared: findings O50) [F]
+|;   Changes  A, X, DE, VP, UF, cur_voice (= 16), and what the three routines change
+|;   Calls    voice_start, voice_pitch_write, voice_release (all in the mask ROM)
+|;   Callers  L:294B (the voice update voice_update) [F]
+|;   Runs     all 42, every instruction [E]
+|;   Notes    Which tone a voice plays is decided here: voices 0-7 the upper tone (UF = 0, DE = tmp_upper_p1); voices
+|;            8-15 the lower tone (UF = 1, DE = tmp_lower_p1), except in key mode 0 and 4 (Whole, Whole-S [M: MIDI
+|;            impl. p. 11]), where they are eight more voices of the upper tone. la32_int makes the same choice
+|;            (L:0C4F-0C5B) [F].
+|;            The voices are started one after the other, and each start waits for the voice's old sound to end
+|;            (voice_start, L_06C0): the notes of one pass, and the two tones of a Dual note, begin some
+|;            milliseconds apart [F][E: 2.9 ms in a run of one note].
+|;            The three loops are one loop written three times [F].
+|voice_loop:
+code B6:8003 3 op1={cur_voice}
+code B6:8006 4 op2={voice_partials_ptr}
+code B6:800A 1
+code B6:800B 4 op2={voice_partials_ptr_h}
+code B6:800F 2	; VP -> the row of voice_partials in force: two LA32 partial numbers per voice [F]
+code B6:8011 2 op2={voices_starting}
+code B6:8013 2	; voices_starting: the first loop shifts it out, the second needs it again [F]
+code B6:8015 2	; voices 0-7: the upper tone [F]
+|
+|B6_8017:
+code B6:8017 3
+|
+|B6_801A:
+code B6:801A 3 op2={tmp_upper_p1}
+code B6:801D 2	; DE -> partial 1 of the tone: tmp_upper_p1 or tmp_lower_p1 [F]
+code B6:801F 2 op2={voices_starting}
+code B6:8021 2
+code B6:8023 2 op1={voices_starting}
+code B6:8025 2	; bit clear: no new note on this voice; VP steps over its pair [F]
+code B6:8027 3 op1={voice_start}
+|
+|B6_802A:
+code B6:802A 2 op1={cur_voice}
+code B6:802C 3 op1={cur_voice}
+code B6:802F 2	; voices 1-7 [F]
+code B6:8031 3	; voices 9-15 [F]
+code B6:8034 4 op2={key_mode_now}
+code B6:8038 2
+code B6:803A 2	; voice 8 in key mode 0 or 4 (Whole, Whole-S): on with the upper tone, UF stays 0 [F][M: MIDI impl. p. 11]
+code B6:803C 3 op2={TONE_LOWER}
+code B6:803F 2	; else voices 8-15 play the lower tone [F]
+code B6:8041 2
+|
+|B6_8043:
+code B6:8043 1
+code B6:8044 1
+code B6:8045 2
+|
+|B6_8047:
+code B6:8047 3 op1={cur_voice}
+code B6:804A 2	; all 16 done [F]
+code B6:804C 3	; UF holds the choice made at voice 8 [F]
+code B6:804F 3 op2={TONE_LOWER}
+code B6:8052 2
+|
+|B6_8054:
+code B6:8054 2
+code B6:8056 2 op1={voices_starting}	; the mask again [F]
+code B6:8058 3 op1={cur_voice}
+code B6:805B 4 op2={voice_partials_ptr}
+code B6:805F 1
+code B6:8060 4 op2={voice_partials_ptr_h}
+code B6:8064 2
+code B6:8066 2	; second loop: the pitch of every voice that was not started [F]
+|
+|B6_8068:
+code B6:8068 3
+|
+|B6_806B:
+code B6:806B 3 op2={tmp_upper_p1}
+code B6:806E 2
+code B6:8070 2 op2={voices_starting}
+code B6:8072 2
+code B6:8074 2 op1={voices_starting}
+code B6:8076 2	; bit set: started above, its PITCH words are written already [F]
+code B6:8078 3 op1={voice_pitch_write}
+|
+|B6_807B:
+code B6:807B 2 op1={cur_voice}
+code B6:807D 3 op1={cur_voice}
+code B6:8080 2
+code B6:8082 3
+code B6:8085 4 op2={key_mode_now}
+code B6:8089 2
+code B6:808B 2
+code B6:808D 3 op2={TONE_LOWER}
+code B6:8090 2
+code B6:8092 2
+|
+|B6_8094:
+code B6:8094 1
+code B6:8095 1
+code B6:8096 2
+|
+|B6_8098:
+code B6:8098 3 op1={cur_voice}
+code B6:809B 2
+code B6:809D 3
+code B6:80A0 3 op2={TONE_LOWER}
+code B6:80A3 2
+|
+|B6_80A5:
+code B6:80A5 3 op1={cur_voice}
+code B6:80A8 4 op2={voice_partials_ptr}
+code B6:80AC 1
+code B6:80AD 4 op2={voice_partials_ptr_h}
+code B6:80B1 2
+code B6:80B3 2	; third loop: the releases [F]
+|
+|B6_80B5:
+code B6:80B5 3
+|
+|B6_80B8:
+code B6:80B8 3 op2={tmp_upper_p1}
+code B6:80BB 2
+code B6:80BD 2 op2={release_mask}
+code B6:80BF 2
+code B6:80C1 2 op1={release_mask}
+code B6:80C3 2	; release_mask: bit set = release this voice [F]
+code B6:80C5 3 op1={voice_release}
+|
+|B6_80C8:
+code B6:80C8 2 op1={cur_voice}
+code B6:80CA 3 op1={cur_voice}
+code B6:80CD 2
+code B6:80CF 3
+code B6:80D2 4 op2={key_mode_now}
+code B6:80D6 2
+code B6:80D8 2
+code B6:80DA 3 op2={TONE_LOWER}
+code B6:80DD 2
+code B6:80DF 2
+|
+|B6_80E1:
+code B6:80E1 1
+code B6:80E2 1
+code B6:80E3 2
+|
+|B6_80E5:
+code B6:80E5 3 op1={cur_voice}
+code B6:80E8 2
+code B6:80EA 3
+code B6:80ED 3 op2={TONE_LOWER}
+code B6:80F0 2
+|
+|B6_80F2:
+code B6:80F2 3 op1={voices_sounding} op2={start_mask}	; the started voices into the sounding mask voices_sounding / voices_sounding_hi: start_mask the start mask, start_mask2 never set [F]
+code B6:80F5 3 op1={voices_sounding} op2={start_mask2}
+code B6:80F8 3 op1={voices_sounding_hi} op2={start_mask_hi}
+code B6:80FB 3 op1={voices_sounding_hi} op2={start_mask2_hi}
+code B6:80FE 1
+|
+|; unreached: 173 bytes, two routines that nothing calls [F: no call, branch or table word of the five files leads to
+|; B6:80FF, 8138 or 8158]. They are EPROM versions of the two places where mask -022 carries a patch or differs from
+|; the old code left in it: B6_80FF is voice_release (L:077D) instruction for instruction, except that it calls
+|; B6_8138 where the mask calls tva_env_release; B6_8158 does what voice_start does up to L_0592, with the key
+|; folded by octaves. With a mask that had the old code at those places the loop above would have to call these
+|; [O: image: no such mask and no EPROM that calls them is in the project]. The D-50's EPROM v2.22, which runs on
+|; -022, has B6:8000-81AB as here byte for byte: its loop calls the mask's voice_start (0545) and voice_release (077D)
+|; at its image C027 / C0C5, and nothing reaches these routines [F: the images; build/d50trace-v2.22].
+|; Findings O8. They name addresses inside mask ROM routines (L_0B3E, L_0B4C, L_0B4E, L_0592).
+|B6_80FF:
+code B6:80FF 2
+code B6:8101 3 op2={LA32_E000}
+code B6:8104 2 op2={cur_voice}
+code B6:8106 1
+code B6:8107 2
+code B6:8109 4 op1={penv_state}
+code B6:810D 3 op1={cur_partial}
+|
+|B6_8110:
+code B6:8110 2
+code B6:8112 1
+code B6:8113 2
+code B6:8115 4 op2={la32_ctrl_hi}
+code B6:8119 1
+code B6:811A 4 op2={la32_ctrl_lo}
+code B6:811E 2
+code B6:8120 3
+code B6:8123 3 op1={tvf_env_release}
+|
+|B6_8126:
+code B6:8126 3
+code B6:8129 2 op1={cur_partial}
+code B6:812B 3 op2={PARTIAL_SIZE}
+code B6:812E 2
+code B6:8130 1
+code B6:8131 4 op1={cur_partial}
+code B6:8135 2
+code B6:8137 1
+|
+|; the head of tva_env_release (L:0B2A-0B3D) again, the same tests in another order; the rest is the mask ROM's [F]
+|B6_8138:
+code B6:8138 2
+code B6:813A 1
+code B6:813B 3 op2={PP_TVA_ENV_END}
+code B6:813E 2
+code B6:8140 1
+code B6:8141 2
+code B6:8143 3
+|
+|B6_8146:
+code B6:8146 1
+code B6:8147 3
+code B6:814A 3
+|
+|B6_814D:
+code B6:814D 1
+code B6:814E 2
+code B6:8150 2
+code B6:8152 3
+|
+|B6_8155:
+code B6:8155 3
+|
+|; the head of voice_start (L:0545-0570) and the key shift as at L_1949; back into the mask ROM at L_0592 [F]
+|B6_8158:
+code B6:8158 2
+code B6:815A 4 op2={key_mode_now}
+code B6:815E 2
+code B6:8160 2 op2={cur_voice}
+code B6:8162 4 op2={L_2049}
+code B6:8166 2 op1={bend_index}
+code B6:8168 2
+code B6:816A 3
+code B6:816D 3 op1={voice_silence}
+code B6:8170 2
+code B6:8172 2 op2={cur_voice}
+code B6:8174 1
+code B6:8175 4 op2={voice_velocity}
+code B6:8179 2 op1={cur_velocity}
+code B6:817B 4 op2={panel_keys}
+code B6:817F 2
+code B6:8181 2
+code B6:8183 1
+code B6:8184 3
+code B6:8187 4 op2={tmp_upper_key_shift}
+code B6:818B 2
+code B6:818D 2
+|
+|B6_818F:
+code B6:818F 4 op2={tmp_lower_key_shift}
+code B6:8193 2
+|
+|B6_8195:
+code B6:8195 2
+|
+|B6_8197:
+code B6:8197 2
+code B6:8199 3
+code B6:819C 2
+code B6:819E 2
+|
+|B6_81A0:
+code B6:81A0 2
+code B6:81A2 3
+code B6:81A5 2
+code B6:81A7 2
+|
+|B6_81A9:
+code B6:81A9 3
+|; end unreached
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; engine_init  (B6:81AC)  the fast clock, timer 1, the LA32 silent, the sound engine's RAM: the second half of the init
+|;   In       bank 6 selected, interrupts off, register bank 0; VP = voice_partials, UP = partial_voice (the mask
+|;            ROM's tables; engine_init_call); fCLK = 1.5 MHz
+|;   Out      fCLK = 6 MHz, with BRG, MD0 and CR11 set for it; timer 1 running, 10.241 ms, unmasked; the external
+|;            interrupts at level 6 and INTE0 unmasked; the LA32's control registers written and all 32 partials
+|;            silent; CB00-CFFF cleared and the engine's arrays preset (below); A = 00H, or FFH if the LA32's /INT
+|;            (P2.1) is low at the end
+|;   Changes  AX, BC, DE, HL (the stack: one push of AX and DE per partial)
+|;   Callers  B6:8000 (a jump; B6_8000 is called at L:27DE)
+|;   Runs     all 42 [E]. In no run [F only]: B6:8336 (the result FFH: in the coverage runs the emulator's LA32 has
+|;            /INT high at that moment; the emulator has no failing chip. Not a statement about the chip)
+|;   Notes    1. The clock first: every later number counts on 6 MHz. BRG = 30H keeps 31 250 baud (6 000 000 / (4 x
+|;            48)); MD0 = 01D3H keeps the tick at (467 + 1) x 128 / 6 MHz = 9.984 ms; between the STBC write and
+|;            the two stores, about 20 us, a MIDI byte would be sampled at four times the rate: nothing guards
+|;            that [F], and the reverb chip's set-up has taken 115 ms before (devices_init), during which the
+|;            receiver ran at the right rate with interrupts partly on.
+|;            2. Timer 1 is stopped, loaded (TM1 and MD1 = 2800H) and started on fCLK / 6: (2800H + 1) x 1 us =
+|;            10.241 ms [M: Figure 4-39, PDF 132 (4-53)] [E: --mark, median 10 241.0 us]. TMIC1 = 00H unmasks it
+|;            (it has no level bits: level 7 with timer 0).
+|;            3. The LA32 (la32_registers.md for the files): control registers 1C2 = 00H, 1C1 = E1H, 1C0 = 55H, 1C3
+|;            = 60H; then per partial, 32 times: both ramps (files 0 and 2) = 007FH, "up to 0 at speed 127", which
+|;            the chip takes as arrived [D: la32_registers.md, A3: a ramp on the wrong side of its target arrives at once]; WAVE = A000H; PITCH = 9064H; CTRL = 0010H for an even
+|;            partial, 0017H for an odd one; four DIVUX as a delay; both ramps = 0000H, hold. Then the four groups'
+|;            SMOOTH targets: 8000H, A000H, F3FFH. EXIC0 is still masked while this runs (46H at B6:81B9): the
+|;            arrivals raise no interrupt; the request they leave is cleared at B6:830D before the mask is opened.
+|;            4. RAM: CB00-CFFF = 00H (five MOVM of 256); voice_partials_ptr / partial_voice_ptr = VP / UP; voices_sounding,
+|;            voices_starting = 0 (no voice sounding or starting); per voice: penv_state = 05H, voice_busy = 0, and four
+|;            stores of 0 that are one byte off their arrays (findings O11); per partial: ramp0_seg = ramp2_seg = 6
+|;            (at rest), the CTRL copy la32_ctrl = 0100H; rev_word1 = 0; structure_upper_now-CDA3 = FFH and then structure_upper_now, structure_lower_now,
+|;            key_mode_now = 00H (the structures and the key mode "in force": 00H / 00H / 00H, so that effects_update sets the
+|;            patch up at the first pass if it differs).
+|;            The stores of 0 into the key pitch arrays, voice_busy and la32_ctrl_lo do nothing: step 4's first
+|;            line has cleared the whole area. What is left of the two loops is the 05H, the two 6 and the 01H
+|;            [F]. penv_state = 05H is "segment 5 running", which penv_voice ends after two ticks as stopped;
+|;            why 5 and not the 44H of a stopped envelope [O: why].
+|;            [E: --calls, the coverage runs] 43 times {e:engine_init.calls}, 6 bytes {e:engine_init.stack} of stack (6 {e:engine_init.stack_int} with the interrupts that arrived in it), 8045 us {e:engine_init.mean} on average, 8045 us {e:engine_init.max} at most (the call of B6_8000, i.e. this routine).
+|engine_init:
+code B6:81AC 4	; CK1 = CK0 = 0: fCLK = fXX / 2 = 6 MHz [M: Figure 6-1, PDF 211 (6-2)]; 180.7 ms after reset [E: run boot, --watch FF00-FFFF]
+code B6:81B0 1	; six of them: chapter 6 of the manual asks for no wait behind a change of the clock [M: PDF 210 / 211]; why they are here [O: why]
+code B6:81B1 1
+code B6:81B2 1
+code B6:81B3 1
+code B6:81B4 1
+code B6:81B5 1
+code B6:81B6 3
+code B6:81B9 3	; INTE0, the LA32: still masked, level 6; and with it the level of INTE1 and INTE2 [M: Figure 5-4, PDF 190 (5-9)]
+code B6:81BC 4
+code B6:81C0 4	; counter 1's compare value for 6 MHz: 20 001 counts of fCLK / 3 = 10.0 ms. Nothing uses the counter (findings O18)
+code B6:81C4 4
+code B6:81C8 4
+code B6:81CC 4
+code B6:81D0 3	; CR00 to capture mode: it would take UDC0 at a rising edge of the CLR0 pin [M: Figure 4-14, PDF 103 (4-24)]; nothing reads CR00 [F]
+code B6:81D3 3	; counter 0 started (up, fCLK / 3, free running); nothing reads UDC0 [F]: O18
+code B6:81D6 4
+code B6:81DA 3
+code B6:81DD 2
+code B6:81DF 2
+code B6:81E1 2	; five times 256 bytes from key_pitch_target (CB00) on: CB00-CFFF, all the mask ROM's cells and the EPROM's CD74-CDB2
+code B6:81E3 3 op2={key_pitch_target}
+|
+|B6_81E6:
+code B6:81E6 2
+code B6:81E8 2
+code B6:81EA 2
+code B6:81EC 4 op1={LA32_E702}
+code B6:81F0 2	; C1H, then `or A,#20H`: E1H to 1C1 ...
+code B6:81F2 2
+code B6:81F4 4 op1={LA32_E701}
+code B6:81F8 2
+code B6:81FA 4 op1={LA32_E700}
+code B6:81FE 2
+code B6:8200 4 op1={LA32_E703}	; ... 55H to 1C0, 60H to 1C3 (the level a held partial has: la32_registers.md); bank 4 writes 1C0 / 1C1 again at every patch set-up
+code B6:8204 3 op2={LA32_E000}
+code B6:8207 2
+code B6:8209 2
+|
+|B6_820B:
+code B6:820B 2
+code B6:820D 1
+code B6:820E 2
+code B6:8210 3
+code B6:8213 2
+code B6:8215 2
+code B6:8217 2
+code B6:8219 2
+code B6:821B 1
+code B6:821C 2
+code B6:821E 3
+code B6:8221 2
+code B6:8223 2
+code B6:8225 2
+code B6:8227 2
+code B6:8229 1
+code B6:822A 2
+code B6:822C 3
+code B6:822F 2
+code B6:8231 2
+code B6:8233 2
+code B6:8235 2
+code B6:8237 1
+code B6:8238 2
+code B6:823A 3
+code B6:823D 2
+code B6:823F 2
+code B6:8241 2
+code B6:8243 2	; this and the next three leave A = L, the low byte of the partial's address = 2 x partial; the 13H is not used [F]: findings O20
+code B6:8245 2
+code B6:8247 2
+code B6:8249 2
+code B6:824B 3	; bit 1 of 2 x partial: odd partials get CTRL 0017H, even ones 0010H
+code B6:824E 2
+code B6:8250 2
+|
+|B6_8252:
+code B6:8252 2
+|
+|B6_8254:
+code B6:8254 1
+code B6:8255 2
+code B6:8257 3
+code B6:825A 2
+code B6:825C 2
+code B6:825E 2
+code B6:8260 2
+code B6:8262 2
+code B6:8264 2
+code B6:8266 2	; four times: a delay of about 40 us (4 x 50 states and their fetch at 6 MHz [M: 10.1, DIVUX rp1: 50 states]) between the ramp words and the hold words; the registers are restored from the stack [F]. What the chip needs it for [O: chip: not to be decided from outside: the clone runs these instructions, so it has the delay too, and no stored capture or MIDI test shows what its absence would break. A reading: a word on the wrong side of its target arrives 22-35 us after it (A3), so 40 us lets every ramp arrive before its hold word]
+code B6:8268 2
+code B6:826A 2
+code B6:826C 2
+code B6:826E 2
+code B6:8270 2
+code B6:8272 1
+code B6:8273 3
+code B6:8276 2
+code B6:8278 2
+code B6:827A 2
+code B6:827C 2
+code B6:827E 1
+code B6:827F 1
+code B6:8280 2
+code B6:8282 2
+code B6:8284 2
+code B6:8286 2
+code B6:8288 3 op2={LA32_E500}
+code B6:828B 2
+|
+|B6_828D:
+code B6:828D 2
+code B6:828F 1
+code B6:8290 2
+code B6:8292 3
+code B6:8295 2
+code B6:8297 3
+code B6:829A 2
+code B6:829C 3
+code B6:829F 2
+code B6:82A1 3
+code B6:82A4 2
+code B6:82A6 3
+code B6:82A9 2
+code B6:82AB 2
+code B6:82AD 2
+code B6:82AF 2
+code B6:82B1 2
+code B6:82B3 4 op1={voice_partials_ptr_h}
+code B6:82B7 1
+code B6:82B8 4 op1={voice_partials_ptr}
+code B6:82BC 2
+code B6:82BE 4 op1={partial_voice_ptr_h}
+code B6:82C2 1
+code B6:82C3 4 op1={partial_voice_ptr}
+code B6:82C7 4 op1={voices_sounding}
+code B6:82CB 4 op1={voices_starting}
+code B6:82CF 2
+|
+|B6_82D1:
+code B6:82D1 2
+code B6:82D3 4 op1={key_pitch}
+code B6:82D7 4 op1={W_CB30}
+code B6:82DB 4 op1={key_pitch_target}
+code B6:82DF 4 op1={W_CB10}
+code B6:82E3 4 op1={W_CCFF}
+code B6:82E7 2	; penv_state[voice] = 05H (through its base - 1, as the stores to voice_busy one line up)
+code B6:82E9 4 op1={W_CC2F}
+code B6:82ED 2
+code B6:82EF 2
+|
+|B6_82F1:
+code B6:82F1 2
+code B6:82F3 4 op1={W_CC3F}
+code B6:82F7 4 op1={W_CC5F}
+code B6:82FB 2
+code B6:82FD 2
+code B6:82FF 4 op1={W_CB4E}
+code B6:8303 2
+code B6:8305 4 op1={W_CB4F}
+code B6:8309 2
+code B6:830B 2
+code B6:830D 3	; the request the set-up left is dropped ...
+code B6:8310 3	; ... and the LA32's interrupt unmasked: taken from engine_init_call's EI on
+code B6:8313 3	; the request flag of CRF00 cleared; it stays masked (47H from reset)
+code B6:8316 2
+code B6:8318 4 op1={rev_sent}
+code B6:831C 2
+code B6:831E 3 op2={structure_upper_now}
+code B6:8321 2
+code B6:8323 2
+code B6:8325 2
+code B6:8327 4 op1={structure_upper_now}
+code B6:832B 4 op1={structure_lower_now}
+code B6:832F 4 op1={key_mode_now}
+code B6:8333 3	; /INT high: A = 00H, good. Low: the chip asks for service although every ramp holds: A = FFH -> "Syn Chip Err"
+code B6:8336 2
+|
+|B6_8338:
+code B6:8338 1
+|
+|; unreached: B6:8339, one byte 56H = `ret`, behind engine_init's own `ret` [F: no branch or word names 8339H]: a
+|; second return left at the end of the routine, as at L:2971 and the three of bank 4; v1.01 and the D-50 v2.22 image
+|; have the same two bytes 56H 56H here (EPROM C338) [F: the images].
+code B6:8339 1
+|; end unreached
+|
+|; fill: FF, 3142 bytes B6:833A-8F7F: bank 6's free space behind engine_init; no operand or word names an address in
+|; it, and no reader of a bank 6 table has its base below B6:B800 [F].
+fill B6:833A 3142
+|
+|; B6:8F80: one byte 00H in the erased space. Read by nothing: no instruction or table word names 8F80H (operand and
+|; word search of the five views and of the images: the bytes 80 8F occur nowhere), no indexed reader of bank 6
+|; reaches it (the lowest base is page_field_tab, B6:B800, indexed upward), and the mask ROM's two readers index from
+|; B6:BF00 [F] [E: no read of B6:8339-B7FF in the 42 coverage runs]. It is in v1.02 only: v1.01 and the D-50 v2.22 image have FFH there (EPROM CF80) [F: the images]. [O: why: a
+|; byte left by the programming of this EPROM or by its source; nothing decides it in the firmware]
+db B6:8F80 1
+|
+|; fill: FF, 10367 bytes B6:8F81-B7FF: as above [F].
+fill B6:8F81 10367
+|
+|page_field_tab:
+|; The pages' fields: 64 records of five bytes, record n for the page BEH + n, byte f = field f (0-4, the five
+|; places of eight columns of line 2). page_field (L:4AFC) reads B6:B800 + 5 x (disp_page - BEH) + disp_field
+|; with bank 6 selected (L:4B0E) [F]. A byte is a parameter number 00H-BDH (param_do: its cell, limit and
+|; format), a page number BEH-FDH (a menu item: ENTER shows that page, key_enter) or FFH (no field) [F]. The
+|; four last records (FAH-FDH) end in FFH that the trace took for fill: they are the table's bytes, read like
+|; the others. Each line: the page and its title. docs/firmware.md, "The pages".
+db B6:B800 5	; page BEH U: ··········
+db B6:B805 5	; page BFH Edit Menu
+db B6:B80A 5	; page C0H Patch Edit Menu
+db B6:B80F 5	; page C1H Patch Name Edit
+db B6:B814 5	; page C2H Control Edit
+db B6:B819 5	; page C3H Portamento Edit
+db B6:B81E 5	; page C4H Output Mode Edit
+db B6:B823 5	; page C5H Tone Tune
+db B6:B828 5	; page C6H Chase Edit
+db B6:B82D 5	; page C7H MIDI Channel
+db B6:B832 5	; page C8H ·-Tone Edit Menu
+db B6:B837 5	; page C9H ·-Tone Edit Menu
+db B6:B83C 5	; page CAH Tone Name Edit
+db B6:B841 5	; page CBH Tone Copy
+db B6:B846 5	; page CCH Common Menu
+db B6:B84B 5	; page CDH Structure
+db B6:B850 5	; page CEH P-ENV Edit
+db B6:B855 5	; page CFH P-ENV Edit
+db B6:B85A 5	; page D0H P-ENV Edit
+db B6:B85F 5	; page D1H Pitch Mod Edit
+db B6:B864 5	; page D2H LFO-· Edit
+db B6:B869 5	; page D3H LFO-· Edit
+db B6:B86E 5	; page D4H LFO-· Edit
+db B6:B873 5	; page D5H EQ Edit
+db B6:B878 5	; page D6H Chorus Edit
+db B6:B87D 5	; page D7H Menu
+db B6:B882 5	; page D8H Menu
+db B6:B887 5	; page D9H WG Pitch
+db B6:B88C 5	; page DAH WG Mod
+db B6:B891 5	; page DBH WG Form
+db B6:B896 5	; page DCH WG PW
+db B6:B89B 5	; page DDH TVF
+db B6:B8A0 5	; page DEH TVF ENV
+db B6:B8A5 5	; page DFH TVF ENV
+db B6:B8AA 5	; page E0H TVF ENV
+db B6:B8AF 5	; page E1H TVF Mod
+db B6:B8B4 5	; page E2H TVA
+db B6:B8B9 5	; page E3H TVA ENV
+db B6:B8BE 5	; page E4H TVA ENV
+db B6:B8C3 5	; page E5H TVA ENV
+db B6:B8C8 5	; page E6H TVA Mod
+db B6:B8CD 5	; page E7H * Init *
+db B6:B8D2 5	; page E8H (no text)
+db B6:B8D7 5	; page E9H Patch Write
+db B6:B8DC 5	; page EAH Reverb Write
+db B6:B8E1 5	; page EBH * Data Transfer * Select Typ
+db B6:B8E6 5	; page ECH * Data Transfer * Select Typ
+db B6:B8EB 5	; page EDH Complete .
+db B6:B8F0 5	; page EEH MIDI-1 MIDICH Control SepCH 
+db B6:B8F5 5	; page EFH MIDI-2 After Bender Mod Volu
+db B6:B8FA 5	; page F0H MIDI-3 Hold Porta Prog.C Exc
+db B6:B8FF 5	; page F1H MIDI-4 Control Change Chase 
+db B6:B904 5	; page F2H Tone/Partial Upper P1 P2
+db B6:B909 5	; page F3H Int Memory Protected .
+db B6:B90E 5	; page F4H Master Tune Protect Reverb
+db B6:B913 5	; page F5H (no text)
+db B6:B918 5	; page F6H * Copy * From ... To ... (En
+db B6:B91D 5	; page F7H ************ Compare *******
+db B6:B922 5	; page F8H MIDI Communication Error
+db B6:B927 5	; page F9H Verify Error .
+db B6:B92C 5	; page FAH Select Type ...
+db B6:B931 5	; page FBH Memory Check
+db B6:B936 5	; page FCH Key = [ ]
+db B6:B93B 5	; page FDH (no text)
+|
+|page_left_tab:
+|; The page SCROLL left (the page before in the menu's ring): 64 bytes, byte n for the page BEH + n; FFH = none (the
+|; key does nothing). Read by scroll_left_do (L:4B25) through page_neighbour (L:4B7C): HL = B6:B940 at L:4B35, the byte
+|; [HL + disp_page - BEH] at L:4B83 [F].
+|; Eight pages per line, named in the line's comment. docs/firmware.md, "The pages".
+db B6:B940 8	; pages BEH-C5H
+db B6:B948 8	; pages C6H-CDH
+db B6:B950 8	; pages CEH-D5H
+db B6:B958 8	; pages D6H-DDH
+db B6:B960 8	; pages DEH-E5H
+db B6:B968 8	; pages E6H-EDH
+db B6:B970 8	; pages EEH-F5H
+db B6:B978 8	; pages F6H-FDH
+|
+|page_right_tab:
+|; The page SCROLL right (the next page): 64 bytes, byte n for the page BEH + n; FFH = none (the key does nothing).
+|; Read by scroll_right_do (L:4B3C) through page_neighbour: HL = B6:B980 at L:4B4C, the byte at L:4B83 [F].
+|; Eight pages per line, named in the line's comment. docs/firmware.md, "The pages".
+db B6:B980 8	; pages BEH-C5H
+db B6:B988 8	; pages C6H-CDH
+db B6:B990 8	; pages CEH-D5H
+db B6:B998 8	; pages D6H-DDH
+db B6:B9A0 8	; pages DEH-E5H
+db B6:B9A8 8	; pages E6H-EDH
+db B6:B9B0 8	; pages EEH-F5H
+db B6:B9B8 8	; pages F6H-FDH
+|
+|page_exit_tab:
+|; The page EXIT (the page above): 64 bytes, byte n for the page BEH + n; FFH = none (the key does nothing). Read by
+|; page_up (L:4B53): the byte at B6:B9C0 + disp_page - BEH (L:4B5A); C8H stands for C9H with the upper tone
+|; (page_flags.6), D7H for D8H with partial 2 (page_flags.0) [F].
+|; Eight pages per line, named in the line's comment. docs/firmware.md, "The pages".
+db B6:B9C0 8	; pages BEH-C5H
+db B6:B9C8 8	; pages C6H-CDH
+db B6:B9D0 8	; pages CEH-D5H
+db B6:B9D8 8	; pages D6H-DDH
+db B6:B9E0 8	; pages DEH-E5H
+db B6:B9E8 8	; pages E6H-EDH
+db B6:B9F0 8	; pages EEH-F5H
+db B6:B9F8 8	; pages F6H-FDH
+|
+|text16_tab:
+|; The 16-character titles: 30 of them, text n (50H-6DH) at text16_tab + 16 x (n - 50H). text_show (L:363B)
+|; prints a number 50H-9FH from here with bank 6 selected (bank_code6): HL = text16_tab + 16 x (A - 50H)
+|; (L:3665), 16 characters at column 24 (L:366A, L:3670) [F]. Its numbers come from page_text_tab only, whose
+|; largest number of this kind is 68H; the table has 30, to 6DH [F]. Each line: the text, then the pages that print it
+|; [F: computed from page_text_tab]; 69H-6DH, rows of "-", are printed by nothing [F] [E: no read in the 42 coverage runs (.wsum)]. Fill follows from B6:BBE0.
+text B6:BA00 16	; 50H: page C5H.1
+text B6:BA10 16	; 51H: page C0H.1
+text B6:BA20 16	; 52H: page C1H.1
+text B6:BA30 16	; 53H: page C2H.1
+text B6:BA40 16	; 54H: page C4H.1
+text B6:BA50 16	; 55H: page C6H.1
+text B6:BA60 16	; 56H: page C7H.1
+text B6:BA70 16	; 57H: page CAH.1
+text B6:BA80 16	; 58H: page CBH.1
+text B6:BA90 16	; 59H: page CCH.1
+text B6:BAA0 16	; 5AH: page CDH.1
+text B6:BAB0 16	; 5BH: pages CEH to D0H, line 1
+text B6:BAC0 16	; 5CH: page D1H.1
+text B6:BAD0 16	; 5DH: pages D2H to D4H, line 1
+text B6:BAE0 16	; 5EH: page D5H.1
+text B6:BAF0 16	; 5FH: page D6H.1
+text B6:BB00 16	; 60H: page E9H.1
+text B6:BB10 16	; 61H: page EAH.1
+text B6:BB20 16	; 62H: page FCH.1
+text B6:BB30 16	; 63H: page FBH.1
+text B6:BB40 16	; 64H: page FAH.1
+text B6:BB50 16	; 65H: page C3H.1
+text B6:BB60 16	; 66H: page C8H.1, C9H.1
+text B6:BB70 16	; 67H: page BEH.1
+text B6:BB80 16	; 68H: page BFH.1
+text B6:BB90 16	; 69H: printed by nothing [F]
+text B6:BBA0 16	; 6AH: printed by nothing [F]
+text B6:BBB0 16	; 6BH: printed by nothing [F]
+text B6:BBC0 16	; 6CH: printed by nothing [F]
+text B6:BBD0 16	; 6DH: printed by nothing [F]
+|
+|; fill: FF, 32 bytes B6:BBE0-BBFF: behind the 30th title; text_show reaches here only for a number 6EH-9FH, and no
+|; page names one [F]; no operand or word names it [F].
+fill B6:BBE0 32
+|
+|pcm_name_tab:
+|; The PCM waves' names: 100 of six characters, name n = wave n (shown 1-100). show_pcm (L:3EF2) prints the
+|; six characters at B6:BC00 + 6 x the value (L:3EF5 ... L:3F07) with bank 6 selected by `or P0,#0A0H`
+|; [F]; the value is the partial's offset 7, 0-99 (param_max_tab) [F]. The names are the "Display" column of
+|; the D-550 owner's manual's list [M: PDF 78, checked by eye name by name]. Ends at B6:BE58; fill follows.
+text B6:BC00 6	; wave 1
+text B6:BC06 6	; wave 2
+text B6:BC0C 6	; wave 3
+text B6:BC12 6	; wave 4
+text B6:BC18 6	; wave 5
+text B6:BC1E 6	; wave 6
+text B6:BC24 6	; wave 7
+text B6:BC2A 6	; wave 8
+text B6:BC30 6	; wave 9
+text B6:BC36 6	; wave 10
+text B6:BC3C 6	; wave 11
+text B6:BC42 6	; wave 12
+text B6:BC48 6	; wave 13
+text B6:BC4E 6	; wave 14
+text B6:BC54 6	; wave 15
+text B6:BC5A 6	; wave 16
+text B6:BC60 6	; wave 17
+text B6:BC66 6	; wave 18
+text B6:BC6C 6	; wave 19
+text B6:BC72 6	; wave 20
+text B6:BC78 6	; wave 21
+text B6:BC7E 6	; wave 22
+text B6:BC84 6	; wave 23
+text B6:BC8A 6	; wave 24
+text B6:BC90 6	; wave 25
+text B6:BC96 6	; wave 26
+text B6:BC9C 6	; wave 27
+text B6:BCA2 6	; wave 28
+text B6:BCA8 6	; wave 29
+text B6:BCAE 6	; wave 30
+text B6:BCB4 6	; wave 31
+text B6:BCBA 6	; wave 32
+text B6:BCC0 6	; wave 33
+text B6:BCC6 6	; wave 34
+text B6:BCCC 6	; wave 35
+text B6:BCD2 6	; wave 36
+text B6:BCD8 6	; wave 37
+text B6:BCDE 6	; wave 38
+text B6:BCE4 6	; wave 39
+text B6:BCEA 6	; wave 40
+text B6:BCF0 6	; wave 41
+text B6:BCF6 6	; wave 42
+text B6:BCFC 6	; wave 43
+text B6:BD02 6	; wave 44
+text B6:BD08 6	; wave 45
+text B6:BD0E 6	; wave 46
+text B6:BD14 6	; wave 47
+text B6:BD1A 6	; wave 48
+text B6:BD20 6	; wave 49
+text B6:BD26 6	; wave 50
+text B6:BD2C 6	; wave 51
+text B6:BD32 6	; wave 52
+text B6:BD38 6	; wave 53
+text B6:BD3E 6	; wave 54
+text B6:BD44 6	; wave 55
+text B6:BD4A 6	; wave 56
+text B6:BD50 6	; wave 57
+text B6:BD56 6	; wave 58
+text B6:BD5C 6	; wave 59
+text B6:BD62 6	; wave 60
+text B6:BD68 6	; wave 61
+text B6:BD6E 6	; wave 62
+text B6:BD74 6	; wave 63
+text B6:BD7A 6	; wave 64
+text B6:BD80 6	; wave 65
+text B6:BD86 6	; wave 66
+text B6:BD8C 6	; wave 67
+text B6:BD92 6	; wave 68
+text B6:BD98 6	; wave 69
+text B6:BD9E 6	; wave 70
+text B6:BDA4 6	; wave 71
+text B6:BDAA 6	; wave 72
+text B6:BDB0 6	; wave 73
+text B6:BDB6 6	; wave 74
+text B6:BDBC 6	; wave 75
+text B6:BDC2 6	; wave 76
+text B6:BDC8 6	; wave 77
+text B6:BDCE 6	; wave 78
+text B6:BDD4 6	; wave 79
+text B6:BDDA 6	; wave 80
+text B6:BDE0 6	; wave 81
+text B6:BDE6 6	; wave 82
+text B6:BDEC 6	; wave 83
+text B6:BDF2 6	; wave 84
+text B6:BDF8 6	; wave 85
+text B6:BDFE 6	; wave 86
+text B6:BE04 6	; wave 87
+text B6:BE0A 6	; wave 88
+text B6:BE10 6	; wave 89
+text B6:BE16 6	; wave 90
+text B6:BE1C 6	; wave 91
+text B6:BE22 6	; wave 92
+text B6:BE28 6	; wave 93
+text B6:BE2E 6	; wave 94
+text B6:BE34 6	; wave 95
+text B6:BE3A 6	; wave 96
+text B6:BE40 6	; wave 97
+text B6:BE46 6	; wave 98
+text B6:BE4C 6	; wave 99
+text B6:BE52 6	; wave 100
+|
+|; fill: FF, 168 bytes B6:BE58-BEFF: behind the 100th name (show_pcm's value is at most 99) [F]; no operand or word
+|; names it [F].
+fill B6:BE58 168
+|
+|pcm_length_tab:
+|; Per PCM wave its CTRL code: 128 bytes, byte n for the wave number n (the partial's offset 7, 0-99). Read by
+|; the mask ROM: partial_ctrl_set (L:045E) at L:04B3, `mov A,pcm_length_tab[A]`, with the window on bank 6
+|; (the caller, voice_update, selected it at L:287E); the byte shifted into CTRL b15-12 with 8 in b11-8 [F].
+|; b15 = 1: the wave loops and reports no end [D: la32_registers.md, CTRL; A4a / A4b]; b14-12
+|; the wave's length code [D: la32_registers.md, CTRL]. Waves 1-47 have bit 3 clear (one-shot), 48-100 set
+|; (looped), as the D-550 owner's manual says: "1-47 (One Shot sounds are programmed.) 48-76 (Looped sounds ...)
+|; 77-100 (Some of the sounds 1 to 76 are combined and looped.)" [M: PDF 78]. Bytes 100-127 (B6:BF64 on) are
+|; read by nothing: no partial byte reaches 100 (param_max_tab limits offset 7 to 99 for the panel, MIDI and
+|; a patch loaded) [F]. The mask ROM names this address: `fixed` (d550.asm); bank 4 has FF here (O7).
+db B6:BF00 16	; waves 1-16
+db B6:BF10 16	; waves 17-32
+db B6:BF20 16	; waves 33-48
+db B6:BF30 16	; waves 49-64
+db B6:BF40 16	; waves 65-80
+db B6:BF50 16	; waves 81-96
+db B6:BF60 4	; waves 97-100
+|; B6:BF64: bytes 100-127, read by nothing [F] [E: no read in the 42 coverage runs (.wsum)]
+db B6:BF64 12
+db B6:BF70 16	; unread
+|
+|pcm_start_tab:
+|; Per PCM wave its start in the PCM ROM: 128 bytes, byte n for the wave number n. Read by the mask ROM:
+|; partial_ctrl_set at L:04C7 with the same index; the byte goes into both bytes of the WAVE word (start and
+|; loop start) [F]: in 4 KiB units, bit 7 = the LA32's A19, so 40H = 40000H, the PCM ROM at 40000H-BFFFFH
+|; [D: la32_registers.md, file 1, WAVE]. Bytes 100-127 (B6:BFE4 on) are read by nothing, as above [F]; fixed.
+db B6:BF80 16	; waves 1-16
+db B6:BF90 16	; waves 17-32
+db B6:BFA0 16	; waves 33-48
+db B6:BFB0 16	; waves 49-64
+db B6:BFC0 16	; waves 65-80
+db B6:BFD0 16	; waves 81-96
+db B6:BFE0 4	; waves 97-100
+|; B6:BFE4: bytes 100-127, read by nothing [F] [E]
+db B6:BFE4 12
+db B6:BFF0 16	; unread

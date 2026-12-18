@@ -1,0 +1,36 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The chorus chip's 40-bit program word as a field map: positions and names only, no word values.
+% Hand-drawn from hdl/mb87137/README.md 4.1 ("The word"; bits 39-0 = control word w(31:0), last byte bit 7, fetch field
+% bits 6-0) and docs/mb87137.md "Read port and program ROM" (readings of the bits); shaded = no reading that execution
+% can tell from another (docs/mb87137.md "Open", "Structure only").
+\begin{bytefield}[bitwidth=\linewidth/21, bitheight=10ex, endianness=big, bitformatting={\scriptsize\sffamily}]{20}
+  \bitheader[lsb=20]{20-39} \\
+  \bitbox{4}{\footnotesize multiplicand / product code}
+  \bitbox{1}{\rotatebox{90}{\scriptsize RAM read}}
+  \bitbox{1}{\rotatebox{90}{\scriptsize coef.\ select}}
+  \bitbox{1}[bgcolor=faint]{\rotatebox{90}{\scriptsize $\sim$B ?}}
+  \bitbox{1}[bgcolor=faint]{\rotatebox{90}{\scriptsize ?}}
+  \bitbox{4}{\footnotesize adder code}
+  \bitbox{4}{\footnotesize store L {\scriptsize(bits 25--27 ?)}}
+  \bitbox{1}{\rotatebox{90}{\scriptsize store R}}
+  \bitbox{1}{\rotatebox{90}{\scriptsize load G}}
+  \bitbox{1}{\rotatebox{90}{\scriptsize limit}}
+  \bitbox{1}{\rotatebox{90}{\scriptsize next block}}
+\end{bytefield}
+
+\vspace{2mm}
+\begin{bytefield}[bitwidth=\linewidth/21, bitheight=10ex, endianness=big, bitformatting={\scriptsize\sffamily}]{20}
+  \bitheader{0-19} \\
+  \bitbox{2}{\rotatebox{90}{\scriptsize tap latch}\,\rotatebox{90}{\scriptsize / reset}}
+  \bitbox{1}{\rotatebox{90}{\scriptsize upper tone}}
+  \bitbox{1}{\rotatebox{90}{\scriptsize write win.}}
+  \bitbox{1}{\rotatebox{90}{\scriptsize read win.}}
+  \bitbox{1}{\rotatebox{90}{\scriptsize RAM cycle}}
+  \bitbox{1}{\rotatebox{90}{\scriptsize line 2}}
+  \bitbox{1}{\rotatebox{90}{\scriptsize cell write}}
+  \bitbox{3}{\footnotesize cell row}
+  \bitbox{1}{\rotatebox{90}{\scriptsize column hi}}
+  \bitbox{1}{\rotatebox{90}{\scriptsize column lo}}
+  \bitbox{7}{\footnotesize coefficient fetch {\scriptsize(bit 0: tremolo form)}}
+\end{bytefield}

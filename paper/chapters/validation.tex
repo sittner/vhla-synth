@@ -1,0 +1,694 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{Validation against the instrument}
+\label{ch:validation}
+
+The clone was judged in two ways. On the board, the design's own records were compared with two references of ours:
+the chip models of \cref{ch:la32,ch:reverb,ch:chorus}, fed with the writes the design made, and the emulator of
+\cref{ch:emulator}, fed with the MIDI bytes the design received. Then the clone was set beside the D-550 itself, the
+same MIDI into both, and their outputs were recorded together. The first kind of comparison can be exact, and it is
+exact only about what the references contain; the second sees everything a listener hears, and only to the precision
+that two free-running instruments repeat. This chapter describes both, and what each can and cannot show
+(\cref{tab:val-claims}).
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.27\linewidth}p{0.16\linewidth}p{0.22\linewidth}p{0.27\linewidth}@{}}
+    \toprule
+    comparison & kind & measure & what it cannot see \\
+    \midrule
+    board audio against the chain reference on the design's writes & judgement of the blocks against chip-judged
+      references & four CRC32 equal over \num{566} blocks & a fault the reference shares; whether the writes are the
+      instrument's \\
+    board state against the emulator & judgement where event-driven & equal at three quiet points; MIDI OUT, tone RAM &
+      time-sampled registers, all timing; faults both share \\
+    board timing against the emulator & printed only & design less emulator \SIrange{-67}{+19}{ms} over six kinds of
+      event, at most \SI{6.66}{\percent} of the elapsed time (the port P0's changes) & --: the emulator's timing is a
+      fit \\
+    the song on the board & judgement against the firmware's needs & no stop in six plays & anything audible but a stop \\
+    A/B levels, onsets, envelopes over the factory bank & judgement against the instrument & medians
+      \SI{0.01}{dB}, \SI{0.6}{ms} & below the units' own scatter (\SI{0.86}{dB}, \SI{3.8}{ms}) \\
+    A/B lines, each partial alone & judgement against the instrument & median \SI{0.00}{dB}; 53 of 64
+      patches within \SI{1}{dB} & two units of one model; sums of partials \\
+    A/B treble after the refit & a fit, confirmed on a new take & within \SI{0.15}{dB} to \SI{14}{kHz} & why: the
+      TFB-3 filter's own response \\
+    A/B low end after the high-pass fix & a one-parameter fit & \SI{-0.07}{dB} at \SIrange{20}{32}{Hz} & -- \\
+    \bottomrule
+  \end{tabular}
+  \caption{What the comparisons of this chapter may claim. A \enquote{judgement} compares something built from
+  documented blocks or the chips' own rules with an independent record; a \enquote{fit} was adjusted to the data it
+  is compared with, so its agreement shows how far the fitting went, not that the model is right.}
+  \label{tab:val-claims}
+\end{table}
+\src{hdl/stage5/README.md 6.3--6.5, 10; docs/checks.md; private: the board gate's log of build 5dd779d8 (the RAM load,
+19 / 19, its info lines LA32, RVW, CHO, LCD, NV, P0), the record of the A/B of 2026-12-07 ("Results", "Line by
+line", "The second session"), the audio block's design record of the treble refit.}
+
+\section{Two references: the chain reference and the emulator}
+\label{sec:val-refs}
+
+Once the instrument's own firmware ran on the clone, the monitor program and its test registers were gone, and with
+them every way of reading the design's inside. In their place came a debug stream on one spare pin: a transmit-only
+serial port, about \SI{0.92}{Mbit/s}, that sends a record of every write of the CPU to the sound chips, the tone RAM
+or a writable memory card, the display and the port that drives the LEDs, every MIDI byte received and sent, and,
+every \num{1024} frames, the running CRC32 of the \lathirtytwo's output words, of the reverb chip's and the chorus
+chip's outputs and of the samples handed to the DAC, followed by the highest fill its buffer has reached. Each record carries its frame and its clock within the frame. The stream needs no command
+and changes nothing in the instrument's path; its encoder was judged end to end in simulation, \num{3089} records of
+\num{3089} made-up events decoded equal. Two references judge what it carries (\cref{fig:val-judge}).
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/validation-judge}}
+  \caption{The stage-5 judge. The board's debug stream feeds both references: its writes the chain reference, its
+  received MIDI bytes the emulator. The chain reference is compared by CRC32, exactly; the emulator only where the
+  firmware's work is event-driven. The instrument (dashed) entered later, on the A/B bench.}
+  \label{fig:val-judge}
+\end{figure}
+
+\paragraph{The chain reference: exact by construction.} Every logged \lathirtytwo{} write goes into the scheduled
+reference of \cref{sec:la32-sched} inside its slot, at the reference's clock equivalent to the core's; its four
+output words per frame, the reverb words and the chorus writes go into a chain of the reverb chip's step machine and
+the chorus chip's ROM interpreter, each write taking effect where the hardware takes it; the output stage's model
+gives the DAC samples. Each block's four CRC32 must equal the reference's. This comparison does not depend on when
+the firmware wrote anything, only on the design doing to its writes what the blocks' references do, and the
+references themselves were judged against the chips' captures in their chapters. What it cannot see is a fault that
+a block and its reference share, and whether the writes were the ones the instrument's firmware would have made.
+
+\paragraph{The emulator: exact where the firmware is event-driven.} The emulator ran the same firmware with the design's
+received MIDI bytes placed at the crystal cycles at which the debug port had seen them, the same tone RAM image, the
+A/D converter's inputs tied as on the clone (the two battery inputs at 99H, the other two at 00H, \cref{ch:system}),
+and the same empty, writable memory card mounted that the clone mounts at power-on. Three emulator runs of one input with one note decided what may be
+compared. Exactly: the MIDI bytes sent, the tone RAM writes as a sequence, the firmware's power-on (the chorus chip's
+set-up and the display's initialisation, made before any input with interrupts mostly off), and, at quiet points at
+least \SI{1.5}{s} behind an input, the display's two lines, the LEDs, the \lathirtytwo's registers, the reverb chip's
+128 steps and the chorus chip's registers. Not compared: 44 \lathirtytwo{} registers, the 32 pitch words and twelve
+modulation targets, which the firmware rewrites in every pass of its main loop from cells that a timer interrupt moves
+every \SI{10.24}{ms}; their value at an instant depends on where the passes fall against the ticks. Printed but not
+judged: the order of the \lathirtytwo{} writes (the main code's and the interrupt handler's interleave by the
+interrupts' timing) and every time. The emulator's cycle timing is itself a fit, within \SIrange{1}{4}{\percent} of
+the chip (\cref{sec:emu-cycle}), so an agreement in time between it and the clone would show nothing about either; the
+clone's timing rests on the CPU core judged against the chip's captures (\cref{ch:cpu}).
+
+\paragraph{What the judge cannot show.} The pads and wiring of the display, LEDs, keys and DAC; key presses (the
+session presses none; keys wired by hand through a shift register on the board's pins were only tried by hand); the
+time-sampled registers and every time; whatever lies behind a damage of the debug link (\cref{sec:val-gate}); a
+card's contents beyond the empty card; the battery RAM's survival over a power cut, which has a judge and a campaign
+on the board of its own (\cref{sec:nv-judge,sec:nv-board}); bulk transfers and MIDI received during a long hold of
+the main loop; the service notes' chip test; and the emulator's own faults wherever it agrees with the clone. The
+last is not hypothetical: the one system fault found on the board was invisible to both references
+(\cref{sec:val-hang}).
+
+\paragraph{Aligning the second reference.} A reference that differs from the clone where the chip is known makes noise
+in every comparison. Once the clone ran, every behaviour of the emulator was therefore set against the clone's
+documents, row by row, and each difference was given a class (\cref{sec:emu-diff}, \cref{tab:emu-diff}). The rows
+where the chip's evidence was on the clone's side were corrected in the emulator: the \lathirtytwo's /INT stepped at
+slot starts with the CPU's input noise remover, string instructions that leave for an interrupt, the gate array's
+interrupt release (in both, the line is released for 32 crystal cycles after every read of the report register, a
+width of our choosing above the CPU's minimum and below the bench's bound, \cref{ch:gatearray}), port reads of input
+pins, the step-machine reverb as the only reverb, the chorus chip's take rule and the serial transmitter. Each
+correction was judged on the chip's captures, not on the clone, with the old behaviour kept as the fault its check
+must catch. The judge's emulator also mounts the clone's empty card. Two kinds of difference stay listed: where the
+emulator was the closer to the chip, as in the CPU's interrupt priority scan; and where no check of the emulator
+could exercise a change, as in the chorus port, where the emulator applies every one of two commits made before one
+take and the clone's single write latch keeps the later, a case the firmware never reaches.
+\src{hdl/stage5/README.md 6.1--6.5, 7.1; docs/emu-clone-differences.md (0, A--H, the state line; A1, A16, E5);
+docs/system.md 7.7 (T\_REL); hdl/stage5/tools/s5ref.py (AN\_D550, the card); private: the stage-5 design record of the
+first build (1--3), the brief of the emulator's alignment with the clone (the judges; the alignment; reverb, chorus
+and serial line in the emulator; T\_REL 32; the judge's card; E5).}
+
+\section{The board gate}
+\label{sec:val-gate}
+
+The board gate is one run with the board attached (\cref{fig:val-gate}). The bitstream of the current build goes into
+the FPGA's RAM; the configuration flash is not written, since its data area already holds the images the boot loads
+(\cref{sec:clone-boot}). Once a build is written into the flash, the same run can follow a reboot from it instead.
+The firmware's first record on the debug port, its start record, carries the bitstream's build identity: if none
+comes within \SI{12}{s}, or if it names another build, nothing is judged. The host then plays one MIDI session, reads
+MIDI OUT at its adapter and records the debug stream. The session asks for the temporary patch with a data request
+(RQ1, Roland's SysEx request; the firmware answers with a parameter dump), plays a three-note chord on the power-on
+patch, \enquote{I-11 Fantasia}, changes to \enquote{I-23 Flute-Piano Duo} and plays two notes there, and changes back
+to I-11. The battery RAM keeps the selected patch, and the processor that holds it in the flash saves it \SI{2}{s}
+after the last write (\cref{sec:nv-save}); the session therefore ends on the patch it began with, and it lasts until that
+save is done, \SI{17}{s} from the start record. Three quiet points, at \SI{3.1}{s}, \SI{8.4}{s} and \SI{13.5}{s} of the
+firmware's run, are placed to fall at least \SI{1.5}{s} behind the input before them: a message on the display shows
+for \SI{1.5}{s}, and by then the envelopes have ended.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/validation-gate}}
+  \caption{The board gate's steps. Dashed: steps run only on their own trigger. Shaded: the two conditions under
+  which nothing is judged. A capture damaged by the debug link is void, not a verdict on the design; three in a row
+  fail the run as \enquote{not judged}.}
+  \label{fig:val-gate}
+\end{figure}
+
+\paragraph{The 20 checks.} The judge applies the two references of \cref{sec:val-refs} and the design's own records
+as 20 checks (\cref{tab:val-gate}). Two judge the stream itself: the fill mark of the debug port's buffer must stay at
+or below \num{4066} of its \num{4096} bytes, since a buffer of $N$ bytes drops nothing below a fill of $N-30$ and the
+longest record is 30 bytes; and no record may be reported lost by the port, nor any damage by the link. Thirteen compare
+the design with the emulator's run of the design's own MIDI input: the firmware's power-on (the chorus chip's set-up
+writes and the display's initialisation bytes in the first \SI{0.4}{s}, made before any input); at each of the three
+quiet points the display's two lines, the three LEDs, and the chips' registers (176 \lathirtytwo{} registers, the 44
+time-sampled ones left out, the reverb chip's 128 steps and the chorus chip's 84 registers); the bytes of MIDI OUT,
+read both at the host's adapter and as the transmitter's records in the stream; the tone RAM writes as a sequence;
+and the firmware's identity, the answer to a request that ends the session (below).
+One checks the design's own block records: the frame phase and the buffer's overflow flag clear in every block. The
+last four compare the running CRC32 of each block with the chain reference fed with the design's writes: the
+\lathirtytwo's output words, the reverb chip's outputs, the chorus chip's outputs and the samples handed to the DAC.
+The order of the writes and every time are printed beside the checks and not judged (\cref{sec:val-refs}). What a
+failing check points to is fixed beforehand: the first differing register names the block, a CRC32 that differs alone
+names its chip or the output stage, and a missing start record points at the debug adapter or the boot.
+
+\begin{table}[htb]
+  \centering\footnotesize
+  \input{data/validation-gate.tex}
+  \caption{The board gate's 20 checks on the current build, as its two runs printed them (\texttt{s5board.py}): with
+  the bitstream loaded into the FPGA's RAM, and the same session after a reboot from the configuration flash
+  (\enquote{pass} where its figures equal the first run's). Every check compares the figures named with its
+  reference and found them equal. The display's text and the bytes of MIDI OUT are left out.}
+  \label{tab:val-gate}
+\end{table}
+
+\paragraph{The debug link.} The capture is the judge's only view of the design, and a lost byte matters: a single
+pitch word lost anywhere before a note changes a partial's phase for ever, unseen in the CRC32s until the partial
+sounds. Every block record therefore carries the CRC32 of the bytes the port itself sent since the record before it,
+and a decode error behind the start record or a block whose byte CRC32 differs from the bytes received marks the
+capture as damaged. The judge then judges the blocks before the damage, marks every later check \enquote{not judged},
+and the session is repeated, at most three times; three damaged captures in a row fail the run as a fault of the
+capture path, not of the design. The rule came from the first gate, which judged a damaged capture as if it were whole
+and failed six checks that the design had not failed: repaired by hand at three of its four damaged places, that
+capture gave all four CRC32 equal to the reference. The damage came from the host side. With both serial adapters
+passed through to a virtual machine, six captures of six on the current build were damaged, though every check that
+could be judged before the damage passed; with
+the adapters on a separate small computer beside the board, reached over the network, while the bitstream is loaded
+from the virtual machine, every capture since has been whole.
+
+\paragraph{Results on the current build.} The design passed 20 of 20 both loaded into RAM and after a reboot from
+the flash (\cref{tab:val-gate}). In both runs the link showed no damage; the buffer's fill mark stood at \num{2643}
+bytes, the burst of the firmware's power-on; the four CRC32 equalled the reference over 533 blocks, \num{545792}
+frames from frame 0, with about \num{155000} \lathirtytwo{} writes, \num{1118} reverb words and 972 chorus writes fed
+in. The samples handed to the DAC are taken behind the volume stage, at full volume, and equal the reference's bit for
+bit. Of the sequences printed beside the checks, the reverb words, chorus writes, display bytes, tone RAM writes and
+port changes came in the emulator's order; the \lathirtytwo's writes differed in order from the 491st on, where the
+main code's and the interrupt handler's writes interleave by the interrupts' timing. After the reboot the start record
+carried the same build identity, which shows what the flash holds.
+
+\paragraph{Two faults of the gate, found by its own rule.} An earlier pair of runs on this build had printed 19 of 19
+twice, and the second of them did not deserve it. The host then started the session when it had decoded the start
+record, and after a reboot it began to look for that record only when the reboot command had returned: the input
+reached the firmware \SI{4.19}{s} late, against \SI{0.86}{s} in the run from RAM. A quiet point is meant to lie at
+least \SI{1.5}{s} behind the last input; in that run the second fell \SI{0.21}{s} after a note-on, inside a held
+chord, and the third \SI{0.81}{s} after the program change. The six checks there found the design and the emulator
+equal all the same, but a comparison at a point that is not quiet proves nothing: 13 of that run's checks stood. Two
+changes followed. The judge measures each quiet point's distance to the last input from the stream's own records and
+declares a point closer than \SI{1.5}{s} void. And the host listens before the load or the reboot begins, stamps
+every piece of the stream on arrival, and times the session from the arrival of the firmware's start record; a
+session that cannot keep within \SI{1.398}{s} of its plan, the bound that follows from the quiet-point rule and the
+session's plan, stops at once as void and is repeated like a damaged capture. In the two runs of the table the first
+input byte reached the design \SI{7}{ms} and \SI{6}{ms} behind its plan, with the start record of the rebooted design
+arriving \SI{3.8}{s} before the reboot command returned, the case that had spoilt the earlier run; the second and
+third quiet points lay \SI{3.39}{s} and \SI{2.90}{s} behind the last input.
+
+\paragraph{The firmware in these runs.} The firmware on the board is not the stock one but our patched firmware SI1
+(\cref{ch:firmware}), which the board's data area holds. In the earlier runs the emulator that judged them ran the
+stock image, version 1.02, and all 19 checks agreed nonetheless, because the session reached nothing that SI1 changes
+in what is compared: it pressed no key and sent none of SI1's messages, SI1 leaves the start-up and the play page as
+they are, and its extra step in every pass of the main loop moves only the timing, which is not judged. As it was
+run, the gate could not tell SI1 from the stock firmware, and nothing in it checked which firmware image the data
+area held: the start record carries the bitstream's identity only. The gate now closes this. Its reference runs the
+image named as the board's, and the session ends with one of SI1's messages, a request for the firmware's identity,
+whose answer on the board must equal the reference's (the stock firmware gives none, and none may come). With the
+emulator in the board's place this twentieth check passes for either image against itself and fails, naming both,
+for one against the other; on the board, in both runs of the table, the answer was SI1's version text, equal to the
+reference's, which is the image the public tree builds. SI1's own behaviour beyond its identity is judged in the
+emulator joined with the flash processor's program (\cref{sec:fw-public}).
+
+\paragraph{The board's own state.} The instrument's battery RAM is the board's flash, and it keeps the last selected
+patch as the instrument does. A first attempt at these runs started on a patch that had been selected by hand the
+day before and kept across a power-down: eight checks that follow the patch failed, while the audio comparisons, the
+stream and the firmware's identity passed. That was the board's state and no fault of the design, and it showed
+that the gate had assumed its starting patch without checking it. The gate now reads the patch at the first quiet
+point, before any input, and reports another patch than the reference's as a precondition that is not met; the
+session ends by selecting the reference's patch again, so one more session tells, and a second session that starts
+wrong too is a failure.
+
+When the gate was new, three builds with a planted fault each (a port pin that reads 1, the chorus return cut, a panel
+input read as 0) were each caught by the named check, the diagnosis written down before the run; that was shown once,
+and the fault inputs have since been removed from the design. The four failure boots, flash images made bad on
+purpose, are a target of their own, since only the boot, the boot block or the flash layout can change their result
+(\cref{sec:clone-boot}). The gate judges one session of \SI{17}{s}: its audio is exact against our references, its
+state at three points exact against the emulator, its timing not judged.
+\src{hdl/stage5/tools/s5board.py (SESSION, QUIET, SESSION\_END, checks(): the FILL check, the stream, power-on, the
+quiet points, MIDI OUT, the tone RAM; the session timed from START's arrival (StartWatch, late\_bound); the start patch as a precondition; quiet\_distances, QUIET\_MIN; the HELLO and the firmware check; judged\_session, LINK\_TRIES; selftest: make check-s5board);
+hdl/stage5/tools/s5ref.py (judge\_blocks: the flags and the four CRC32; emulator(): the EPROM image named as the board's,
+IROM\_EMU, the card); hdl/stage5/tools/s5dbg.py (FIFO, LONGEST); hdl/stage5/README.md 6.2--6.5, 7.3, 9.1, 9.2, 10;
+docs/system.md 7.4.2 (SI1: the start-up banner unchanged); fw/patches/README.md (si1.patch: the hooks, the SysEx
+F0~7D); paper/tools/fig\_validation\_gate.py; private: the project's status record (SI1 written to the board's flash),
+the board gate's logs of build 5dd779d8 (RAM load and reboot from the flash, 20 / 20 each, with the SI1 reference; a first attempt started on another patch, 12 / 20; the earlier pair: RAM load 19 / 19, from the flash 19 / 19 as first judged, 13 / 19 with quiet points 2 and 3 void under the judge's distance rule;
+two runs through the virtual machine, damaged) and their captures; the first gate's output
+and the stage-5 design record of the diagnosis (1--6: into RAM, the failure boots apart, LINK\_TRIES, the plants
+3 / 3, retired later; the session's end on I-11, 17~s; the ports on another machine; the judge's scratch on the
+disk).}
+
+\section{The checks as they stand}
+\label{sec:val-checks}
+
+The checks serve one goal: the instrument's firmware runs on the clone and behaves like the D-550, in audio, MIDI,
+display, keys and the timing the firmware can observe. Everything else is a diagnostic. \Cref{sec:checks} tells why
+the scheme was cut down to three levels; \cref{tab:val-levels} gives them as they stand.
+
+\begin{table}[htb]
+  \centering\footnotesize
+  \input{figures/validation-levels}
+  \caption{The three levels of the checks: what each judges, when it runs and what it costs on the development
+  machine. Level 1 is the judge of the joined design, level 2 a condition of every change, level 3 never a
+  condition.}
+  \label{tab:val-levels}
+\end{table}
+
+\paragraph{Level 1, the top judge.} Every new bitstream is built and judged. The build is itself a check: it must meet
+timing (the current build with a worst setup slack of \SI{0.351}{ns} and a worst hold slack of \SI{0.028}{ns}), place
+the pins as constrained, hold no ROM content of the instrument in any block RAM, and give the flash processor's
+register file and page buffer as LUT RAM within the block's size bounds. The board gate follows (\cref{sec:val-gate}). Beside them stands the
+A/B against the D-550 (\cref{sec:val-ab}), the only check against the instrument itself; it is taken again when the
+audio path changes, such as a new DAC or analog stage, not for every bitstream.
+
+\paragraph{Level 2, the merge set.} A change runs the line of each folder it touches, and nothing else. A line is short:
+the committed tables of the CPU's micro-program, the \lathirtytwo's control and the reverb and chorus programs equal to
+what their generators give, byte for byte; each block's quick benches; the firmware source and its annotation
+assembled to the images; for the boot, the joined boot in simulation. The budget is ten minutes per change on the
+development machine. One line exceeds it: the joined boot takes about twelve minutes, and it stays because it is the
+only check below level 1 of the boot ROM's own process and of the flash processor inside the joined design. Run one
+after the other on the final tree, 33 of the merge set's 34 targets passed in \SI{36.2}{min}, and the 34th, which
+reads the flash processor's synthesis reports, ended as not run until those reports were made and then passed.
+
+\paragraph{Level 3, diagnostics.} Every other gate stays runnable and runs only when level 1 fails and the fault must be
+found, or when a change rewrites the inside of a block: the full block gates, the chip's function tests on the CPU
+core, the long random and cut campaigns of the battery RAM's judge, the emulator against the chip's captures, the
+song with its watch for a hang (\cref{sec:val-hang}). Its result is a line in the commit message, \enquote{ran X at
+<commit>: PASS}, not a stamp.
+
+\paragraph{The rules.} A new check names the real fault it would have caught, or the risk to the goal in one sentence
+(\enquote{if this breaks, the firmware does X}); without that sentence there is no check. A check fails when its bench
+fails: no recipe hides a bench's exit status behind a filter, a runner that prints a failure exits with an error, and a
+check over nothing (no case, no frame, no patch) fails. A check whose input lies outside the public tree (a ROM image,
+a capture) ends before any build with one line naming the input, and counts as not run, neither a pass nor a fail. A
+planted fault is run once, when a check is written or its checker rewritten: it must fail with its own message, and the
+commit records it; it is not rerun after design changes, and the thirteen planted-fault targets belong to no
+aggregate. A check of the merge set that has not failed on a real change for four weeks moves to level 3, unless it
+costs under \SI{30}{s}. No long comparison against our own references runs as a recurring gate.
+
+\paragraph{What was retired.} The checks that went are of the kinds that found nothing (\cref{tab:finders}): the
+multi-hour comparisons against our own references (the \lathirtytwo's long gate of \SI{3}{h}, the output stage's music
+gate of \SI{5.4}{h}, the emulator's interrupt song, the run-time shift pass of the firmware source, the CPU machine
+against the chip's captures, a verification aid with no part in the design); the recurring runs of planted faults and
+their stamps; the synthesis of each block alone, since the joined build is the synthesis that counts; the checks of
+documents, since a wrong document is fixed when someone notices; and the stamp machinery that recorded which input a
+gate had last passed. The top levels of stages 2 to 4 went with their benches: stage 5 contains and tests what it uses
+of them.
+
+\paragraph{A check that passes only in an old tree.} A check can pass in a long-used tree only because a file that no
+prerequisite names is already there; a build from a fresh tree exposes it. When every check was run once from a fresh
+copy of the repository, four turned out to depend on such a file. A bench loaded a missing ROM image as zeros
+without a word, so its boot cases compared zeros with zeros and passed, and its planted fault, two ports of a memory
+crossed, could not show; with the images present it was caught. A target of the chip's function tests relied on a work
+folder that another target used to make. A test of the patched firmware played a SysEx file that only another target
+writes. And the check of the emulator figures quoted in the firmware's text accepted them because the build folder
+still held the coverage runs they had been computed from, made by an older emulator; on fresh runs no figure changed.
+Each now names its input or makes it: the bench stops on a missing image and the images are its prerequisites, the
+others name the file or folder they need. A fresh tree is the test for this class, and each public repository cut from
+this one will start as one.
+
+\paragraph{What the checks prove, and what not.} Level 1 shows that the joined design does to the firmware's writes
+exactly what the blocks' references do, and that the firmware's event-driven work on the clone equals the emulator's
+over one session; the A/B shows how close the clone sounds to one D-550. The references are ours, and a fault a block
+shares with its reference passes; the emulator's own cycle timing against the chip's bus captures stands at 716 of 784
+traces, and the other 68, in macro service, code in the internal RAM and the timer's phases, are listed as known
+differences: the check passes on exactly that list, and a new, a changed or a newly agreeing trace fails it. Not
+judged by any recurring check: the time-sampled registers and every time, key presses, the pads and wiring, and anything the session does not reach. The battery RAM in the
+flash has its own judge, with cuts at every write and seeded random runs, and a power-cut campaign on the board
+(\cref{sec:nv-judge,sec:nv-board}).
+\src{docs/checks.md ("The goal", levels 1--3, "Inputs outside the public tree", "Retired", "Rules" 1--3, the level-2
+table and its measurements); hdl/upd78312/tools/cmp\_bus\_known.txt (68 traces), the Makefile's check-cycle-bus;
+private: the review of the checks; the build log of 5dd779d8 (setup 0.351~ns, hold 0.028~ns) and its romcheck log;
+the baseline run's logs (level 2: 34 targets, 33 pass, 1 not run, 36.2~min; check-hdl-stage5-join 713~s;
+check-fcpu-rfcheck on the synthesis reports, pass, its planted reports failing as they must; check-cycle-bus, 68 of
+784 differ); the fresh tree's repairs (the stage-1 bench's images, plant 16; the function tests' work folder;
+check-fw-si1's p0.syx; fw/cov/etimes.txt, 0 figures rewritten) in the repository's history.}
+
+\section{The hang found by the test song}
+\label{sec:val-hang}
+
+Both references and every gate had passed when the board played a commercial song file for the first time, a
+four-minute two-part arrangement sent over MIDI with program changes around every phrase. The firmware stopped
+dead after \SIrange{50}{56}{s}, in three runs out of three: no write to any chip for three minutes, while the MIDI
+bytes kept arriving.
+\Cref{sec:la32-int} tells the cause from the \lathirtytwo's side (\cref{fig:la32-int}): an interrupt line high for
+10 or 21 clocks, too short for the CPU's noise remover, a request never raised, and the firmware waiting without a
+time-out for an answer that could not come.
+
+Seen from the system, three points matter. The fault was in neither reference: the chain reference replays the design's
+writes and contains no CPU, so a lost interrupt shows there only as writes that never come, and the emulator's interrupt input took every rise of the flag as an edge, with no noise remover,
+so it played the song. Two references that agreed with the clone, and with each other, both missed the one fault
+whose cause lay between two chips. Second, no gate found it: the board gate's session, then fourteen seconds long, and the firmware
+bench's \SI{330}{ms} of simulated power-on were too short for a condition that needed a short pulse while the main
+code waited without writing, which happened once in about a minute of music (the first run had 103 pulses
+under 33 clocks; all but the last were harmless). Third, the cure was judged at the level where the fault lived: the
+CPU core and the \lathirtytwo{} core joined in one simulation, running the firmware's interrupt pattern with 31 reports
+pending, hung in 6 of 8 rounds with the old rule and in none with the new. On the board, the fixed build played the
+song twice from a reboot (once with a data request answered every \SI{10}{s}), and then six times through, judged by
+ear.
+
+The song became a check of its own, with a watch that calls the firmware hung after a second without a write; it is
+run on demand, not with every build. Among the clone's design faults and what found them (\cref{tab:finders}) it
+stands first: found by playing music, in four minutes. Whether the chip steps its /INT by the slot, as the clone now
+does, is not known.
+\src{hdl/stage5/README.md 7.4, 9.1a, 10; docs/checks.md level 3 (stage5-song); private: the stage-5 design record of the
+hang (1--5), the review of the checks (1, row 1), the project's status record (stage5-song out of level 1), the
+captures song\_hang1.dbg, song\_hang2.dbg, the /INT step, the joined bench and build 94a0a348 in the repository's
+history.}
+
+\section{The A/B bench: set-up and calibration}
+\label{sec:val-ab}
+
+For the comparison with the instrument the clone (stage 5 from the flash, \SI{48}{kHz} output, a PCM5102 DAC board on
+a breadboard) was put behind the D-550's MIDI THRU, and all four outputs went into one four-input audio interface
+(\cref{fig:val-ab}). Both units listened on channel 1 and accepted parameter writes (DT1) to their temporary patch
+area, so a test sent its patch bytes to both and never touched a stored memory. The clone's debug stream was recorded
+in the same take. Recording both units on one interface removes the question of two clocks between them; the
+interface's sample clock and the bench host's, which timed the MIDI, differ by about \SI{230}{ppm}, and the analysis
+fits each take's sent times to the recording.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{0.85\linewidth}{!}{\input{figures/validation-ab}}
+  \caption{The A/B bench: one MIDI stream through the D-550 into the clone, all four outputs and the clone's debug
+  stream in one take.}
+  \label{fig:val-ab}
+\end{figure}
+
+Three things were checked before any comparison, with a dry patch whose output mode put the sound on one side: the
+sides were not swapped, the silent side lay at the noise floor on both units, and the polarity was the same
+(cross-correlation \numrange{0.97}{0.997}). The debug link was clean in every take, and every one of the
+\num{33152} MIDI bytes sent in the first patch walk reached the clone through the THRU. The clone's idle floor
+(\SI{-86}{dBFS} against the D-550's \SI{-92.5}{dBFS}) belongs to its breadboard supply, not to the design.
+
+The calibration tone is the first factory patch, 1-1 \enquote{Fantasia}, cut down to one plain synth partial: a sawtooth, filter open, every
+modulation and both effects off, the output mono on all four inputs; C2 to C6, three rounds. Per note the analysis
+finds every harmonic on all four channels and takes the clone less the D-550 (\cref{fig:val-cal}). Below
+\SI{2}{kHz} the clone sat \SI{2.385}{dB} (left) and \SI{3.671}{dB} (right) under the instrument, the same for every
+note within \SI{0.02}{dB}: the interface's gain knobs, not a property of either unit. Above \SI{2}{kHz} every note
+showed the same falling difference, the treble of \cref{sec:val-treble}. The pitch difference was the same in every note to
+\SI{0.001}{cent}, the clone \SI{0.036}{cent} flat of the instrument: the two crystals.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}
+    \begin{axis}[name=g, width=0.42\linewidth, height=52mm, xmin=0.5, xmax=15.5, ymin=-4, ymax=-2,
+        xlabel={note (C2--C6, three rounds)}, ylabel={clone less D-550 below 2\,kHz / dB}, grid=major, grid style={faint},
+        legend pos=south east, legend cell align=left, legend style={font=\scriptsize, draw=none, fill=none},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize}, title={\footnotesize (a) gain per note}]
+      \addplot[only marks, mark=*, mark size=1.1pt, accent] table[x=i, y=L, comment chars={\#}] {data/validation-calgain.csv};
+      \addlegendentry{left}
+      \addplot[only marks, mark=o, mark size=1.3pt, accent2] table[x=i, y=R, comment chars={\#}] {data/validation-calgain.csv};
+      \addlegendentry{right}
+    \end{axis}
+    \begin{axis}[at={(g.east)}, anchor=west, xshift=12mm, width=0.58\linewidth, height=52mm, xmin=0, xmax=16,
+        ymin=-2, ymax=1.5, xlabel={harmonic frequency / kHz}, ylabel={clone less D-550, left / dB}, grid=major,
+        grid style={faint}, legend pos=north west, legend columns=5, legend cell align=left,
+        legend style={font=\scriptsize, draw=none, fill=white, fill opacity=0.8, text opacity=1},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize},
+        title={\footnotesize (b) per harmonic, the note's gain removed},
+        scatter/classes={C2={mark=*, mark size=0.6pt, gray}, C3={mark=*, mark size=0.8pt, accent},
+          C4={mark=o, mark size=1pt, accent2}, C5={mark=square*, mark size=0.9pt, black},
+          C6={mark=triangle*, mark size=1.2pt, accent}}]
+      \addplot[scatter, only marks, scatter src=explicit symbolic]
+        table[x expr=\thisrow{hz}/1000, y=L, meta=note, comment chars={\#}] {data/validation-calh-before.csv};
+      \legend{C2, C3, C4, C5, C6}
+    \end{axis}
+  \end{tikzpicture}}
+  \caption{The first A/B calibration take (the A/B of 2026-12-07, the original output filter): one sawtooth
+  partial, dry, C2--C6 three times. (a) The clone less the D-550 per note from the harmonics below \SI{2}{kHz}. (b)
+  Per harmonic (left side, mean of the three rounds, harmonics \SI{30}{dB} above the noise on all four channels):
+  every note shows the same treble difference.}
+  \label{fig:val-cal}
+\end{figure}
+
+The second A/B session began with the same calibration, on the build with the refitted output filter. Its gain, \SI{-1.47}{dB} and \SI{-1.55}{dB}, is the refit's designed \SI{1.45}{dB} of headroom
+plus the knobs, and it stayed within \SI{0.005}{dB} to the closing take. With the clone's two cables swapped, its left
+output less its right came out at \SI{-0.017}{dB}: the clone's sides are equal, and the \SI{1.3}{dB} between them in
+the first session can only have been the interface's inputs.
+\src{the A/B comparison tool's cal (private: a bench tool); paper/tools/fig\_validation\_cal.py; capture set 2026-12-07/ab-cal
+(cal.txt, take1, cal.json) and the second session's takes cal1--cal4 (outside the public tree); private: the record
+of the A/B of 2026-12-07 ("Set-up", "Data", results 1--2, "The second session", "Line by line": the pitch), the
+bench tool's play --ab --dbg.}
+
+\section{Levels, envelopes, onsets over the factory bank}
+\label{sec:val-bank}
+
+The first comparison of sound was a walk over the factory bank: each of the 64 patches sent by DT1 to both units,
+then C4, C2 and a three-note chord, effects as stored; two takes, so that each difference comes with its own
+repeatability. With two channels per gesture that is 384 rows (\cref{fig:val-bank}). The hold level of the clone
+less the D-550 has a median of \SI{0.01}{dB} and lies between \SI{-0.98}{dB} and \SI{+0.96}{dB} for 80\,\% of the rows;
+the same difference moves by \SI{0.86}{dB} (median) between the two takes, because each unit's LFOs and chorus run free
+against the notes. Release levels (373 rows above the floor) have a median of \SI{-0.02}{dB}. No row has an envelope
+difference that repeats: the part common to both takes is \SI{1.3}{dB} rms (median), the takes' range \SI{2.7}{dB}.
+Onsets of the clone are \SI{0.6}{ms} later (median, 80\,\% within \SIrange{-2.8}{5.1}{ms}), with a range of
+\SI{3.8}{ms} between the takes: the phase of the firmware's main loop at the note, which neither unit controls. The
+first take was flawed (a lamp in the room raised both units' floors by up to \SI{15}{dB} for the first 28 patches,
+and the recorder reported one overrun); the second was clean.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}
+    \begin{axis}[name=h, width=0.36\linewidth, height=50mm, xmin=-3, xmax=3, ymin=0, ymax=130,
+        xlabel={hold level / dB}, ylabel={rows}, grid=major, grid style={faint},
+        legend pos=north west, legend cell align=left, legend style={font=\scriptsize, draw=none, fill=none},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize}, title={\footnotesize (a) hold level}]
+      \addplot[const plot mark mid, thick, accent] table[x=x, y=diff, comment chars={\#}] {data/validation-hold.csv};
+      \addlegendentry{clone less D-550}
+      \addplot[const plot mark mid, thick, accent2, dashed] table[x=x, y=range, comment chars={\#}] {data/validation-hold.csv};
+      \addlegendentry{its range, take to take}
+    \end{axis}
+    \begin{axis}[name=o, at={(h.east)}, anchor=west, xshift=10mm, width=0.36\linewidth, height=50mm, xmin=-12, xmax=12, ymin=0,
+        xlabel={onset / ms}, grid=major, grid style={faint},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize}, title={\footnotesize (b) onset}]
+      \addplot[const plot mark mid, thick, accent] table[x=x, y=diff, comment chars={\#}] {data/validation-onset.csv};
+      \addplot[const plot mark mid, thick, accent2, dashed] table[x=x, y=range, comment chars={\#}] {data/validation-onset.csv};
+    \end{axis}
+    \begin{axis}[at={(o.east)}, anchor=west, xshift=10mm, width=0.36\linewidth, height=50mm, xmin=-6, xmax=6, ymin=0, ymax=60,
+        xlabel={line level / dB}, ylabel={share of lines / \%}, grid=major, grid style={faint},
+        legend pos=north east, legend cell align=left, legend style={font=\scriptsize, draw=none, fill=none},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize}, title={\footnotesize (c) single lines}]
+      \addplot[const plot mark mid, thick, gray] table[x=x, y=all, comment chars={\#}] {data/validation-lines.csv};
+      \addlegendentry{all \num{40846}}
+      \addplot[const plot mark mid, thick, accent] table[x=x, y=repeat, comment chars={\#}] {data/validation-lines.csv};
+      \addlegendentry{repeating 758}
+    \end{axis}
+  \end{tikzpicture}}
+  \caption{The first A/B walk over the factory bank (the A/B of 2026-12-07, two takes, 64 patches $\times$ C4, C2, a chord,
+  effects as stored, both sides: 384 rows), clone less D-550. (a) Hold level per row and how far that difference moved
+  between the takes; (b) the same for the onset; (c) every spectral line of the D-550 within \SI{40}{dB} of its
+  gesture's strongest, and the lines that repeated within \SI{0.3}{dB} on both units. The outer bins collect
+  everything beyond them. Derived numbers only.}
+  \label{fig:val-bank}
+\end{figure}
+
+\paragraph{Line by line.} Every spectral peak of the D-550 within \SI{40}{dB} of its gesture's strongest was measured
+on all four channels in both takes, the treble difference removed: \num{40846} lines. The clone less the D-550 has a
+median of \SI{-0.15}{dB} and spreads from \SIrange{-4.3}{+3.3}{dB}, but each unit against itself between the two
+takes differs by \SI{3.5}{dB} (D-550) and \SI{3.7}{dB} (clone): with chorus and LFOs running, a stored patch's lines do
+not repeat, and such takes cannot show a line-level difference below about \SI{3}{dB}. The 758 lines that did repeat
+within \SI{0.3}{dB} on both units agree to \SI{+0.02}{dB} (median, 80\,\% within \SIrange{-0.43}{+0.40}{dB});
+6 of the 117 strong ones and 66 of the 641 weaker ones differ by more than \SI{1}{dB}, where some lines repeat by
+chance and carry a random difference. The walk with effects was the wrong instrument for lines.
+
+\paragraph{Each partial alone.} The second session was planned so that every take answers a named question and its
+analysis has run end to end before the bench. The obvious next take, the patches made dry, failed that rehearsal: two
+renders of the emulator started \SI{0.37}{s} apart, standing in for the two units, agreed line by line for only
+69\,\% of the lines. Each partial's phase starts with its own pitch write, and the time between the two writes of a
+note varies, so where two partials share a line their sum is different every time; the two upper partials of 6-5
+\enquote{JX Horns-Strings} differed in the emulator by \SI{8}{dB} between eight notes while each alone repeated to \SI{0.01}{dB}. No patch byte stops
+that. The take was therefore made with one partial at a time, single notes, the pitch envelope off and the release
+time zero, three takes. Against the instrument, \num{30257} lines: median \SI{0.00}{dB}, 80\,\% within
+\SIrange{-0.07}{+0.06}{dB}; 53 of the 64 patches equal within \SI{1}{dB} on every line; the pitch \SI{-0.039}{cent} in
+every gesture, none \SI{0.5}{cent} off. The repeat test asked 95\,\% of a unit's lines to repeat within
+\SI{0.3}{dB}; the D-550 reached 95.9\,\%, the clone 93.5\,\%. A further take of single waveforms, PCM waves,
+velocities, the bender, key follow and pitch-envelope levels found the pitch equal in all 248 gestures.
+
+Three findings came out of it. Below \SI{100}{Hz} the clone was \SI{0.6}{dB} low at \SIrange{32}{40}{Hz} and
+\SI{1.5}{dB} at \SIrange{16}{20}{Hz} on both sides: the instrument's output coupling measured \SI{19.65}{Hz} and
+\SI{20.05}{Hz}, not the \SI{25}{Hz} the clone had assumed. The clone's high pass was moved to \SI{19.93}{Hz}, and a new
+take left \SI{-0.07}{dB} at \SIrange{20}{32}{Hz} and no level finding, against six before; that agreement is the fit
+of one parameter to this measurement. Two weak lines of the upper ring-modulated pair of 7-6 \enquote{Digital Cello} (\SI{37}{dB} under the strongest,
+\SI{-1.48}{dB} at \SI{690}{Hz} and \SI{+1.07}{dB} at \SI{2236}{Hz}, in all four takes) and two harmonics of one PCM wave
+differ from the instrument; the emulator, rendering the same scripts, agrees with the clone in both, so the difference
+lies in the shared \lathirtytwo{} model, not in the VHDL. They are left as recorded: the instrument is one unit of
+nearly forty years, and \SI{0.2}{\percent} of distortion in its converter or output stage would give the same picture;
+a second instrument would tell. A PCM wave whose 532 single lines differed is no finding: its spectrum is dense and
+its lines do not hold still, and in bands it agrees within \SI{0.1}{dB}, one band \SI{-0.23}{dB}.
+
+\paragraph{The song.} The commercial song file of \cref{sec:val-hang}, three rounds with effects as stored, gave a
+hold level of the clone less the D-550 of \SI{+0.18}{dB} (median), and measured round by round 80\,\% of the rows
+within \SIrange{-0.93}{+1.86}{dB}, while the D-550 against itself from round to round spread
+\SIrange{-1.51}{+1.34}{dB} and the clone \SIrange{-1.33}{+1.27}{dB}. Six of 360 rows differed by more than \SI{1}{dB}
+with one sign in all three rounds, each on one side only, with no common key, patch or band, and none of them in the
+emulator's render. With chorus and reverb on, a song does not resolve a note's level below about \SI{1.5}{dB}; the
+take's other answer was that the debug stream was clean, every MIDI byte arrived and the firmware did not stop.
+\src{paper/tools/fig\_validation\_cmp.py; private: the record of the A/B of 2026-12-07 (results 4--6, "Line by line", "Not
+judged yet", "For the next bench session": "Why solo and not the dry walk", "The offline proof"; "The second session"
+and its two subsections; the lines, the run list and its rehearsal, the high pass, the findings against the
+emulator); its takes and comparisons patches1, patches2, cmp12.json, lines12.json and the second session's solo1--4,
+partials, song (outside the public tree).}
+
+\section{The treble: measured, attributed, refitted}
+\label{sec:val-treble}
+
+The first A/B take showed the clone's treble below the instrument's (\cref{fig:treble}a): \SI{-0.4}{dB} at
+\SI{3}{kHz}, \SI{-1.45}{dB} at \SI{8}{kHz}, \SI{-1.15}{dB} at \SI{11}{kHz}, the same in the calibration take to
+\SI{0.1}{dB} up to \SI{11}{kHz} and as the median over the 384 rows of the patch walk. The clone's output filter had
+been fitted to \enquote{flat within \SI{\pm 1}{dB} up to \SI{11}{kHz}}, a figure read indirectly, the instrument's
+recording divided by the emulator's render; this was the first direct measurement, two chains on one recording. Two stages of the analog chain can
+be computed from their parts: the zero-order hold of the demultiplexer at \SI{32}{kHz} and the treble boost of IC15
+(\cref{fig:treble}b). At \SI{8}{kHz} the two give \SI{+2.48}{dB}, the instrument \SI{+1.45}{dB}; at \SI{15}{kHz}
+\SI{+2.72}{dB} against \SI{-4.70}{dB}. The source and load terminations alone account for \SI{-0.31}{dB} and
+\SI{-1.01}{dB} of the remainder; the rest is attributed to the TFB-3 low-pass filter, whose response is not
+documented. A smooth low pass falling ever faster towards an edge near \SIrange{15}{16}{kHz} is what such a passive
+filter looks like, but its own curve stays unexplained.
+
+The output filter was refitted to the measurement: 287 taps follow the instrument to within \SI{0.1}{dB} up to
+\SI{11}{kHz} in the fit's rule test, with the stop band held (\SI{67.7}{dB} from \SIrange{17.5}{32}{kHz}). The new curve
+rises \SI{1.46}{dB} above its \SI{1}{kHz} value near \SI{8.4}{kHz}, so the whole set was placed \SI{1.45}{dB} lower to
+keep headroom; a full-scale sine at the response's maximum no longer saturates. Above \SI{11}{kHz} the data were
+checked before they were used: the sawtooth's harmonics of C3 to C6 stand 25 to \SI{55}{dB} above both floors up to
+\SI{15.4}{kHz} and agree within \SIrange{0.3}{0.5}{dB}, so the curve was taken to \SI{15.9}{kHz}. A contradiction in
+the refit's written task was caught at the same time: it named the output's half-sample offset as on while giving the
+settings byte that switches it off; the flash image carried the byte with the offset on, which was taken (the fit,
+made per channel, does not depend on it).
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}
+    \begin{axis}[name=ab, width=0.36\linewidth, height=55mm, xmin=0, xmax=16, ymin=-2, ymax=5,
+        xlabel={frequency / kHz}, ylabel={clone less D-550 / dB}, grid=major, grid style={faint},
+        legend pos=north west, legend cell align=left, legend style={font=\scriptsize, draw=none, fill=none},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize}, title={\footnotesize (a) measured}]
+      \addplot[only marks, mark=*, mark size=0.9pt, accent, error bars/.cd, y dir=both, y explicit]
+        table[x expr=\thisrow{hz}/1000, y=L, y error=sd, comment chars={\#}] {data/treble-ab.csv};
+      \addlegendentry{left}
+      \addplot[only marks, mark=o, mark size=1.1pt, accent2]
+        table[x expr=\thisrow{hz}/1000, y=R, comment chars={\#}] {data/treble-ab.csv};
+      \addlegendentry{right}
+    \end{axis}
+    \begin{axis}[name=pt, at={(ab.east)}, anchor=west, xshift=12mm, width=0.36\linewidth, height=55mm, xmin=0, xmax=16,
+        xlabel={frequency / kHz}, ylabel={re 1\,kHz / dB}, grid=major, grid style={faint},
+        legend pos=south west, legend cell align=left, legend style={font=\scriptsize, draw=none, fill=white, fill opacity=0.8, text opacity=1},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize}, title={\footnotesize (b) computed from the parts}]
+      \addplot[thick, accent] table[x expr=\thisrow{hz}/1000, y=boost, comment chars={\#}] {data/treble-parts.csv};
+      \addlegendentry{IC15 treble boost}
+      \addplot[thick, accent2, dashed] table[x expr=\thisrow{hz}/1000, y=hold, comment chars={\#}] {data/treble-parts.csv};
+      \addlegendentry{hold, $\sin x / x$}
+      \addplot[thick, black] table[x expr=\thisrow{hz}/1000, y=both, comment chars={\#}] {data/treble-parts.csv};
+      \addlegendentry{both}
+    \end{axis}
+    \begin{axis}[at={(pt.east)}, anchor=west, xshift=12mm, width=0.36\linewidth, height=55mm, xmin=0, xmax=16,
+        ymin=-2, ymax=5, xlabel={frequency / kHz}, ylabel={clone less D-550 / dB}, grid=major, grid style={faint},
+        legend pos=north west, legend cell align=left, legend style={font=\scriptsize, draw=none, fill=none},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize}, title={\footnotesize (c) after the refit}]
+      \addplot[only marks, mark=*, mark size=0.6pt, accent] table[x expr=\thisrow{hz}/1000, y=L, comment chars={\#}] {data/validation-calh-after.csv};
+      \addlegendentry{left}
+      \addplot[only marks, mark=o, mark size=0.8pt, accent2] table[x expr=\thisrow{hz}/1000, y=R, comment chars={\#}] {data/validation-calh-after.csv};
+      \addlegendentry{right}
+    \end{axis}
+  \end{tikzpicture}}
+  \caption{(a) The clone (stage 5, original output filter) less the D-550, from the calibration take of the A/B of 2026-12-07:
+  SAW notes C2--C6, harmonics in \SI{250}{\hertz} bins, the gain below \SI{2}{\kilo\hertz} removed;
+  bars: scatter between notes and rounds. (b) The two documented stages of the instrument's output, computed from the
+  schematic's parts. (c) The same calibration on the refitted filter, a new take of the second A/B session
+  (recorded 2026-12-07, evening): per harmonic, each note's gain removed, mean of three rounds.}
+  \label{fig:treble}
+\end{figure}
+
+The refit is a fit to the first calibration take, so its agreement with that take shows only how far the fitting
+went. The second session's calibration, a new take on the refitted build, is the check that it carries: the clone
+less the D-550 within \SI{0.15}{dB} up to \SI{14}{kHz}, on both sides and again with the cables swapped
+(\cref{fig:treble}c); before, \SI{-1.45}{dB} at \SI{8}{kHz}. It is the same instrument, the same tone and the same
+interface, so it shows that the measurement repeats and the refit reproduces it, not that the filter's shape is
+understood. Above \SI{14}{kHz} the new take's harmonics stop at \SI{14.8}{kHz}, where they read \SIrange{0.3}{0.5}{dB}
+high; the part of the fit from there to \SI{15.9}{kHz} is not yet shown on the instrument.
+\src{hdl/audio\_out/README.md; docs/hardware.md "Analog output chain"; paper/tools/fig\_treble.py, fig\_validation\_cal.py;
+model/tools/audio\_out/ab\_treble\_2026-12-07*.json, the second session's take cal1 (outside the public tree); private:
+the audio block's design record of the treble refit (the data, the hand table, decisions 1--3, the rule as a test;
+the refit, bitstream d6831993), the record of the A/B of 2026-12-07 (result 3, "The second session"), the brief of the
+treble refit (the offset's sentence).}
+
+\section{Earlier comparisons: the instrument against the emulator}
+\label{sec:val-earlier}
+
+Before the clone existed, the same kind of comparison was made between the instrument and the emulator, and it
+shaped the models the clone was later judged against. The first such comparison played a commercial song file into
+both. The emulator sounded harsher, with twice the instrument's energy above \SI{6}{kHz}, worst on chords. The cause
+was in the reverb model: its words wrapped where the chip's saturate in 24 bits, and five high-EQ coefficients lacked
+their fine parts in the next ROM word, which let one filter's state run away (\cref{ch:reverb}). With the corrected
+core the two agreed within \SI{0.3}{dB} per \SI{30}{s} and in their share above \SI{6}{kHz}
+(\SIrange{1.5}{1.7}{\percent} against \SIrange{1.6}{2.1}{\percent}).
+
+Later the firmware's own findings were checked this way, with the stock firmware and nothing but MIDI and the audio
+interface (\cref{ch:firmware}, \cref{tab:fw-bench}). Three items were taken this way at the end, with MIDI and
+audio only. The first asked whether the filter's modulation word follows the same rule above its midpoint: a first
+reading saw a clamp near its top, but that was the measure, a peak picker choosing between two harmonics within
+\SI{1}{dB}; replayed through the \lathirtytwo{} model and compared harmonic by harmonic, the model matched the
+instrument in all 18 steps, the resonance centre within 0.02 octave and every harmonic above \SI{-40}{dB} within
+\SI{2.6}{dB}, the rest a tilt of the analog output. The second measured how fast two modulation targets move after
+the firmware writes them in one jump: the level's edges took \SIrange{8.12}{8.25}{ms} on the instrument and in the
+model, edge for edge; the filter's took \SIrange{8}{8.5}{ms} up and \SIrange{4.5}{5.5}{ms} down against the model's
+\SIrange{9.5}{10}{ms} and \SIrange{4}{5}{ms}, within what the method resolves (about \SI{3}{ms}). The model's rule
+for the filter target is the one fitted for another entry on bus captures, so this take is independent of that fit. The third was a firmware bug read
+from the code: version 1.02 gives one PCM wave half its length. The instrument agreed (\cref{tab:val-o59}).
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    note & instrument & emulator, v1.02 & emulator, the byte of v1.01 \\
+    \midrule
+    wave 1, C4 & \SIlist{0.125;0.127}{s} & \SIlist{0.129;0.130}{s} & \SI{0.243}{s} \\
+    wave 1, C3 & \SIlist{0.263;0.264}{s} & \SI{0.261}{s} & \SI{0.488}{s} \\
+    wave 2, C4 / C3 (control) & \SIlist{0.211;0.426}{s} & \SIlist{0.211;0.426}{s} & \SIlist{0.211;0.426}{s} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Note lengths of two PCM waves (the firmware bench's note finder, measured 2026-12-06): the instrument with its stock
+  firmware v1.02, the emulator with v1.02, and with the one length byte set back to v1.01's value. Lengths only.}
+  \label{tab:val-o59}
+\end{table}
+
+In each of these the model was the judge and the instrument decided: once the model was wrong (the reverb), once
+the measure (the filter's modulation word), twice the model's reading held (the slew of the modulation targets, the
+wave's length); the corrections went into the models that later judged
+the clone.
+\src{capture sets 2026-12-06/k1, 2026-12-06/k2, 2026-12-06/o59 (README.md each); docs/tools.md "Firmware bench" (the
+three items are K1, K2 and O59 of the firmware bench list); private: the project's logbook ("A/B with a real MIDI
+file", "Wrap clicks in the emulator"), the firmware bench list ("Results", "Decided from stored captures"; K1 in the
+model, O59, the list closed).}
+
+\section{What is not shown}
+\label{sec:val-open}
+
+The clone has been compared with one D-550, of nearly forty years, on one evening's set-up each. Not played against
+it yet: whole dry patches (their lines cannot be compared, \cref{sec:val-bank}, but their levels can), bulk dumps, the
+panel, and long play beyond the song. Not explained: two weak lines \SIrange{8}{10}{dB} stronger in the clone at
+\SI{360}{Hz} in 1-3 \enquote{Jazz Guitar Duo} (C2), in both takes of the first walk; a gesture \SI{10}{dB} lower in one take than the other on
+both units alike; a band at \SI{16}{kHz} \SI{2}{dB} higher in the clone; lines at multiples of \SI{1}{kHz} in the
+clone's silence (\SI{-81}{dBFS} at \SI{8}{kHz}), attributed to the breadboard, to be looked at again on the carrier
+board. The refit above \SI{14.8}{kHz}, the two model lines, the time-sampled registers and every timing remain
+unjudged against the instrument. What came after the A/B sessions has not been set beside the instrument at all: the
+battery RAM kept in the flash, the MIDI loader and the patched firmware with its card panel (\cref{ch:nvram,ch:firmware});
+the card panel has not yet been tried on the board either, and the volume control waits for the carrier board's
+potentiometer. The four failure boots of the flash data, which now all end in the MIDI loader, have not run as their
+own target since the loader was added.
+\src{hdl/stage5/README.md 9.1, 10 ("Not run yet"); paper/outline.md 12 (Clone / validation); private: the record of the
+A/B of 2026-12-07 ("Not judged yet", "The three small ones"), the project's status record ("Open": the volume; the
+panel check), the plan of the split, 11.2 ("Not covered").}

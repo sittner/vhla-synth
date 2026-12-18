@@ -1,0 +1,462 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{The battery RAM in flash}
+\label{ch:nvram}
+
+The D-550 keeps its patches in \SI{32}{KiB} of battery-backed tone RAM and, when a card is inserted, a further
+\SI{32}{KiB} on the memory card. The clone has no battery and no card slot. It keeps both in the configuration flash of
+its FPGA module, through a second processor of our own that sits beside the instrument and owns that flash: the
+\emph{flash CPU} (\cref{fig:nvram-block}). This is the largest piece of the clone that is entirely our design rather than
+a reconstruction, and it has its own judge and its own campaign of power cuts on the board. The chapter describes why
+flash needs it, the three forms the controller took, the store it keeps, how it saves while the stock firmware runs,
+the loader over MIDI that puts a user's images into a unit, and how all of it was tested.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/nvram-block}}
+  \caption{The flash CPU and what it is wired to. It is the only master of the SPI flash; the main CPU reaches the
+  flash only through the command channel. The write counters see the main CPU's stores into the tone RAM and card
+  windows; the power-fail line comes from the carrier board's voltage supervisor. The main CPU's own reads and writes
+  of those windows reach the HyperRAM through another port of its arbiter (not drawn). Drawn from the design
+  documents.}
+  \label{fig:nvram-block}
+\end{figure}
+
+\section{Why flash is not RAM}
+\label{sec:nv-why}
+
+The firmware treats its battery RAM as RAM. It writes the tone RAM whenever the user stores a patch, changes a
+setting, copies a card or receives a bulk dump, and it never saves: on the original, whatever was written is kept by
+the battery. Nor does it protect its writes: it writes no check byte and no \enquote{in progress} mark for a patch,
+a reverb type or a copied bank, and at power-on it checks only the range of a few settings and edit programs. So on
+the original a power loss leaves the RAM at the moment of the cut, between any two stores, and the firmware accepts
+that.
+
+The SPI NOR flash of the module (an ISSI IS25LP064A of \SI{8}{MiB} on this board; the schematic names a Micron
+N25Q064A, and the design serves both \cite{issi-is25lp064a,micron-n25q064a}) behaves differently. A program can only
+turn ones into zeros, at most a page of \SI{256}{B} at a time; only an erase turns them back, and the unit we erase is
+a sector of \SI{64}{KiB}, which takes \SI{0.15}{s} typically and up to \SI{1}{s} on the ISSI part, \SI{0.7}{s} to
+\SI{3}{s} on the Micron part. A sector takes about \num{100000} erases. And a program or an erase cut by a power
+failure leaves the cells in a state that neither data sheet describes beyond a warning that data may be corrupted.
+
+We set three requirements. The firmware is not changed for the saves: the stock firmware saves. Every image that a
+power-on loads is the image at one moment of the firmware's stores, as the original's RAM is after a power loss, never
+a mixture of two moments. And a power cut at any point of any flash operation leaves either the state before the
+operation or the state after it.
+\src{docs/system.md 7.4.1 (the layout, the unit is the 64 KiB sector, the data sheets' times), 7.4.2 (R-snapshot: the
+firmware's writers W1--W12, "not found" for check bytes; "Wear": 100 000 erase cycles; "Residual risk");
+docs/firmware.md (the table of writers); hdl/boot/README.md 2 (both parts' commands and times).}
+
+\section{Three forms of a controller}
+\label{sec:nv-forms}
+
+The controller went through three forms (\cref{tab:nvram-forms}), each built far enough to show where it led.
+
+The first was a \emph{patched firmware that syncs}. Every place in the firmware that writes the tone RAM (twelve
+writers, from the power-on's store of the patch number to the bulk loads) was to be hooked, and after each write a
+blocking sync would push the change to the flash, with the flash path in hardware. It was partly built. It failed on
+the requirement before it failed on anything else: the stock firmware would never save, and a sync that blocks the
+firmware during a record lets the MIDI receive ring overflow. It taught us what the requirement is: the saves must
+happen beside an unchanged firmware, without its help and without stopping it.
+
+The second was a \emph{writer as a state machine} in the FPGA, with the same save rules as the final design. It
+worked, and it passed a power-cut bench of its own. But it came to \num{4350} LUTs in the instrument's build, ten times
+the estimate of 200 to 450, and left the whole design at 86\,\% of the part. Only 272 LUTs of it were the engine that
+drives the flash; 798 were distributed RAM holding the slot table, the counts per record and the job queue, and the
+rest was the writer's control around them. Such bookkeeping is what a program does cheaply.
+
+The third, and the one built, is the \emph{flash CPU}: a RISC-V core with its program in block RAM, the save rules in
+C, and only the parts that must be fast or must hold in any case in hardware (the SPI master with its CRC unit and an
+address gate, the write counters, the command channel, the power-fail input). A cleaner way to have no second
+processor would be one RISC-V for the whole instrument with the firmware rewritten in C; that is outside the scope of
+this work, whose point is the stock firmware running unchanged, and we decided to accept the second core as the
+price of it.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.16\linewidth}>{\raggedright\arraybackslash}p{0.3\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}@{}}
+    \toprule
+    form & where the save rules live & size & outcome \\
+    \midrule
+    patched firmware & hooks in the firmware's writers, a blocking sync; the flash path in hardware & not measured (partly built) & dropped: changes the firmware, the stock firmware never saves \\
+    state machine & FPGA logic & \num{4350} LUT, \num{1795} FF, 2 RAMB18 & worked; too large \\
+    flash CPU & a C program on NEORV32 (RV32IC) & \num{1861} LUT, \num{1316} FF, 3 RAMB36; program \num{10936} of \num{12288} bytes & built \\
+    \bottomrule
+  \end{tabular}
+  \caption{The three forms of the controller and their sizes on the XC7S25 (\num{14600} LUTs). The state machine's
+  size is from the stage-5 build that held it; the flash CPU's from the instrument's build whose utilisation
+  \cref{fig:clone-util} shows (including its register file and page buffer in LUT RAM, 152 LUTs; the current build
+  gives 1863) and the size table of its program (gcc 14.2, RV32IC, code, data
+  and the static stack).}
+  \label{tab:nvram-forms}
+\end{table}
+
+The core is NEORV32 \cite{neorv32}, configured as RV32IC without multiply, interrupts or debug, and used without its
+processor top: only the CPU, our program RAM and our bus. Two cores were measured on the program's own loops in a
+cycle bench with the real SPI master and the HyperRAM's timing: NEORV32 and PicoRV32 \cite{picorv32}. Both met every
+speed bound; out of context at \SI{98.304}{MHz} with \SI{12}{KiB} of program RAM, NEORV32 took \num{1107} LUTs with
+\SI{2.06}{ns} of slack, PicoRV32 \num{1160} with \SI{0.46}{ns}. We took NEORV32 for the margin, for its VHDL (the rest
+of the design is VHDL, so no conversion in every bench) and because it is maintained. The bit-serial SERV \cite{serv}
+was ruled out by counting before any build: about 450 clocks a byte in the load loop against a bound of 81. The
+program, compiled for RV32IC, needs \num{10936} bytes with data and stack, which fixes the program RAM at
+\SI{12}{KiB}; the RAM is built in banks of 1\,K~$\times$~32 bits, one RAMB36 each, since two reading ports need the
+true dual-port mode, where a RAMB18 is at most 18 bits wide. Moving one byte from the SPI flash into the HyperRAM costs
+\num{54.8} clocks, of which 33 are the SPI's own; comparing a \SI{32}{KiB} image with its copy takes \SI{10.0}{ms} in the block's bench and was \SI{14.7}{ms} on the
+board.
+\src{docs/system.md 7.4.2 "Considered and not taken" (the patched firmware, the writer, one RISC-V for the whole
+instrument), "The core and its size"; the tag archive/nvram-backup-2026-12-09 (private history): hdl/nvwriter/README.md 8
+(u\_nv 4350 LUT, 3552 logic, 798 distributed RAM, 1795 FF, 2 RAMB18, nv\_engine 272 LUT; stage 5 at 86\,\%, build
+582ae37d); the stage-5 build's util\_hier6.rpt (g\_fcpu.u\_fcpu 1861 / 152 LUT RAM / 1316 FF / 3 RAMB36, build
+c1b89c52; build 5dd779d8: 1863, the rest equal); hdl/flash\_cpu/README.md 1, 2, 5.3, 7.3;
+hdl/flash\_cpu/reports/sizes.txt (gcc-rv32ic: RAM 10936 bytes -> 12 KiB); hdl/ext/neorv32 v1.13.9 (BSD-3-Clause);
+private: the flash CPU's design record of the measurements (SERV).}
+
+\section{The slot store}
+\label{sec:nv-store}
+
+The flash keeps the bitstream in its lowest \SI{2}{MiB}, then a directory and the four fixed images (the CPU's mask
+ROM, the EPROM, the two PCM ROMs), and from \SI{3}{MiB} on the \emph{slot store}: 80 slots of one sector each
+(\cref{fig:clone-memmap}). An address gate in front of the SPI master passes only the commands the program needs,
+refuses any program or erase below the slot store while the main CPU runs the firmware, and any below the directory
+at all times; so no fault of the program can touch the bitstream, and the fixed images change only while the
+loader runs. The gate decides on the command's bytes before they are shifted out, in hardware.
+
+Each slot holds one \emph{record} (\cref{fig:nvram-slot}): a header page, the record's own log, and the image of
+\SI{32}{KiB}, either the tone RAM or one of 64 cards. The store holds 65 records at all times, one per image, so 15
+slots are free. The header carries an identifier, a sequence number counted across all records, the flags (a card
+without the writable flag is a ROM card), a label, the data's CRC32 and its own CRC32. A record is committed by its
+header: the data pages are programmed first, the header last, each read back; a record cut before its header has
+none and does not exist. For each image the record that counts is the newest with a valid header whose data CRC
+passes; on a mismatch the next older one is taken. The slot of the record it replaces is erased only after the new
+header has been read back. New records go round the free slots; records that are not changed never move, so a card
+that is never edited costs no wear. With 15 free slots and \num{100000} erases per sector the store takes about 1.5
+million records.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/nvram-slot}}
+  \caption{One slot of the slot store (our format, offsets hexadecimal, not to scale) and one entry of its log. The
+  header is valid when its magic, format, length, identifier and CRC match; the signature lies in the header page but
+  outside the header. Drawn from the design documents.}
+  \label{fig:nvram-slot}
+\end{figure}
+
+Most changes are small: a patch selected, a parameter changed. A record for each would cost an erase. So a change of
+one to five bytes goes into the record's log as one \emph{entry} of \SI{32}{B}: a delta of up to five (offset, value)
+pairs, a card selection (in the tone RAM's log), a label or the flags (in a card's log), each with its CRC32. The
+rule is \emph{one change, one entry}: a save is never spread over several entries, so a cut can never keep half of it.
+Entries need no identifier and no sequence number, since they belong to the record in their slot and their order is
+their place; when the record is replaced, its log goes with the old slot's erase. A log of \num{1016} entries costs
+one erase when it is full, as a record does. The header of every new record carries the current label, flags and
+selection, so nothing in a log is lost when the record is replaced.
+
+Two rules of the store came from cuts on the board and from the judge rather than from the data sheets. The first
+is the \emph{clean-erase signature}. A cut program or erase can leave cells that read one way today and the other
+way later: on the board a half-programmed page read 16 bytes differently at the next readback, with bits back at one
+and no erase in between. So no reading of a slot's contents can prove that it is fit to take a record. Instead the
+slot says so itself. After an erase has completed, the program writes a signature of 16 bytes into the header page,
+beside the header; a slot is \emph{clean} exactly when it holds the signature and nothing was programmed into it
+since. A record goes only into a clean slot, cancels the signature to zeros first, then writes its pages and its
+header; the slot it replaces is erased and signed. The signature is chosen so that no residue of a cut erase can
+produce it: none of its bytes is 00H or FFH, every bit position is one in 8 or 9 of the 16 bytes, and an erase always
+starts from the cancelled zeros. At power-on every slot that is neither a counted record nor clean is cancelled, erased
+and signed before the firmware starts. The earlier rules this replaced (a slot read whole before each record, a
+suspect slot erased before its first page) both rested on reading the slot.
+
+The second is the \emph{taken mark} of a log entry. The load's scan once ended at the first entry whose \SI{32}{B}
+read FFH; a cut entry whose weak cells all read FFH became that end, and the next entry was programmed over cells
+that had already taken a program. Now one byte of the entry, the mark, is programmed alone first and read back, then
+the rest; the log ends at the first place whose mark reads FFH, and a marked place whose entry is not valid is passed
+over for good. No byte of an entry is programmed twice. The two programs of the same bytes that remain, the
+signature's cancel and a weak mark covered again, only ever turn ones into zeros.
+
+The store formats itself. When the flash CPU finds no valid header anywhere at power-on (a new unit, an erased or a
+foreign store), it erases and signs every slot and writes the 65 records: the tone RAM as a new unit has it (every byte
+FFH, the firmware's defaults) and 64 empty cards, which the firmware reads as new unformatted RAM cards, and the
+selection card~0. A format interrupted by a cut finds a valid header at the next power-on and is completed by the
+repair of the missing records instead. On the judge's model of a blank flash the format takes \SI{16.2}{s} at the ISSI
+part's typical times. A power-on that finds every slot counted or clean writes nothing.
+\src{docs/system.md 7.4.1 (the layout, the address gate, the slot store, the record header, "One change, one entry",
+the log entry, the format, the default selection), 7.4.2 "A clean slot" (the signature's properties; the row of "A
+save and a power cut" with the board's page 9100 read differently: cal-record cut0036 / cut0037), "Log entries and a
+cut" (the taken mark), "Wear", "The clean-erase signature" (the host's format: 8 610 programs, 80 erases, 16.2 s);
+private: the flash program's design record of the host (17, 18).}
+
+\section{The save}
+\label{sec:nv-save}
+
+The flash CPU learns of a store into the tone RAM or the mounted card from two \emph{write counters} in hardware,
+one per window, each counting the main CPU's stores at the bus strobe, before the HyperRAM write. The 63 cards that are
+not mounted cannot change. The program polls the counters at least every \SI{10}{ms}. A window whose counter has
+changed and then stood still for \SI{2}{s} is saved (\cref{fig:nvram-save}). The quiet time comes from the firmware's
+writers: within one job of the panel two stores are at most \SI{1.5}{ms} apart, and a failed try is followed by the
+next within \SI{0.45}{s}, so \SI{2}{s} of quiet never fall inside a patch write, a card copy or a reverb copy. They
+can fall inside a bulk load, where the sender sets the pace; a save there keeps a half-loaded bank, which is what the
+original's RAM holds when the power fails at that moment, and the save is repeated when the load goes on.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/nvram-save}}
+  \caption{One save on the board, measured by power cuts placed on the board's own clock: an entry (a patch
+  selected) and a record (a patch written, more than five bytes changed). Time from the firmware's last store into
+  the window; 2000--\SI{2250}{ms} to scale. Programs dark, the erase's two phases light. From the calibration
+  series of the board's campaign (\cref{sec:nv-board}).}
+  \label{fig:nvram-save}
+\end{figure}
+
+The save first takes a \emph{snapshot}: it reads the counter, copies the working copy into a harbour in the HyperRAM,
+and reads the counter again after the copy's last read has returned. If the two readings differ, a store came during
+the copy and the snapshot is dropped until the next quiet time; if they agree, the harbour holds the image at one
+moment. The snapshot is compared with the \emph{shadow}, a second copy that holds the image as the flash holds it: no
+difference writes nothing (the firmware's memory test writes and restores every byte), one to five bytes with room in
+the log write one entry, anything more writes a record. After the read back the shadow takes the change. The firmware
+runs on throughout: the counters are what tells a store, so its timing stays the original's and the MIDI receive ring
+is never held. The flash CPU does one job at a time (the save of one window, or one command), and a flash operation
+once started runs to its end.
+
+So a change reaches the flash about \SI{2}{s} after the last store plus the save's own time: on the board an entry was
+programmed \SI{19}{ms} after the quiet time and a record committed after \SI{121}{ms}. A power cut before that loses
+the change and keeps the store at an earlier moment, which we accepted. The flash CPU's HyperRAM accesses take the
+lowest priority, behind the \lathirtytwo{} and the main CPU; while it works, an access of the main CPU can find a
+transaction under way and take three wait states instead of two, one state of \SI{167}{ns} more on that bus cycle.
+
+\paragraph{The power-fail input} shortens the loss window when the supply allows. The carrier board's voltage
+supervisor pulls the input low when the \SI{5}{V} rail falls below \SI{4.38}{V}; the input is filtered for \SI{1}{ms}.
+On its falling edge the flash CPU holds the main CPU in reset, as the original gates the tone RAM's chip enable with
+/RESET, so no store can come any more. It then compares the working copies of both windows with their shadows and
+writes each difference of up to five bytes as its entry. A record is started only if a record's time (\SI{700}{ms}, the
+Micron part at its maxima) is left before a deadline; with the deadline at \SI{30}{ms}, the placeholder until the
+carrier's hold-up is measured, the power-fail save writes an entry or nothing. No operation starts after the deadline,
+so the save's last write ends at most about \SI{35}{ms} after the edge on the ISSI part and \SI{39}{ms} at the Micron
+maxima. At the Micron maxima, with changes in both windows, the second window's compare ends after the deadline and
+its change is lost; we accepted that, since every stored image still shows one moment. If the supply comes back, the
+main CPU is restarted into the boot ROM. The input is best effort: no hold-up is required of the carrier. At the
+module's measured \SI{220}{mA} at \SI{5}{V}, with \SI{0.7}{V} between the supply supervisor's threshold and the module's lowest
+input voltage, \SI{1}{mF} holds \SI{3.2}{ms}, so a capacitor of 11 to \SI{12}{mF} lets every write that the deadline
+admits finish.
+
+A record gets at most three slots. An operation that overruns the part's maximum time (a program \SI{5}{ms}, an erase
+\SI{3}{s}) or a page that fails its read back fails the slot, and the record goes on in the next clean one; after the
+third the flash CPU enters a \emph{failure state} and writes nothing until the next power-on. With the stock firmware
+the only sign of it is the MIDI MESSAGE LED, which the hardware then blinks at about \SI{5.9}{Hz}, combined by XOR with
+the firmware's own LED output so that a MIDI stream holding the LED on does not hide the rhythm; a restart of the main
+CPU while the state holds also names it on the display.
+\src{docs/system.md 7.4.2 "The save" (counters, Quiet, R-snapshot, Compare, Not blocking, R-queue, the loss window,
+Tries, the LED), "The power-fail input" (the supply supervisor, the filter, the steps, T\_PF\_RECORD, the times, the
+hold-up), "How it is checked" (the wait states), "Rare cases decided" (the Micron row); 7.4.1; private: the stage-5
+design record of the power-cut campaign, 1 (the record save on the board: cancel 2017, header about 2121 ms; the
+entry at about 2019 ms).}
+
+\section{The cards and the boot}
+\label{sec:nv-cards}
+
+All 64 cards live in the HyperRAM, loaded at power-on. The card window reaches the selected one through a card base
+that the flash CPU sets, and the card's status (mounted, writable) comes from a register that the flash CPU also
+sets. The firmware reads that status before every card operation, so a card switch looks to it like a card pulled
+and another inserted. A switch moves no data: the window first reads as \enquote{no card}, the old card is saved at
+once if it changed, a selection entry goes into the tone RAM's log, and the new card is mounted. A cut before the
+selection entry's read back gives the old card at the next power-on, after it the new one. Labels, flags and the reset
+of a card to an empty one are entries or records of that card. The stock firmware issues none of these commands: with
+it, the loader is the way to select a card (\cref{sec:nv-loader}). A patched firmware adds a card panel and SysEx
+commands that use the same channel (\cref{sec:fw-public}).
+
+At power-on the flash CPU also loads the fixed images, each checked by its CRC32 as it streams from the flash and read
+back from where it was written: the mask ROM and the EPROM into their block RAMs through second ports, the PCM ROMs and
+the EPROM's low \SI{8}{KiB} into the HyperRAM. Then it reads the 80 headers, loads each of the 65 records with its log
+into its working copy and shadow, repairs what a cut left, mounts the selected card and reports \enquote{loaded} with a
+result code. The boot ROM on the main CPU waits for that, shows the progress on the display and decides between the
+instrument and the loader (\cref{sec:clone-boot}). On the board the firmware starts about \SI{1.74}{s} after the end of
+the configuration; with every log full the slot store alone takes about \SI{2.7}{s} in the RTL and up to \SI{3.1}{s} by
+the block's measured clocks, under the bound of \SI{3.5}{s}. A power-on that repairs takes longer by its erases, from
+\SI{0.15}{s} for one slot after a cut to the format of a blank store.
+\src{docs/system.md 7.4.2 "The cards", "The boot", "The command channel", "The repair's time"; hdl/flash\_cpu/README.md
+7.2, 7.3 (2.70 s RTL, 3.08 s counting every byte); private: the board's procedure for the flash CPU (about 1.74 s on
+the board).}
+
+\section{The loader over MIDI}
+\label{sec:nv-loader}
+
+A unit can ship with its image areas blank: nothing of Roland's is in the bitstream, and the user brings their own
+images (\cref{sec:clone-boot}). The \emph{loader} takes them in over MIDI and needs nothing but a MIDI interface on the
+host. The boot ROM holds it and enters it by itself when the directory is missing or damaged, when any of the four
+images is missing or fails its CRC32, and when CARD and COPY are held at power-on; a patched firmware can request it.
+The display shows the reason; for a missing or damaged image a short report also goes out on MIDI OUT.
+
+The boot ROM is only a relay (\cref{fig:nvram-loader}): it receives a request, hands it to the flash CPU as a command
+of the channel, and answers. The flash CPU has nothing to do with MIDI. A request carries the command's code, its five
+arguments and up to \SI{256}{B} for the page buffer, packed seven bytes into eight so that every byte stays below 80H,
+and two check sums of the Fletcher kind mod 128. A wrong check, a wrong length or a receive error only asks the host
+to send again; nothing is written. One request, one answer: the host waits for each answer, and the boot ROM polls the
+receiver, which can lose no byte because nothing arrives while a command runs. A page of \SI{256}{B} is a request of
+\SI{309}{B}, \SI{98.9}{ms} at \num{31250} baud.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/nvram-loader}}
+  \caption{The loader storing a fixed image: the host stages the image page by page into the HyperRAM, then asks for
+  the store with the file's CRC32; the boot ROM relays every request to the flash CPU through the command channel.
+  Our protocol, drawn from its definition.}
+  \label{fig:nvram-loader}
+\end{figure}
+
+The integrity of an image does not rest on the block check. The host stages a fixed image page by page; the store
+command carries the CRC32 of the whole file, and the flash CPU checks it over the staged bytes before it erases
+anything. It then erases the image's sectors, programs and reads back every page and writes the directory entry
+last. A fixed image has only one place, so a cut inside its store leaves no valid image, and the next power-on enters
+the loader again; each image is whole, old or new, but a set of four broken off between two images is not one set,
+and the host tool warns and offers to send the rest. For a record (the tone RAM or a card) the host reads the staged
+pages back and compares them with its file before the store, which then goes through the slot store as any record.
+The loader also lists the records with their labels and flags, reads any record back as the load gives it (the
+backup), and sets a card's label, flags, the mounted card and the settings. The host side is one Python script.
+
+On the board the loader stored the four images, \SI{584}{KiB}, in 4\,min~54\,s without a repeat, and they were
+byte-identical in the flash; the instrument played after the loader was left. The backup of all 65 records took
+\SI{15.5}{min} and was identical; two cards and the tone RAM were written as records and read back. A power cut
+\SI{0.6}{s} into the store of the second PCM image then showed a gap in the rule of entry: the next power-on booted
+without that image, since an absent PCM entry was not yet a reason for the loader, and the instrument played noise.
+We decided that a missing entry of any of the four images enters the loader, and the next build did so after the same
+cut. In a co-simulation of the boot ROM with the flash CPU's real program, 160 breaks (the cable pulled between
+requests, the power cut inside the stores) each ended in a whole image set, old or new, running, or in the loader.
+Not tried on the hardware are the entry by CARD and COPY (the board has no keys until the carrier board), the restore
+of a backup, and the label, flags and reset commands on their own.
+\src{docs/system.md 7.4.1 "The loader over MIDI"; hdl/boot/README.md 4, 4.1 (the messages, the check, the receive);
+model/tools/d550load.py (docstring); private: the boot block's design record of the MIDI loader (309 bytes, 98.9 ms;
+the 160 breaks; the board: 4 min 54 s, 0 repeats; the backup 15.5 min; the PCM B cut; not tested), the stage-5 design
+record of the power-cut campaign, 2, the project's status record ("Open").}
+
+\section{The judge}
+\label{sec:nv-judge}
+
+The flash CPU's program is C, so it can run on the development machine itself, against a model of the hardware: the
+flash with both parts' commands and times, the SPI master with the gate and the CRC unit, the HyperRAM with the main
+CPU's store path and its counters, the channel, the power-fail input. Four places of the program differ on the host,
+each only letting the model skip time the program would spend polling. The \emph{judge} is the outside of that: the
+flash model, which can lose power at any operation and then leaves a residue; a \emph{reference reader} of the flash
+format, written a second time from the format's description and sharing no source with the program; and a stand-in
+main CPU that plays the firmware's writers with their measured spacing, the boot ROM's polling and decisions, the
+loader's commands, the power-fail line and the power. We decided against a second model of the process: the program
+itself runs, and the judge sees only what the outside can see.
+
+The residues are a table: a cut program leaves nothing, a random part of the bits it clears, or all of them; a cut
+erase leaves the sector unchanged, erased, some pages erased, pages pre-programmed to zeros, random bytes, or erased
+but for a few bits. The data sheets say nothing about a cut, so these classes are a model, to be checked on the real
+part (\cref{sec:nv-board}). After every cut the next power-on is judged against nine statements: every loaded image is
+one moment of its stores and no older than its last saved change; no valid header over data that fail their CRC; the
+load equals the reference reader's view; after the boot every image has one valid record and every other slot is
+clean; a power-on with nothing to repair writes nothing; no erase of a counted record, no byte programmed twice but
+to zeros, a record only into a clean slot; at most three slots a record; the channel's results, the polling bounds
+and the power-fail deadline; and the boot running the old or the new fixed images, never the boot ROM's failure.
+
+The program is cut at every operation of 97 scenarios: the format, each of the firmware's writers, the races of
+the snapshot, full logs, the card commands, the channel, the power-fail input in each phase, the loader, injected
+faults of the part, and chains in which the recovery from a cut is cut again. The full set, every operation with
+every residue (the longest scenarios thinned by operation class), ran \num{25778} cases with none failing; the random set ran \num{100000} cases from \num{50000} seeded
+event lists with up to three cuts each, with none failing. Each statement was shown to
+fail on a fault planted in a copy of the program; all 34 planted faults were caught. Among the project's checks
+(\cref{sec:val-checks}) the program's host build and its size bound run with every change of it; the cut set and the
+random set are diagnostics, run when the program's flash-writing code or the judge changes.
+
+The judge shaped the program as much as it checked it; three turns of the design came from it or through it. A run of the
+whole program on the RTL found that a window's counter went unread for \SI{14.7}{ms} during an entry's snapshot and
+compare, against a bound of \SI{10}{ms}; the host model had hidden it because its HyperRAM reads were 2.3 times too
+fast. The model was corrected, and every long loop of the program now looks at the counters and the power-fail input
+every \SI{4}{KiB}. The taken mark of \cref{sec:nv-store} came from a judge case in which a cut entry reading FFH was
+programmed over. A third case came from reading the program against the boot ROM: after a supply dip the restarted boot ROM
+read the result of the flash CPU's last command instead of the boot's own, so a dip during a loader session on a unit
+without images could start it as if it had them. Before every restart of the main CPU the flash CPU now writes the
+boot's code back, and the judge's stand-in decides as the boot ROM does and fails any other result. The judge itself was extended once in the same spirit:
+it had dropped the firmware's events behind a dip, so a fault that kept the power-fail state across the restart went
+unseen; it now replays them after the restart's \enquote{done}, and the planted fault is caught.
+
+What the judge does not model: a cell that reads differently from boot to boot (but for one weak byte in one
+scenario), the analog side of the power-fail input, the firmware itself (its writers are stand-ins with the measured
+spacing), and the HyperRAM's refresh and the PCM's share of its bus (the cost per access is fixed, taken from the
+cycle bench).
+\src{fw/flash/README.md "Host-only lines", "The judge" (the statements S1--S9, the scenarios: 97, the merge set, the
+chains, the random runs, "What the judge does not model"), "The plants" (34 rows), "The restart of the main CPU and
+RESULT"; fw/flash/judge/judge.c (header), ref.c; fw/flash/host/residues.c (the classes); docs/system.md 7.4.2 "The core
+and its size" (the RTL's 14.67 ms, the host's HyperRAM 2.3 times too fast), "The power-fail input" step 4 (RESULT
+before a restart); docs/checks.md level 2 (fw/flash: check-flash-fw-host, flash-fw-sizes), level 3
+(check-flash-fw-cuts, check-flash-fw-random); private: the project's status record (check-flash-fw-cuts 25 778 cases,
+0 failed), the plan of the split, 11.2 (check-flash-fw-random PASS: 100 000 cases, 0 failed; the cut set passed
+again), the baseline run's logs (the random run with --random 50000, the plants 34 caught).}
+
+\section{The board: power cuts}
+\label{sec:nv-board}
+
+The model's residues had to be met by the real part. A small computer beside the board switches the module's
+\SI{5}{V} through a high-side transistor switch (ground is never switched), drives the power-fail line, sends the MIDI
+edits and records the board's debug stream; the JTAG cable reads the flash back, independent of our design. Each cut
+gives two readbacks: the \emph{raw residue}, after a power-on with the power-fail line held low so that the boot
+writes nothing, and the \emph{recovered state}, after a normal power-on. Both are judged by the reference reader and
+by the byte rules of the save's flow. The switch takes the module's \SI{3.3}{V} below the computer's input threshold
+\SI{0.42}{ms} after the switch's write.
+
+Cuts at random times are useless here: nothing is written for \SI{2}{s} after an edit, and an entry's program lasts
+\SI{0.2}{ms}, so a cut uniform over the seconds after an edit lands inside an entry's write in about one in ten
+thousand cuts. The cuts were therefore aimed. A timing model of one save was calibrated by series of cuts stepped
+through it, and each aimed cut was placed on the board's own clock: the debug stream carries the board's crystal time,
+and the lowest difference between its arrival and that time maps the firmware's last store onto the computer's clock
+to about \SI{0.1}{ms}. The calibration itself corrected the model twice. A data page took 0.75 to \SI{0.78}{ms} on the board,
+against \SI{0.45}{ms} in the model, which had the data sheet's typical program time of \SI{0.2}{ms}; and an erase begins by programming the
+whole sector to zeros, at about \SI{1.4}{KiB} per millisecond, before the erase proper, so that a cut early in an
+erase leaves a sector of zeros, not of ones.
+
+\begin{table}[htb]
+  \centering\small
+  \input{data/nvram-cuts}
+  \caption{The power cuts on the board with the final program, sorted by what the raw readback held. Calibration
+  series stepped through the save, then aimed series; \enquote{old} and \enquote{new}: the state after the next
+  normal power-on. The last column names the class of the judge's flash model that stands for the residue (our
+  reading). Of 315 cuts, the last aimed entry cut's readback was broken off and is not counted.}
+  \label{tab:nvram-cuts}
+\end{table}
+
+With the final program, 315 cuts were made; the 314 that were read back whole each left the old state or the new
+one, never a mixture (\cref{tab:nvram-cuts}): the tone RAM image after the recovery was either the image before the
+edit or that image with all of the edit's stores (450 for a patch write). The cuts reached the signature's cancel, the data pages (from
+2 to 126 of 128), the old slot's pre-programming and its erase proper, and the gap before the signing; in every slot
+that a record had started, the cancelled signature read zeros on all 16 bytes, which is the board's evidence that
+programming those bytes a second time to zeros is safe. Two steps of 0.2\,ms were aimed at and never hit: the
+header's program and the signing. The residues of a cut erase ranged from a single byte to \num{32309} bytes not
+yet FFH, which lies between the model's \enquote{a few bits} and \enquote{random}; the weak cells that read differently
+from one readback to the next are covered by the model only in one scenario, and by the design through the signature.
+
+A pulse on the power-fail line of \SI{50}{ms}, placed inside the old slot's erase behind a patch write, showed the
+power-fail path: the main CPU was held from the falling edge, released into the boot ROM about 20\,ms after the erase
+had ended, the firmware ran again about \SI{90}{ms} after the pulse's start, the new patch was kept, and the next
+power-on repaired the one slot left unsigned.
+
+A planned series that would cut the supply at set times after the power-fail edge, and so measure the hold-up the
+carrier needs, has not been run. The capacitor of 11 to \SI{12}{mF} in \cref{sec:nv-save} is therefore computed from
+the idle current and the program's measured times, not measured.
+\src{docs/system.md 7.4.2 "The power-cut campaign on the board", 9.3 (the flash CPU's row: 315 cuts, the classes, the
+00H rule); paper/tools/fig\_nvram\_cuts.py on the campaign's readbacks (outside the public tree: the six sun-* series,
+bitstream 2d3464fd; sun-aim-entry/cut0099 without its judgement, its readback broken off); fw/flash/host/residues.c;
+private: the board's procedure for the campaign (the set-up, the readbacks; 0.42 ms; 0.009\,\% of uniform cuts inside
+an entry's write; 0.78 ms a page, the pre-programming, 1.35 KiB a ms; the classes; the cut on the board's clock,
+0.1 ms; the hold-up series, not run) and the stage-5 design record of the campaign, 1 (315 cuts; 119 of 119
+cancelled signatures 00H; header and signing not hit; the pulse; the record save 0.75 ms a page).}
+
+\section{What is open}
+\label{sec:nv-open}
+
+\begin{itemize}
+  \item \emph{The hold-up and the deadline.} The power-fail deadline of \SI{30}{ms} is a placeholder until the carrier's
+    hold-up is measured; the module's current with many voices sounding and its lowest input voltage are not
+    measured either. With that deadline the power-fail save never starts a record, so the rule that guards it can
+    go when the program next changes (about 80 bytes of code).
+  \item \emph{The Micron part} runs only in the judge; the board carries the ISSI part.
+  \item \emph{The loader}: the entry by CARD and COPY, the restore and the label, flags and reset commands alone are
+    not tried on hardware; the judge has no scenario that boots with only a PCM image absent. A cut inside a fixed
+    image's store reads as a damaged image rather than a missing one, because the store erases the image while the
+    old directory entry still names it; writing an empty entry first would separate the two, at the cost of one more
+    directory write.
+  \item \emph{The whole power-ons on the RTL} (two to thirteen hours of simulation each) have not run on the program
+    since its last changes; the block's check runs two partial ones.
+  \item \emph{What a cut leaves} is assumed to stay within the page or sector addressed; neither data sheet says so.
+    The board's 314 judged cuts found nothing outside, but they cover one part of one make.
+\end{itemize}
+\src{fw/flash/README.md "Open, for the next change of the program"; docs/system.md 7.4.2 "The power-fail input" ([O]
+the current, the lowest input voltage), "Residual risk"; hdl/flash\_cpu/README.md 8.1; private: the project's status
+record ("Open"), the board's procedure for the campaign (3.5).}

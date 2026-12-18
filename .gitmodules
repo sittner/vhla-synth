@@ -1,0 +1,9 @@
+[submodule "vhdl78312"]
+	path = vhdl78312
+	url = ../vhdl78312.git
+[submodule "ref/Nuked-MT32"]
+	path = ref/Nuked-MT32
+	url = https://github.com/nukeykt/Nuked-MT32
+[submodule "hdl/ext/neorv32"]
+	path = hdl/ext/neorv32
+	url = https://github.com/stnolting/neorv32.git

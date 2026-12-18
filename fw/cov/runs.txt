@@ -1,0 +1,80 @@
+# Coverage runs of the D-550 v1.02 firmware in build/d550emu (make fw-cov; model/tools/fwcov.py).
+# NAME SECONDS [emulator options]; fw/cov/NAME.txt is the run's MIDI script if it exists, NAME.keys its key script.
+# A tone RAM image or a card is an option here (--nvram-in build/fw-cov/NAME.nv, --card build/fw-cov/NAME.crd: fwcov.py
+# run writes the files from fw/cov/NAME.nvram / NAME.card), so that the shift test, which reads this file, runs the same.
+boot      8                 # power-on to the play screen; tone RAM empty (FF): defaults loaded, "Check Internal Battery"
+battery   8  --adcr 0x90    # the same with a good battery voltage at the A/D converter
+play      60                # notes on five patches, all channel messages
+pchange   26                # program changes
+params    47                # parameter edit and requests over exclusive messages
+envelopes 29                # patch 1-1 with the parameters the factory notes leave untried: envelopes with negative ranges, end
+                            # levels and key follows; P-ENV, LFO waveforms and sync, full controllers, key mode Whole, portamento
+overflow  14                # 2 s of notes at the full rate of the line: the receive ring overflows: the mark
+                            # FFH in the ring, "MIDI Communication Error", all notes off
+# runs with panel keys (fw/cov/NAME.keys); the key positions were found in the emulator, see mkscripts.py
+panel     488               # every key on the play screen, the edit menus, Tune, MIDI, Copy, Compare, patch write
+bulkdump  53                # Data Transfer -> Bulk Dump: the internal memory to MIDI OUT
+bulkload  80  --adcr 0x90   # Data Transfer -> Bulk Load, handshake: the unit's RQD answered with the factory bank as DAT ... EOD;
+                            # "Complete .", then the loaded patches by program change with notes (good battery: no message)
+bulkload1 80  --adcr 0x90   # the same one way ("Bulk Load.O": Data Transfer held with Enter), the factory bank as DT1
+card      34                # Data Transfer Int~Crd / Crd~Int; no card in the emulator (C3:BFFF reads F8H: "Card Not Ready"; the window FFH)
+test-edit 65                # service mode: Edit held at power-on (key code FD -> 219C)
+test-exit 65                # service mode: Exit held at power-on (FE -> 21C4)
+test-enter 65               # service mode: Enter held at power-on (F7 -> 21B6)
+test-write 65               # service mode: Write held at power-on (FB -> 21A5: P0.4 = /EA low, BR !0080H): the EPROM's own
+                            # 0000-1FFF runs, the service notes' "L.A. Chip Test Mode"; then every key (Compare = D/A adjustment)
+chase     18                # the chase function on (key CASE, key mode Dual): notes through its queue; after bend
+                            # range -12 / +12 with pressure and bender at full: both limits of the bend word
+edit      60                # Copy (lower tone, partial to partial, a pair that does not fit), a partial's Init (twice),
+                            # Compare on / off, Shift + Edit, a parameter received while its page is open
+channels  28                # the channel and mode messages play leaves out, mono mode with a bender per voice, key mode
+                            # Separate, RPC 0 / 1, exclusive messages that are not taken (wrong sum, size, model, device)
+control   16 --nvram-in build/fw-cov/control.nv   # settings from control.nvram (basic channel 10, Control G.CH, Chase and Tone Balance controllers)
+rxerror   13                # reception errors: an overrun during the init, framing errors (XX! in the script)
+bulkerr   82 --adcr 0x90    # faulty answers on the Bulk Load page; each ends in RJC and "MIDI Communication Error"
+separate  33                # key mode Separate, the second receive channel 3: every message of L:5B9D-5D04; exclusive
+                            # bodies outside a transfer: limits, 256 / 257 bytes, the end of the temporary area, patch memory write, requests
+sepoff    19 --nvram-in build/fw-cov/sepoff.nv    # the second channel with the six function switches off (sepoff.nvram)
+bulkdump1 49                # Bulk Dump one way (DT1 with pauses); a second one ended by Exit
+bulkhs    174 --adcr 0x90   # the handshake transfers with RQD / WSD / ERR / RJC / EOD from the other side and Exit
+bulk1err  133 --adcr 0x90   # the one way load with faulty data sets (each ends in "MIDI Communication Error")
+pdump     19 --nvram-in build/fw-cov/pdump.nv     # Exclusive = P-Dump (pdump.nvram): a patch selected by a key is sent on the patch's channel
+exoff     46  --adcr 0x90 --nvram-in build/fw-cov/exoff.nv   # Exclusive = Off (exoff.nvram): what each transfer does then
+fxrev     12 --ga-fx-resend 4-259   # the reverb port answers the configuration word (words 4-259) with
+                            # "again" (the status held until it is read): reverb_init gives up after 256 tries; the test mode's keys: "Reverb Error !!"
+fxagain   8  --ga-fx-resend 300    # the 300th reverb word is answered "again": reverb_update takes B4:AF0D (and does
+                            # not send the word again: findings B8)
+fxcho     12 --chorus-busy 1-256 --chorus-busy 449-704 --chorus-busy 786-1041 --chorus-busy 1045-1300   # the chorus
+                            # chip busy for 256 reads of F007 four times, once in each loop of chorus_update: chorus_write gives up
+                            # (B4:B069), "Chorus Error !!" in the test mode
+fxparam   57 --adcr 0x90    # every effect parameter: output modes 1-4, the chorus types with separate outputs and
+                            # in Whole, balances, mutes, volume, the EQ with one machine started while the other runs, reverb types
+                            # with a second and third change inside the first, the setting "Reverb" 2 / 1 / OFF by the Tune page's keys;
+                            # fxparam.chk: the times at which make check-fw-fxparam compares the work areas with model/tools/fxparam.py
+uikeys    187 --adcr 0x90   # every position of the key matrix once on the play page (the 36 switches each with Exit
+                            # twice behind it, the 28 positions without a switch as they are): make check-fw-keys
+uitest    48                # the test mode's LCD test, its panel test with every matrix position and the three LEDs,
+                            # the item Card (no card pattern in the emulator), the memory test twice
+uiedit    292 --adcr 0x90   # every edit page with value down / up on each field, held VALUE keys, the name pages,
+                            # Tone Copy, partial mute, Shift + VALUE, Tone / Partial Balance, the edit programs, Patch Write and
+                            # Reverb Write, Compare with Shift + Compare, Shift + Exit, Undo
+# the memory card (the emulator's model of the firmware's side: what the firmware does when the model answers
+# so), the write paths, stores that do not take. Tone RAM: the factory bank with valid settings (NAME.nvram: factory)
+memcard   78 --adcr 0x90 --nvram-in build/fw-cov/memcard.nv --card build/fw-cov/memcard.crd   # a card with the factory bank:
+                            # a card patch by key and program change, its reverb types 17-32, a patch written onto it, Int~Crd,
+                            # Crd~Int, "Verify Card" (Enter with CARD held), Reverb Write card -> memory, memory -> card, ROM -> memory
+                            # (findings B10); an edit program written (Edit + Write + number) and called
+memprot   46 --adcr 0x90 --nvram-in build/fw-cov/memprot.nv --card build/fw-cov/memprot.crd --card-protect   # C3:BFFF bit 0 = 0:
+                            # "Card Memory Protected" for a patch write, Int~Crd, a reverb type onto the card; Crd~Int reads it
+memnone   51 --adcr 0x90 --nvram-in build/fw-cov/memnone.nv --card-status 0xFD   # C3:BFFF bit 1 = 0, no card: "Card Not Ready"
+                            # for a card patch (key, program change, the patch the settings remember), every job, Verify Card
+memnew    40 --adcr 0x90 --nvram-in build/fw-cov/memnew.nv --card build/fw-cov/memnew.crd   # a card of zeros: "Illegal Card" for
+                            # a card patch, a patch write, Crd~Int; Int~Crd shows it, goes on and writes the header
+memfail   74 --adcr 0x90 --nvram-in build/fw-cov/memfail.nv --card build/fw-cov/memfail.crd --nv-drop 2-127173 --card-drop 1-128644
+                            # stores that do not take: "Verify Error" for the MIDI patch write, Crd~Int (four tries), a reverb
+                            # copy into the memory, Verify Card on a card with one other byte, a patch onto the card, Int~Crd, a
+                            # reverb copy onto the card; then a write that takes
+# the voices (fw/cov/voices.txt and .keys from mkscripts.py)
+voices    66                # every key mode in the three assignment tables (no mode message, Poly, Mono), 17 keys, a key twice,
+                            # hold and all notes off in Whole, portamento with every voice held, the split point, the chase
+                            # function in mono mode and with the VALUE keys' note, the MIDI settings MIDICH, Control, SepCH, Omni, Hold

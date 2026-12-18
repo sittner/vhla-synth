@@ -1,0 +1,4 @@
+# no card, --card-status 0xFD (C3:BFFF bit 1 = 0): "Card Not Ready" for a card patch by key and by program change, for every job, for a reverb type onto the card; at power-on the remembered card patch falls back to I-11 (with memnone.keys; run to 48 s)
+# written by fw/cov/mkscripts.py
+10.000 C0 46
+35.800 F0 41 00 14 12 00 03 1E 10 4F F7

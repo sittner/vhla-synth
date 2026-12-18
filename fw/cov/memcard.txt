@@ -1,0 +1,7 @@
+# a card with the factory bank: a card patch by key and by program change, its reverb types, a patch written onto the card, Int~Crd, Crd~Int, Verify Card, a reverb type copied card -> memory, memory -> card, ROM -> memory; an edit program written and called (with memcard.keys; run to 75 s)
+# written by fw/cov/mkscripts.py
+8.400 C0 40
+9.400 F0 41 00 14 12 00 03 1E 10 4F F7
+10.600 F0 41 00 14 12 00 03 1E 13 4C F7
+46.000 F0 41 00 14 12 00 03 1E 11 4E F7
+54.000 F0 41 00 14 12 00 03 1E 01 5E F7

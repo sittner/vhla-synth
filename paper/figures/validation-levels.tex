@@ -1,0 +1,21 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The three levels of the checks as they stand (docs/checks.md "Level 1", "Level 2", "Level 3", "Rules"; the costs:
+% docs/checks.md's level-1 table and its level-2 measurements; the merge set run one line after the other: the
+% baseline run's level-2 log (private); the board gate's run time: its log of build 5dd779d8 (private)).
+% Hand-written from those.
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.11\linewidth}>{\raggedright\arraybackslash}p{0.33\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}>{\raggedright\arraybackslash}p{0.21\linewidth}@{}}
+  \toprule
+  level & what it judges & when it runs & cost \\
+  \midrule
+  1, the top judge & the build: timing met, the pins, no ROM content in the bitstream, the flash CPU's LUT RAM;
+    the board gate's 19 checks; the A/B against the instrument & the build and the gate on every new bitstream;
+    the A/B when the audio path changes & build about \SI{11}{min}, gate about \SI{3.5}{min}; A/B a bench evening \\
+  2, the merge set & per folder a short line: table generators byte for byte, the blocks' quick benches, the joined
+    boot, the firmware source against its images & every change, the lines of the folders it touches & at most
+    \SI{10}{min} per change, one line about \SI{12}{min}; all 34 targets \SI{36}{min} \\
+  3, diagnostics & everything else: full block gates, long random and power-cut campaigns, the emulator against the
+    chip's captures, the planted faults & when level 1 fails and the fault must be found, or a change rewrites the
+    inside of a block; a plant when its check is written & minutes to hours, partly on a second machine \\
+  \bottomrule
+\end{tabular}

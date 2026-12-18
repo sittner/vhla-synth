@@ -1,0 +1,4 @@
+# chase: the key CASE at 10 s (on) and at 14 s (off)
+# written by fw/cov/mkscripts.py; run to 17 s
+10.00 4 5 0.20
+14.00 4 5 0.20

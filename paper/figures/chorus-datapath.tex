@@ -1,0 +1,53 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The chorus chip's datapath as its program words describe it: registers and buses, no word values.
+% Hand-drawn from hdl/mb87137/README.md 4.2 ("The datapath: registers and buses", the buses after the table) and
+% docs/mb87137.md "Read port and program ROM" (the datapath that the interpreter fixes). Widths are those of the
+% clone's registers where given; the chip's own widths are known only where a limiter or a wrap shows (16 bits).
+\begin{tikzpicture}[x=1cm, y=1cm]
+  % program and coefficient side
+  \node[mem] (rom) at (0, 3) {program ROM\\160 $\times$ 40};
+  \node[chip, minimum width=18mm] (w) at (3, 3) {word W\\step counter};
+  \node[mem] (coef) at (0, 1) {coefficients\\96 $\times$ 12};
+  \node[lbl, align=center] (cpu) at (0, -0.4) {CPU write latch};
+  \node[chip, minimum width=14mm] (cmux) at (3, 1) {coef.\ mux};
+  % multiplier
+  \node[chip, minimum width=22mm] (ymux) at (6, 3) {multiplicand mux};
+  \node[chip, minimum width=22mm] (mul) at (6, 1) {multiplier\\$\lfloor c\,y/2048\rfloor$};
+  \node[chip, minimum width=10mm] (p) at (8.8, 1) {P};
+  \node[chip, minimum width=10mm] (md) at (8.8, 3) {MD};
+  \node[chip, minimum width=10mm] (g) at (8.8, -0.8) {G};
+  % adder and outputs
+  \node[chip, minimum width=18mm] (add) at (11.4, 1) {adder\\A, B, D};
+  \node[chip, minimum width=14mm] (lr) at (11.4, 3) {L, R};
+  \node[chip, minimum width=16mm] (ol) at (14.2, 3) {output\\latches};
+  \node[chip, minimum width=12mm] (q) at (11.4, -0.8) {Q\\{\scriptsize limit}};
+  \node[chip, minimum width=10mm] (wd) at (14.2, -0.8) {WD};
+  \node[mem] (ram) at (17, -0.8) {delay RAM\\4 $\times$ 1024 $\times$ 16};
+  \node[mem] (cells) at (11.4, -2.6) {cells 32 $\times$ 16};
+  % flow
+  \draw[ctl] (rom) -- (w);
+  \draw[ctl] (cpu) -- (coef);
+  \draw[sigflow] (coef) -- (cmux);
+  \draw[sigflow] (cmux) -- (mul);
+  \draw[sigflow] (ymux) -- (mul);
+  \draw[sigflow] (mul) -- (p);
+  \draw[sigflow] (p) -- (add);
+  \draw[sigflow] (p) -- (md);
+  \draw[sigflow] (md) -- (ymux);
+  \draw[sigflow] (p) -- (g);
+  \draw[sigflow] (g.west) -- (3, -0.8) -- (cmux.south);
+  \draw[sigflow] (add) -- (lr);
+  \draw[sigflow] (lr) -- (ol);
+  \draw[sigflow] (ol.east) -- ++(0.9, 0) node[lbl, right] {/DOE};
+  \draw[sigflow] (add) -- (q);
+  \draw[sigflow] (q) -- (wd);
+  \draw[sigflow] (wd) -- (ram);
+  \draw[sigflow] (q) -- (cells);
+  % returns into the multiplicand mux
+  \draw[sigflow] (ram.north) -- (17, 4.3) -- (6.4, 4.3) -- ([xshift=4mm]ymux.north);
+  \draw[sigflow] (cells.east) -- (18.6, -2.6) -- (18.6, 4.3) -- (17, 4.3);
+  \draw[sigflow] (4.2, 4.3) node[lbl, left] {inputs XL, XU} -- (5.6, 4.3) -- ([xshift=-4mm]ymux.north);
+  \node[lbl, above] at (12, 4.3) {RAM word, cell, LFO triangle of a phase cell};
+  \node[lbl, below, align=center] at (4.6, 0.45) {fetched register, G,\\\texttt{0x7FF}, weight $w$ / ${\sim}w$};
+\end{tikzpicture}

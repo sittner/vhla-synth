@@ -1,0 +1,7 @@
+# stores that do not take (--nv-drop 2-127173 --card-drop 1-128644): "Verify Error" for the MIDI patch write (448 stores, one try), Crd~Int (4 x 31680), a reverb copy into the memory (4 x 1); Verify Card on a card that differs in one byte; a patch onto the card (4 x 448), Int~Crd (4 x 31712), a reverb copy onto the card (4 x 1); then a patch write that takes (with memfail.keys; run to 71 s)
+# written by fw/cov/mkscripts.py
+6.000 F0 41 00 14 12 00 03 20 32 2B F7
+6.600 F0 41 00 14 12 00 20 00 00 00 60 F7
+18.900 F0 41 00 14 12 00 03 1E 01 5E F7
+40.100 F0 41 00 14 12 00 03 20 32 2B F7
+55.400 F0 41 00 14 12 00 03 1E 10 4F F7

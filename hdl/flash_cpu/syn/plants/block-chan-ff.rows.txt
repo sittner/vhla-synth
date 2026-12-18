@@ -1,0 +1,8 @@
+# The flash CPU block's first routed run (Vivado 2026.1, xc7s25ftgb196-1, the page buffer built in flip-flops): the rows
+# of its hierarchical utilisation report (report_utilization -hierarchical) that tools/rfcheck.py reads, with their
+# indents; the plant input of make check-fcpu-rfcheck (it must fail --block: the page buffer is not in LUT RAM)
+|               Instance              |        Module        | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP Blocks |
+| flash_cpu                           |                (top) |       3749 |       3693 |      56 |    0 | 3410 |      3 |      0 |          0 |
+|   u_core                            |         fcpu_neorv32 |       1532 |       1476 |      56 |    0 |  728 |      3 |      0 |          0 |
+|       cpu_regfile_inst              |  neorv32_cpu_regfile |         93 |         61 |      32 |    0 |   64 |      0 |      0 |          0 |
+|     u_chan                          |            fcpu_chan |       1988 |       1988 |       0 |    0 | 2136 |      0 |      0 |          0 |

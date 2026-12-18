@@ -1,0 +1,2 @@
+# a card of zeros (a new card): "Illegal Card" for a card patch, for a patch write and for Crd~Int; Int~Crd shows it and goes on, writes the header and the memory; then a card patch is taken (with memnew.keys; run to 37 s)
+# written by fw/cov/mkscripts.py

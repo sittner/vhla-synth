@@ -1,0 +1,42 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The fetch path of the uPD78312 as decided: one shared 16-bit address path P, the internal ROM a synchronous memory
+% behind its address register RA, the queue of three places. Drawn by hand from docs/upd78312/rom-fetch.md 0 (the path,
+% drawn from the manual's block diagram [M p.35]) and 1.1 - 1.4 (registers, ownership of P, the one rule), and
+% docs/upd78312/cpu.md 3.1.3 - 3.1.5. Phase 1 = S to H, phase 2 = H to S.
+\begin{tikzpicture}[x=1mm, y=1mm, font=\footnotesize\sffamily,
+    blk/.style={chip, minimum height=9mm, minimum width=20mm, font=\footnotesize\sffamily},
+    w/.style={lbl, fill=white, inner sep=0.6pt}]
+  \node[lbl] (ring) at (0, 60) {ring (16)};
+  \node[lbl] (aluo) at (40, 60) {ALU output (16)};
+  \node[blk, minimum width=50mm, minimum height=6mm] (bar) at (20, 40) {path P (16)};
+  \draw[sigflow] (ring) -- (ring |- bar.north);
+  \node[lbl, anchor=east, align=right] at (-2, 51) {phase 1: a transfer into AD or SPC,\\a cycle's address};
+  \draw[sigflow] (aluo) -- (aluo |- bar.north);
+  \node[lbl, anchor=west, align=left] at (42, 51) {phase 2: a pass marked\\\texttt{ad} / \texttt{spc}};
+  \node[blk] (spc) at (-38, 40) {SPC\\[-1pt]\scriptsize next code byte, $+1$};
+  \draw[sigflow] (spc) -- (bar);
+  \node[lbl, align=center, anchor=north] at (-19.5, 38) {drives P when\\nothing else does};
+  \draw[sigflow] (bar.south west) ++(2, 0) |- ++(-10, -12) -| node[lbl, pos=0.75, left] {loads at S} (spc.south);
+  \node[blk] (ad) at (0, 18) {AD\\[-1pt]\scriptsize transparent in phase 1};
+  \node[blk] (ra) at (40, 18) {RA (13)\\[-1pt]\scriptsize loads at H};
+  \draw[sigflow] (bar.south -| ad) -- (ad);
+  \draw[sigflow] (bar.south -| ra) -- (ra);
+  \node[lbl, align=center] (pins) at (0, 2) {pins A8--A15, AD0--AD7, ALE};
+  \draw[sigflow] (ad) -- (pins);
+  \node[mem, minimum width=24mm] (rom) at (40, 2) {internal ROM 8\,K\\[-1pt]\scriptsize byte out at the next S};
+  \draw[sigflow] (ra) -- (rom);
+  \node[blk, minimum width=24mm] (pl) at (0, -16) {pin latch\\[-1pt]\scriptsize open in phase 1 of the data state};
+  \draw[sigflow] (pins) -- node[w] {8} (pl);
+  \node[blk, minimum width=44mm] (q) at (30, -34) {queue: pin latch + two latches\\[-1pt]\scriptsize three places};
+  \draw[sigflow] (pl) -- (pl |- q.north);
+  \draw[sigflow] (rom.south) -- node[w] {8} (rom.south |- q.north);
+  \node[blk, minimum width=30mm] (dec) at (82, -34) {decode, operand former\\[-1pt]\scriptsize ring};
+  \draw[sigflow] (q) -- (dec);
+  \node[lbl, align=left, anchor=north west, text width=58mm] at (64, 34) {\textbf{The rule.} A fetch from the ROM
+    takes place in state $n$ when SPC is in the ROM, no \texttt{stop} holds, nothing else drives or holds P in $n$'s
+    phase~1, and a queue place was free at the end of $n-1$. SPC then drives P, RA loads at H, the byte is usable in
+    $n+1$, SPC counts.\\[2pt]
+    \textbf{P is held} by a transfer into AD or SPC (its state), a data cycle's first state, and every state of an
+    external cycle; an internal cycle's later states, \texttt{ack} and refresh leave it free.};
+\end{tikzpicture}

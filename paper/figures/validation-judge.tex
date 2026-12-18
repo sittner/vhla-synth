@@ -1,0 +1,26 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The stage-5 judge's two references (hdl/stage5/README.md 6.2-6.5, 9.1 (J9-5); tools/s5ref.py, s5board.py) and, dashed, the
+% instrument of the A/B bench (the record of the A/B of 2026-12-07, private: "Set-up"). Hand-drawn from those documents.
+\begin{tikzpicture}
+  \node[chip, minimum width=28mm, minimum height=10mm] (midi) at (0,0) {MIDI session\\[-1pt]\scriptsize timed messages};
+  \node[chip, minimum width=34mm, minimum height=10mm] (clone) at (4.6,0) {clone on the board\\[-1pt]\scriptsize stage 5, the firmware};
+  \node[mem, minimum width=40mm, minimum height=10mm] (dbg) at (10.2,0) {debug stream (J9-5)\\[-1pt]\scriptsize every write, MIDI bytes,\\[-2pt]\scriptsize 4 CRC32 per 1024 frames};
+  \node[analog, minimum width=34mm, minimum height=9mm] (d550) at (4.6,1.6) {D-550\\[-1pt]\scriptsize A/B bench only};
+  \draw[sigflow] (midi) -- (clone);
+  \draw[sigflow] (clone) -- (dbg);
+  \draw[ctl, dashed] (midi.north) |- (d550.west);
+  \draw[ctl, dashed] (d550.east) -- node[lbl, above] {audio against the clone's audio} ++(48mm,0);
+
+  % reference 1: the chain on the design's own writes
+  \node[chip, minimum width=44mm, minimum height=12mm] (ref) at (10.2,-2.9) {chain reference\\[-1pt]\scriptsize scheduled \lathirtytwo, reverb step machine,\\[-2pt]\scriptsize chorus ROM, audio\_out model};
+  \node[chip, fill=faint!40, minimum width=44mm, minimum height=10mm] (j1) at (10.2,-4.9) {its four CRC32 = the design's\\[-1pt]\scriptsize exact, every block from frame 0};
+  \draw[ctl] ([xshift=8mm]dbg.south) -- node[lbl, right, align=left] {the design's own writes,\\at their logged clocks} ([xshift=8mm]ref.north);
+  \draw[ctl] (ref) -- (j1);
+
+  % reference 2: the emulator on the design's own input
+  \node[chip, minimum width=44mm, minimum height=12mm] (emu) at (2.4,-2.9) {emulator, stock firmware\\[-1pt]\scriptsize cycle mode, the same tone RAM,\\[-2pt]\scriptsize the received bytes at their cycles};
+  \node[chip, fill=faint!40, minimum width=44mm, minimum height=10mm, align=center] (j2) at (2.4,-4.9) {exact: MIDI OUT, tone RAM, power-on,\\[-1pt]state at quiet points; printed: order, times};
+  \draw[ctl] ([xshift=-12mm]dbg.south) -- ++(0,-6mm) -| node[lbl, above, pos=0.25] {MIDI IN bytes as received} (emu.north);
+  \draw[ctl] (emu) -- (j2);
+\end{tikzpicture}

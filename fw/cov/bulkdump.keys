@@ -1,0 +1,7 @@
+# bulk dump from the panel: Data Transfer, Enter, Enter; the dump goes to MIDI OUT
+# written by fw/cov/mkscripts.py; run to 54 s
+8.00 3 2 0.20
+8.60 4 3 0.20
+9.20 4 3 0.20
+49.80 4 0 0.20
+50.40 4 0 0.20

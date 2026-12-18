@@ -1,0 +1,4 @@
+# Exclusive = P-Dump (pdump.nvram): a program change (no dump), then the patch's transmit channel 6 (offset 37) before the third key
+# written by fw/cov/mkscripts.py
+12.000 C0 05
+13.500 F0 41 00 14 12 00 03 25 06 52 F7

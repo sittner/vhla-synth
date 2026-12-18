@@ -1,0 +1,50 @@
+# The licence listing of the files that carry no header of their own (the REUSE specification's REUSE.toml, version 1).
+# A source file of ours carries a two-line header (copyright and SPDX-License-Identifier); model/tools/headers.py
+# writes it and make check-headers checks it. The files below take no header: data whose bytes a check reads, compares
+# or hashes; records written by tools; the third-party files kept with their own notices. When several annotations
+# match a file, the last one holds. Each block's "# reason:" line is the class headers.py reports.
+# headers.py toml SIDE prints the blocks that place a file of one public repository (cpu or clone).
+version = 1
+
+# reason: data
+# Our data: test inputs and expected results, stored chip results, tables the tools and the design read, run scripts
+# of the emulator, JSON. Their readers take them byte for byte or line by line.
+[[annotations]]
+path = ["**/*.txt", "**/*.json", "**/*.csv", "**/*.keys", "**/*.chk"]
+precedence = "closest"
+SPDX-FileCopyrightText = "Copyright (C) 2026 Sascha Ittner"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# reason: generated
+# Records written by our tools and checked against them (gate counts and coverage, the coverage runs' entry list and
+# the emulator-measured times, the tone scripts, the synthesis reports and netlist dump).
+[[annotations]]
+path = ["fw/cov/*.entries", "fw/cov/etimes.txt", "fw/cov/extra/tone_*.txt", "hdl/*/reports/**"]
+precedence = "closest"
+SPDX-FileCopyrightText = "Copyright (C) 2026 Sascha Ittner"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# reason: generated
+# The research document's figure extracts and figure specifications (written by paper/tools; part of the document).
+[[annotations]]
+path = ["paper/data/**", "paper/figures/*.txt"]
+precedence = "closest"
+SPDX-FileCopyrightText = "Copyright (C) 2026 Sascha Ittner"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# reason: hashed
+# The firmware annotation and the patches: their bytes are compared (make check-fw-ann: fw/ann against a fresh
+# annotation, the README excepted) and their lines are applied to the source (make check-fw-patches).
+[[annotations]]
+path = ["fw/ann/*.ann", "fw/ann/profile.json", "fw/patches/*.patch"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright (C) 2026 Sascha Ittner"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# reason: third-party
+# Nuked-MT32's LA32 (nukeykt/Nuked-MT32, la32.cpp / la32.h), adapted for the emulator; the files keep their notice.
+[[annotations]]
+path = ["model/emu/la32/la32.cpp", "model/emu/la32/la32.h", "model/emu/la32/la32_rom.h"]
+precedence = "override"
+SPDX-FileCopyrightText = ["Copyright (C) 2024, 2025 nukeykt", "Copyright (C) 2026 Sascha Ittner"]
+SPDX-License-Identifier = "GPL-2.0-or-later"

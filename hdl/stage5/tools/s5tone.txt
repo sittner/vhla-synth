@@ -1,0 +1,3 @@
+# hdl/stage5: the tone RAM image of the flash data (hdl/stage5/README.md 4.2): the factory bank PN-D50-00 loaded one way
+# from the panel (fw/cov/bulkload1.keys: Data Transfer held with Enter, "Bulk Load.O"), as the coverage run bulkload1
+16.300 @assets/sysex/PN-D50-00.syx 100

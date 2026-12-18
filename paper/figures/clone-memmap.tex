@@ -1,0 +1,47 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% Where the instrument's memories live in the clone and where the flash CPU loads them from. Drawn by hand, not to
+% scale, from docs/system.md 6.0.2 (block RAM, the boot ROM 4 KiB = 2 RAMB18, the flash CPU's 12 KiB = 6 RAMB18),
+% 6.2 (the HyperRAM map with the flash CPU's areas), 7.4 and 7.4.1 (the flash layout, the slot store) and
+% hdl/boot/README.md 3 (the directory, the slot store's 65 records), hdl/stage5/README.md 4.1 (89 of 90 with the debug
+% port's FIFO); the counts match build c1b89c52 (the build's utilisation report, paper/data/clone-util.csv). Layout only: no content of any
+% image.
+\begin{tikzpicture}[x=1cm, y=1cm, font=\scriptsize\sffamily]
+  \tikzset{cell/.style={draw, thin, minimum width=31mm, minimum height=5.2mm, inner sep=1pt, align=center},
+           img/.style={cell, fill=faint!60}, ours/.style={cell, fill=white}, free/.style={cell, dashed},
+           adr/.style={font=\scriptsize\ttfamily, inner sep=1pt},
+           ttl/.style={font=\footnotesize\sffamily\bfseries, anchor=south}}
+  % ---- block RAM in the FPGA (left)
+  \node[ttl] at (0,0.35) {block RAM (RAMB18)};
+  \foreach \i/\t/\s/\n in {0/{boot ROM (4\,KiB)}/ours/2, 1/{flash CPU program (12\,KiB)}/ours/6,
+      2/{the cores' tables, small RAMs}/ours/15, 3/{mask ROM (CPU's 2nd port)}/img/4, 4/{EPROM 2000--FFFF}/img/28,
+      5/{work RAM (8\,KiB)}/cell/4, 6/{reverb 16K$\times$24, chorus lines}/cell/28}
+    { \node[\s] (b\i) at (0,-0.6*\i) {\t}; \node[anchor=east, inner sep=1pt] at (b\i.west) {\n\ }; }
+  \node[align=center] at (0,-4.55) {87 of 90 for the instrument;\\89 with the debug port};
+  % ---- the configuration flash, 8 MiB (middle)
+  \node[ttl] at (6.2,0.35) {SPI flash (8\,MiB)};
+  \foreach \i/\a/\t/\s in {0/000000/{bitstream, 2\,MiB}/ours, 1/200000/{directory, settings}/ours,
+      2/210000/{mask ROM, 8\,KiB}/img, 3/220000/{EPROM, 64\,KiB}/img, 4/240000/{PCM A, 256\,KiB}/img,
+      5/280000/{PCM B, 256\,KiB}/img, 6/2C0000/{spare}/free, 7/300000/{slot store: 80 slots}/img}
+    { \node[\s] (f\i) at (6.2,-0.6*\i) {\texttt{\a}\quad \t}; }
+  \node[align=center] at (6.2,-5.05) {slot store: the tone RAM and 64 cards,\\one record of \SI{64}{KiB} each};
+  % ---- HyperRAM, 8 MiB (right)
+  \node[ttl] at (12.2,0.35) {HyperRAM (8\,MiB)};
+  \foreach \i/\a/\t/\s in {0/000000/{LA32 space, 1\,MiB}/free, 1/040000/{PCM A}/img, 2/080000/{PCM B}/img,
+      3/100000/{tone RAM, 32\,KiB}/img, 4/110000/{EPROM 0000--1FFF}/img, 5/120000/{shadows, labels}/cell,
+      6/200000/{cards 0--63, 32\,KiB each}/img, 7/400000/{the cards' shadows}/cell,
+      8/600000/{staging area, 256\,KiB}/cell, 9/640000/free/free}
+    { \node[\s] (h\i) at (12.2,-0.6*\i) {\t}; \node[adr, anchor=west] at (h\i.east) {\ \a}; }
+  % ---- the flash CPU's loads at power-on (the slot store also written back by its saves)
+  \tikzset{ld/.style={-{Stealth[length=1.5mm]}, thin, accent}, sv/.style={{Stealth[length=1.5mm]}-{Stealth[length=1.5mm]}, thin, accent}}
+  \draw[ld] (f2.west) to[out=180, in=0] (b3.east);
+  \draw[ld] (f3.west) to[out=180, in=0] (b4.east);
+  \draw[ld] (f3.east) to[out=0, in=180] (h4.west);
+  \draw[ld] (f4.east) to[out=0, in=180] (h1.west);
+  \draw[ld] (f5.east) to[out=0, in=180] (h2.west);
+  \draw[sv] (f7.east) to[out=0, in=180] (h3.west);
+  \draw[sv] (f7.east) to[out=0, in=180] (h6.west);
+  \node[accent, align=center] at (6.2,-6.4)
+    {flash CPU: flash $\rightarrow$ block RAM through the CPU core's and mem\_eprom's second ports,\\flash
+     $\rightarrow$ HyperRAM through its third port; the saves write records back};
+\end{tikzpicture}

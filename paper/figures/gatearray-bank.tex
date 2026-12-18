@@ -1,0 +1,55 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The banked window 8000-BFFF: the decode of the tone RAM and the card from the CPU's port bits. Hand-drawn from the
+% D-550 service notes PDF 13 / 14 as traced in the firmware source's working record (private: "The card on paper") and
+% docs/system.md 3.1, 4.2: IC21b (74HC139) /G = IC28 pin 38 /ERAM, A = P0.7, B = P0.5; Y0 -> IC16c (inverter, R32
+% 10 k to ground) -> IC19b (74HC00 on the battery's +4.3 V) with /RESET -> IC24 /CE; A14 of IC24 and the "A14" pin
+% of IC27 = P0.6; /CS of IC27 = Y1. Banks 4-7 (P0.5 = 1) are the EPROM's (docs/firmware.md "Bank switching");
+% Y2 / Y3 traced on the 400 dpi scan of PDF 13 (overlays checked): Y3 (pin 9) -> IC18a pin 2; Y2 (pin 10)
+% -> IC18a pin 1 and IC20b pin 5; IC18a (74HC10, pin 13 = A15) -> IC18c (pins 9, 10 at +5 V) -> IC22 (MBM27C512) /CE pin 20;
+% IC20a-d (74HC00) -> IC20c pin 8 -> IC22 pin 27 (A14); IC22 pin 1 (A15) = CPU A15. /CE = A15 . Y2n . Y3n,
+% EPROM A14 = /A15 . A14 + A15 . Y2n: 0000-7FFF linear, Y2 -> 8000-BFFF, Y3 -> C000-FFFF.
+\begin{tikzpicture}[x=1cm, y=1cm,
+    gate/.style={chip, thin, minimum width=16mm, minimum height=9mm, font=\footnotesize\sffamily},
+    pin/.style={lbl, font=\scriptsize\sffamily\bfseries}]
+  \node[gate, minimum height=22mm, minimum width=28mm] (dec) at (3.0, 2.0) {IC21b\\74HC139};
+  \node[gate] (inv) at (6.2, 3.2) {IC16c\\[-1pt]\scriptsize inverter};
+  \node[gate] (nand) at (8.8, 3.2) {IC19b\\[-1pt]\scriptsize 74HC00, +4.3\,V};
+  \node[chip, minimum width=24mm] (ram) at (12.0, 3.2) {tone RAM IC24\\[-1pt]\scriptsize 32\,KiB, battery};
+  \node[chip, minimum width=24mm] (card) at (12.0, 0.9) {IC27 µPD65005\\[-1pt]\scriptsize card interface};
+  % inputs
+  \draw[ctl] (0, 3.4) node[pin, left] {/ERAM (IC28 pin 38)} -- (dec.west |- 0, 3.4) node[lbl, right] {/G};
+  \draw[ctl] (0, 2.4) node[pin, left] {P0.7} -- (dec.west |- 0, 2.4) node[lbl, right] {A};
+  \draw[ctl] (0, 1.4) node[pin, left] {P0.5} -- (dec.west |- 0, 1.4) node[lbl, right] {B};
+  % outputs
+  \draw[ctl] (dec.east |- 0, 3.2) node[lbl, left] {Y0} -- (inv.west);
+  \draw (5.2, 3.2) -- (5.2, 4.3) node[lbl, above] {R32 \SI{10}{\kilo\ohm} to ground};
+  \draw[ctl] (inv) -- (nand);
+  \draw[ctl] (8.0, 4.6) node[pin, above] {/RESET} -- (8.0, 3.5) -- (nand.west |- 0, 3.5);
+  \draw[ctl] (nand) -- node[lbl, above] {/CE} (ram);
+  \draw[ctl] (dec.east |- 0, 0.9) node[lbl, left] {Y1} -- node[lbl, above, pos=0.8] {/CS} (card.west);
+  % Y2 / Y3: the EPROM's enable and its A14
+  \node[gate] (g18) at (7.4, -1.05) {IC18a, c\\[-1pt]\scriptsize 74HC10};
+  \node[gate] (g20) at (7.4, -2.6) {IC20a--d\\[-1pt]\scriptsize 74HC00};
+  \node[chip, minimum width=24mm, minimum height=30mm] (rom) at (12.0, -1.8) {EPROM IC22\\[-1pt]\scriptsize 27C512};
+  \draw[ctl] (dec.east |- 0, 2.0) node[lbl, left] {Y3} -- (4.9, 2.0) -- (4.9, -1.05) -- (g18.west |- 0, -1.05);
+  \draw[ctl] (dec.east |- 0, 1.5) node[lbl, left] {Y2} -- (5.3, 1.5) -- (5.3, -2.9) -- (g20.west |- 0, -2.9);
+  \draw[ctl] (5.3, -1.35) -- (g18.west |- 0, -1.35);
+  \fill (5.3, -1.35) circle (1pt);
+  \draw[ctl] (0, -0.75) node[pin, left] {A15} -- (g18.west |- 0, -0.75);
+  \draw[ctl] (4.5, -0.75) -- (4.5, -2.3) -- (g20.west |- 0, -2.3);
+  \fill (4.5, -0.75) circle (1pt);
+  \fill (4.5, -2.3) circle (1pt);
+  \draw[ctl] (4.5, -2.3) -- (4.5, -3.6) -- (10.2, -3.6) -- (10.2, -3.1) -- (rom.west |- 0, -3.1) node[lbl, right] {A15};
+  \draw[ctl] (0, -2.6) node[pin, left] {A14} -- (g20.west |- 0, -2.6);
+  \draw[ctl] (g18.east) -- (rom.west |- g18.east) node[lbl, right] {/CE};
+  \draw[ctl] (g20.east) -- (rom.west |- g20.east) node[lbl, right] {A14};
+  \node[lbl, anchor=north, align=left] at (12.0, -3.45) {0000--7FFF: linear\\Y2: 8000--BFFF\\Y3: C000--FFFF};
+  % A14
+  \draw[ctl] (0, 0.0) node[pin, left] {P0.6} -- (10.2, 0.0) -- (10.2, 2.6) -- ([yshift=-6mm]ram.west);
+  \draw[ctl] (10.2, 0.6) -- (card.west |- 0, 0.6);
+  \node[lbl, anchor=south west] at (10.25, 1.7) {A14};
+  \fill (10.2, 0.6) circle (1pt);
+  % card
+  \draw[ctl, <->] (card.east) -- ++(1.2, 0) node[pin, right] {card: CA0--14, CD0--7, CST};
+\end{tikzpicture}

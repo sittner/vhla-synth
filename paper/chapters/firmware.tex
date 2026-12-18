@@ -1,0 +1,569 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{The firmware as evidence}
+\label{ch:firmware}
+
+The D-550's program knows how every chip on the board is meant to be used. It writes the \lathirtytwo, the reverb
+port and the chorus chip in a fixed order, waits for their answers, tolerates some delays and not others, and reads
+back what it expects to find. Read as a whole, it is the most complete description of the hardware that exists: not
+of how the chips work inside, but of what they must do for the instrument to run. It is also a specification of the
+clone in a stricter sense, because the clone runs the stock program unchanged (\cref{ch:clone}).
+
+The program is Roland's, and this chapter is about method only: how the code was obtained, how it was turned into a
+source that assembles to the original bytes, how that source was checked, and how it served as evidence for the
+hardware. Its content appears in words, as behaviour (an input and what follows from it), never as code, labels,
+addresses, tables or texts. The reconstructed source itself is not published. Its public form is an annotation that
+holds only what is ours (names, comments, the structure) and rebuilds the source from the reader's own images; a
+patched version of the program that adds functions of ours is built from it. Both are described after the source's
+checks.
+
+\section{Getting the code}
+\label{sec:fw-code}
+
+The program lives in two places: a \SI{64}{KiB} EPROM in a socket (IC22), which can be read with any programmer, and
+the \SI{8}{KiB} mask ROM inside the CPU, which cannot. The CPU starts in its mask ROM; the mask ROM's reset code
+enters the EPROM through a table of jumps, and the EPROM's main program calls back into routines of the mask ROM for
+the sound engine. Neither half runs without the other.
+
+\paragraph{The first reading, and why it was wrong.} The EPROM is \SI{64}{KiB}, but the CPU sees only its upper
+\SI{56}{KiB} while the mask ROM is enabled; its lowest \SI{8}{KiB} are hidden behind the mask ROM. The obvious first
+reading was that these \SI{8}{KiB} were a copy of the mask ROM. The main program contradicted it: it calls thirteen
+entry points in the low \SI{8}{KiB}, and several of them land, in the EPROM's copy, on bytes that are not the start of
+any sensible instruction, one on an illegal opcode.
+The mask ROM is therefore a different program, and a dump of it was needed.
+
+\paragraph{MAME's dump, adopted on fit.} MAME \cite{mame} lists the D-550's CPU as not dumped, but it has a dump of
+the same mask part from a D-50 main board. It fitted the D-550's EPROM in every place it could be tested: the reset
+vector enters the EPROM's jump table, the other interrupt vectors point at its slots one by one, and every call from
+the EPROM into the low area lands on the start of real code. The emulator used it from the start. The first job of our monitor EPROM (\cref{sec:monitor}) settled the question of provenance: the mask ROM read
+from the instrument's own CPU, in two passes, was identical to MAME's. A
+simpler dumper that sends the mask ROM out of MIDI without listening had been written before the monitor existed; it
+was kept as a fallback and never needed.
+
+\paragraph{The tools had to be fixed first.} Two third-party tools carry the work: MAME's disassembler for the CPU
+family, built on its own, and the macro assembler AS (ASL) \cite{asl}. Both had faults that only a byte-exact round
+trip shows. The disassembler swapped a pair of branch conditions and crashed on one operand form; both were fixed
+locally (two more of its faults came out later on the chip, four in all: \cref{tab:emu-mame}). The assembler's encodings for this CPU were wrong in several
+families of instructions: register pairs were coded by their number instead of the manual's code table, word
+immediates of three arithmetic instructions came out one byte short, the two nibble rotates were swapped, the
+byte forms of a memory-to-memory instruction got the word opcode, and a register written by number lost its general
+form. Each fault was fixed in the vendored assembler with a test that compares its output with the disassembler, now
+\num{655} instruction forms in one file. One fix taught a
+lesson of its own: an earlier patch had added two memory moves of the µPD78312\emph{A}, which the µPD78312 does not
+have \cite{nec-upd78312a-um}, and the assembler reached for them silently; a test program of ours for the clone
+failed because one such instruction left a register unloaded. The assembler now refuses them, and the refusal is tested.
+
+\Cref{fig:fw-pipeline} shows the pipeline that came out of this: the two images go through the disassembler and a
+tracer into a generated source; the source is then kept by hand and checked against the images on every change.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/firmware-pipeline}}
+  \caption{From the two images to a checked source. The tracer reaches code from the CPU's vectors alone; the
+  emulator's coverage runs check its result. After the freeze the source is kept by hand: every change is assembled
+  and compared byte by byte with both images, padded builds test that every address is a symbol (with emulator
+  runs until the freeze, statically since), and the firmware's conversions, restated as programs, are compared with
+  emulator runs.}
+  \label{fig:fw-pipeline}
+\end{figure}
+\src{docs/firmware.md "Structure (D-550 v1.02)", "Tools"; fw/remon/README.md; fw/irom\_dump/README.md, "Assembler";
+asm/test78k3/aform\_fail.txt.}
+
+\section{The reconstructed source and its checks}
+\label{sec:fw-source}
+
+The goal was set before the work: the whole firmware as commented assembler source that assembles to the original
+images and can be changed. \enquote{Whole} was defined by seven conditions: the source is the truth (a check
+assembles it and compares every byte with the images); every byte is classified (instruction, table, text or fill,
+nothing unexplained); every address is a symbol, so that code can move; every routine has a header; a document
+describes the program on top; every comment says how it is known (read from the code, seen in the emulator, seen on
+the chip, or open); and the older version and the EPROM's hidden \SI{8}{KiB} are explained as well. The reason was
+the project's, not the clone's: the clone runs the original bytes and needs no source. The source was wanted to
+understand the machine.
+
+\paragraph{A round trip proves little.} The first source was written from the tracer's output, assembled and
+compared: zero bytes differed in either image. That result says nothing about whether a byte was read as code or as
+data, because a table disassembled as instructions reassembles to the same bytes. The tracer was in fact wrong in
+both directions. It read the CPU's vector table as code, and a jump table of unknown length ran on into a text and
+traced the text as instructions. And it missed code: only \SI{3.1}{KiB} of the mask ROM was found as code, although
+the \lathirtytwo{} driver lies there.
+
+\paragraph{The manual before the tool.} The second attempt started from what the CPU's manual says about every
+way control can leave the straight path: the vector table, the table for one-byte calls, the register banks with
+their stored entry addresses, and the full list of branch forms \cite{nec-upd78312a-um}. Each wrong case was then
+traced to its cause by hand. The tracer had taken every word of the vector area as an entry, including words the
+manual assigns to no source. It had followed a bank switch only along a straight run and forgot it at every branch
+target, so the call into the voice loop in a switched bank went to the wrong bank, and the mask-ROM driver that this
+loop calls stayed hidden; one cause, two symptoms. Tables of unknown length were bounded by the order in which things
+happened to be discovered. The rewritten tracer starts from the nineteen vectors the manual defines and from nothing
+else, keeps the bank bits as a data-flow state merged at joins, reads a table one word per round after everything
+else is traced, and probes every target before it follows it. The mask-ROM code it finds grew from \num{3094} to
+\num{5290} bytes, and all of it is reached from the manual's vectors: no entry had to be taken from the emulator.
+
+The emulator provides the independent check: a set of coverage runs (power-on, playing, program changes, every panel
+key and page, the bulk transfers, the memory card, the service modes, faulty MIDI input) records every address the
+CPU executes, and every executed address must be the start of an instruction in the source. The set grew to
+\num{42} runs, and on all of them no executed address lies outside the traced code.
+
+\paragraph{The firmware pointing at the board.} One branch the new tracer refused to follow: a power-on path, taken
+when a certain key is held, drives a port bit low and jumps to an address where the mask ROM has a table, not code.
+The EPROM's hidden low \SI{8}{KiB}, however, has a clean entry at exactly that address. The firmware thus implied that
+the port bit switches the mask ROM off. The schematic confirmed it: that port pin and the CPU's /EA input are one net
+with a pull-up \cite{roland-d550-sn}. The hidden \SI{8}{KiB} are a program of their own, the \enquote{L.A. Chip Test}
+mode of the service notes, entered only this way. Here the firmware decided a question of the board before anyone
+looked at the board for it.
+
+\paragraph{Every address a symbol, and the shift test.} A source can only be changed if no address is written as a
+number. Next, every operand that is an address was made a symbol: SFRs by NEC's names, RAM and I/O by
+generated names, ROM pointers in immediates and tables as labels with their bank. Whether an immediate is an address
+or a number was decided by following the pointer back from every place where it is used as one (through register
+copies, additions, the stack, RAM cells and subroutines) and accepting a value as the base only if nothing else could
+be; \num{3041} operands became symbols and \num{280} stayed numbers, each with its reason in the tracer's report.
+
+The shift test checks the result. It inserts $N$ bytes of padding in front of a label and removes as many from the
+end of the region's last fill. The build is checked statically: with the padding taken out, it must equal the
+original except for words that grew by $N$, and the words that move must be exactly those of a stored reference.
+Until the freeze it was also run: the coverage scripts played into the emulator, and the \lathirtytwo{} writes, the
+display, MIDI out and the effect-chip writes were compared with the original's, time stamps included. A padding place at the start of a region
+finds an address left as a number where a run passes through it; a place in the middle finds a label that stands on
+the wrong thing, and found one, an index base that pointed into an instruction. The test also found a property of the
+program that no reading had suggested: the firmware reads bytes of its own mask-ROM code, indexed by a running timer,
+as random numbers. Those bytes are therefore behaviour, and a build that changes them is compared against a control
+build with the same change. After this the generated source was frozen and has been kept by hand since.
+
+\paragraph{Commenting, with checks that can fail.} The source was then commented range by range: a header
+per routine (purpose, inputs, outputs, registers changed, callers, the runs that execute it), a name once its job was
+understood and not before, and an evidence mark on every comment. Every step of the work started and ended with
+the byte compare. Its other checks were tools, not reviews: every address quoted in a comment against the listing, every
+statement about runs against the coverage files, every name against its definitions, the interface between mask ROM
+and EPROM as a generated table, the RAM map with every cell's writers and readers. Where the firmware converts
+something, the conversion was restated as a program and compared with the emulator: tone parameters to
+\lathirtytwo{} words, effect parameters to the reverb and chorus words (\num{23752} words at \num{105} check points),
+the panel's key matrix, the writers of the tone memory. Each of these checks carries planted faults that it must find.
+Faults, oddities and departures from Roland's documents went into one findings list, never into a patch of the
+source (\cref{sec:fw-bugs}).
+
+The run-time half of the shift test was made once more on the final source, with the emulator in its fast mode
+(\cref{sec:emu-cycle}): six places, every log equal, \SI{37}{min}. It has been retired since. Its purpose, every
+address a symbol, was reached at the freeze, and a later edit is checked by the static half, which takes seconds.
+
+\Cref{fig:fw-classes} shows the final state. No byte of either image is left \enquote{not yet read}. Of the
+\num{26633} bytes of instructions the tracer reaches, \num{26052} (\SI{97.8}{\percent}) were executed in at least one
+coverage run. The instructions that nothing reaches are mostly in the chip-test program, which holds a copy of part of
+the mask ROM's sound engine that nothing calls.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[xbar stacked, width=0.9\linewidth, height=52mm, bar width=4.5mm, xmin=0, xmax=25,
+        ytick=data, yticklabels from table={data/firmware-classes.csv}{region}, y dir=reverse,
+        xlabel={KiB}, legend style={font=\scriptsize, draw=none, at={(0.5,-0.32)}, anchor=north, legend columns=3},
+        legend cell align=left, tick label style={font=\scriptsize}, label style={font=\footnotesize},
+        enlarge y limits=0.15]
+      \addplot[fill=accent, draw=none] table[x expr=\thisrow{executed}/1024, y=n, comment chars={\#}] {data/firmware-classes.csv};
+      \addlegendentry{instructions, executed in a run}
+      \addplot[fill=accent!45, draw=none] table[x expr=(\thisrow{instructions}-\thisrow{executed})/1024, y=n, comment chars={\#}] {data/firmware-classes.csv};
+      \addlegendentry{instructions, reached, not executed}
+      \addplot[fill=accent2!70, draw=none] table[x expr=\thisrow{unreached}/1024, y=n, comment chars={\#}] {data/firmware-classes.csv};
+      \addlegendentry{instructions nothing reaches}
+      \addplot[fill=gray!45, draw=none] table[x expr=\thisrow{explained}/1024, y=n, comment chars={\#}] {data/firmware-classes.csv};
+      \addlegendentry{tables and data, explained}
+      \addplot[fill=faint, draw=none] table[x expr=\thisrow{fill}/1024, y=n, comment chars={\#}] {data/firmware-classes.csv};
+      \addlegendentry{fill}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{The reconstructed source of the D-550's program (v1.02) by class of byte and region: the CPU's mask ROM,
+  the EPROM's fixed area and its two switched banks, and the chip-test program in the EPROM's hidden low
+  \SI{8}{KiB}. No byte is left unread. Counts from the source's listing and the 42 emulator coverage runs, made by
+  our source tool (\texttt{fwsrc.py stats}).}
+  \label{fig:fw-classes}
+\end{figure}
+\src{docs/firmware.md "Structure", "Tools"; docs/checks.md "Retired" (check-fw-shift), "The firmware source work"
+(check-fw-shift-static, check-fw-cov); docs/firmware-ram.md; docs/firmware-sfr-use.md "How this was made"; private:
+the firmware source's working record (its introduction, the rules, the decisions, the state after each step, the
+run-time pass: fast mode, 37 min 25 s) and the briefs of its steps.}
+
+\section{A firmware annotated and patched in public}
+\label{sec:fw-public}
+
+The reconstructed source holds Roland's program, and we decided that it is never passed on. The work on it is
+another matter: the names, the routine headers, the comments with their evidence marks, the structure into regions
+and the symbol file are ours, and they are what makes the program readable. A second goal followed from the clone:
+functions of our own in the firmware, written as a change of the source and published as such. Both needed a form
+in which our part can be shown, and the program cannot.
+
+\paragraph{The rule: references, names and nothing from the image.} The public form is an \emph{annotation}: one
+item per line of the source, and every item is one of two kinds. A line that is ours as a whole (a comment, a blank
+line, a label, an assembler directive, a symbol definition) is stored as it is. A line that holds bytes of the program
+is stored as a \emph{reference} into the reader's image: a view of the address space, the address there and the
+length, plus the line's trailing comment, which is ours. We decided on the strict level of this rule: no mnemonic and
+no number from the image is stored, not even as a template with blanks to fill, because a sequence of mnemonics is
+the program. Tables and texts of the program are references too; their content comes from the image.
+
+A plain disassembly of the referenced bytes is not yet our source: our source writes a name where the disassembler
+writes a number. Every instruction therefore has a fixed \emph{default rendering}, the disassembler's text in one
+form, and the item stores only how our line departs from it, per operand (\cref{fig:fw-public-item}). An
+\emph{override} names an operand and gives either an expression that contains one of our symbols, or a number form
+(decimal, or hexadecimal with an offset) that again stores no number. The default form was chosen by measuring: with
+the operands written as the disassembler prints them, \num{8628} of the \num{13467} instruction lines need no
+override at all; a lower-case form would have needed one on \num{2964} more lines. The reference doubles as the item's
+identity, which the patches below use as their anchor.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{0.92\linewidth}{!}{\input{figures/firmware-public-item}}
+  \caption{One instruction line of the source and the annotation item it is generated from, schematic (every field a
+  placeholder). The mnemonic and the operands left as they are come from the reader's image through the disassembler;
+  the item stores the reference, our names for operands and our comment. A name is accepted only if it evaluates, in
+  the original layout, to the number the bytes hold.}
+  \label{fig:fw-public-item}
+\end{figure}
+
+\paragraph{The source rebuilt from the reader's images.} A generator takes the two images and the annotation and
+writes the commented source (\cref{fig:fw-public-flow}, top row). It accepts only the images the annotation was made
+for, identified by their hashes; any other image is refused by name. It then checks the annotation against the bytes
+and stops at the first item that does not fit: the items must cover every byte of every view exactly once, a
+reference must be exactly one instruction of the stated length, an override must name an operand the instruction has,
+and every name must evaluate, in the original layout, to the value in the bytes. The last condition makes the names
+trustworthy: a wrong image or a wrong name cannot slip through as a source that happens to assemble. The result is
+text-identical to the source we keep, which the stored hashes of the generated files show, and it assembles back to
+the reader's images byte for byte. Because every address in the source is a symbol (\cref{sec:fw-source}), the
+generated source can be changed and moved like the original.
+
+The direction from our source to the annotation runs only in the private repository: a tool reads the hand-kept source
+and the assembler's listing, compares each line with the default rendering of its bytes and stores the difference.
+The source stays the only file anybody edits; the annotation is derived from it and never edited by hand. One check
+holds the two together: the annotation must equal a fresh derivation, the generator must give the source
+text-identically, the result must assemble to the images, and a leak check must pass (below). A second check renders
+every instruction of the annotation in its default form, assembles it alone and compares the bytes; it found one
+fault of the renderer, the name of a status flag in the bit instructions, now fixed. Four instruction forms are known
+whose default text does not assemble back (two operations with two encodings each that the disassembler prints
+alike, and two texts the assembler refuses); none of them occurs in the program's code, which the render check confirms on every run.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/firmware-public-flow}}
+  \caption{The public form at work. Top: the reader's images and our annotation give the annotated source, which
+  assembles to the images (the hashes of both are stored). Middle: an edited source becomes a patch, anchored by the
+  annotation's item identities; the leak guard turns copies of the original into references or refuses the patch.
+  Bottom: a patch is carried onto a changed annotation, or refused with nothing written. The private direction (the
+  hand-kept source to the annotation) is not drawn.}
+  \label{fig:fw-public-flow}
+\end{figure}
+
+\paragraph{Patches anchored by item identities.} A change of the firmware is written as an edit of the generated
+source and turned into a patch by a second tool (\cref{fig:fw-public-flow}, middle row). The tool compares the edited
+source with the generated one line by line. An unchanged line keeps its item; a changed line of the program stays a
+reference with new overrides where only its operands or their form changed; everything else the edit adds is literal
+text, our own code. The patch is a list of operations, insert after, insert before, replace a range, remove a range,
+each anchored by item identities and never by a line number or by context text. A comment line has the identity
+\enquote{the $k$-th text line in front of the byte item $N$}, and a line a patch adds gets an identity of its own, so
+that a later patch can be built on it. A patch names its base (an annotation or another patch, by hash) and stores the
+hashes of the source files it gives and of the images they assemble to; a stale patch is therefore named by the check
+that regenerates every patch, not discovered by a wrong build. Two patches on one base that touch the same item are
+refused.
+
+\paragraph{The leak guard.} The literal lines of a patch are ours by intention but not by construction: code copied
+from the program and pasted back would bring Roland's program into the patch. The tool guards against this in two
+steps. First, an exact copy of a run of original lines (four or more instructions, or any data line) is written as
+references to the original, which is what it is. Second, after the patched source has been assembled, the guard looks
+at what is left and refuses the patch, writing nothing, if it finds one of four forms of a copy: four or more literal
+instructions in a row that disassemble like a run of the original, with addresses masked; three and three
+instructions copied from one original run with one line between them changed, inserted or left out; eight or more
+bytes of literal data lines, not all of one value, that occur in an image (a table, or code written as bytes); and a
+comment that quotes four or more instructions, or four or more comment lines in a row written as instructions. A run
+that the guard flags but that is not a copy is accepted by name only, and the patch keeps a line that says so, which
+a later check reads again. The thresholds were chosen against our own code. A looser first rule, three of four
+instructions alike in any window, flagged \num{58} places in the patched firmware's own code that were no copies; the
+three-and-three form flags none of them.
+
+\paragraph{Carrying a patch over a changed annotation.} The source keeps changing, as comments are improved and
+routines renamed, and every change gives a new annotation. A patch made against the old one is then stale. The
+rebase tool makes the same change on the new annotation, or refuses and writes nothing, for all patches in one run
+(\cref{fig:fw-public-flow}, bottom row). It finds the old annotation by the hash in the patch's base line, from a
+local copy that the patch tool keeps or from the repository's history; if it is not found, the rebase is refused.
+Renames are followed: a symbol of the old annotation that is gone, where a new symbol has the same value, is taken as
+renamed only if the source's rename record says so or the user confirms it by hand; a rename that only the equal value
+suggests is refused. The three texts (old annotation, new annotation, old annotation with the patch) are then merged
+line by line with a conflict rule of items, not of adjacent lines: a range the patch replaces or removes conflicts with
+any change inside it, and an insertion conflicts with a change of its anchor or with an insertion at the same place.
+A plain three-way text merge had reported a false conflict where a data block right behind an insertion was re-read as
+code, and had merged a rename without a word, leaving the patch's line with a name the new annotation no longer had. The
+merged tree goes through the patch tool again, which gives the new anchors, the new hashes and the leak guard. Two
+invariants close the step, and the tool refuses if either fails: the patch's own change, as removed and added lines,
+is the same before and after (renames applied), and the rebased patch assembles to the same images as the old one.
+A good rebase may now and then be refused by the first invariant; we decided that this is the safe side to err on.
+
+\paragraph{What the rule does not hold by itself.} The leak check that guards the annotation judges the form of a
+line: every literal line must be a comment, a blank line, a label, a symbol or macro definition or a directive, and
+every override expression must contain a symbol. It cannot judge what a comment says. A comment is ours, but it can
+restate the values of the table it stands beside, quote a text the program shows, or cite an instruction as the fact
+that proves a statement. A report counts the comments that quote four or more instructions in a row, with the same
+threshold as the leak guard. We decided where the line runs for the annotation: comments that restate a table's
+values, and the one longer quote of instructions, are rewritten in words before the annotation is published; a single
+cited instruction, a restated constant and a quoted display text in a comment stay. Addresses (the names that carry an
+address, the address definitions of the symbol file) count as references and as facts of the interface, not as
+Roland's content. This document draws a stricter line of its own and holds none of them.
+\src{fw/ann/README.md (the item format, the overrides, the known faults, "What this folder does not contain",
+"Patches", "Rebasing a patch onto a changed annotation"); model/tools/fwann.py (docstring; LEAK\_RUN = 4, LEAK\_DATA = 8;
+leak\_guard\_part2, comment\_copies, leak\_lines, rename\_map, rebase; the refusing leak guard, the 3 + 3 form: 58 false
+hits of the 3-of-4 window on the patched firmware, none of it); fw/ann/*.ann (8628 of 13467 without override, 2964
+more in lower case, recounted); docs/checks.md level 2 (check-fw-ann, check-fw-patches); private: the annotation's
+design records (the plain merge's cases, the render check, PSWL.0), the project's status record (level C; the
+decisions on the table comments, the quote and the addresses; a refused good rebase accepted), the plan of the split,
+5.4 (the comments that stay), the brief of the annotation ("The design").}
+
+\subsection*{The worked case: the patched firmware SI1}
+
+The clone keeps the memory card's 64 cards in its flash and mounts one at a time (\cref{ch:nvram}); the stock
+firmware knows only the one card it sees. The patched firmware SI1 adds what is needed to use the others from the
+instrument and over MIDI. Everything it asks of the flash goes as a command over the channel to the flash CPU, the
+same channel the boot ROM uses (\cref{sec:clone-boot,ch:nvram}). It has no part in saving the battery RAM: the stock
+firmware's writes are saved without any help from it.
+
+\paragraph{What it does.} On the play page, holding CARD and pressing the arrow keys steps a card index from 0 to 63
+by one or by ten; the display shows the index and that card's 16-character label. When CARD is released the card is
+switched if the index changed; CARD pressed and released alone does what it does in the stock firmware, and so does
+CARD on every other page. EDIT while CARD is held opens the shown card's label in the firmware's own name editor;
+ENTER stores the label, EXIT cancels. SHIFT with ENTER marks a card read-only or writable again, and COPY asks whether
+to enter the loader, which ENTER confirms: the flash CPU saves what is pending and restarts the main CPU into the boot
+ROM's loader. A switch changes only the mounted card. The edit buffer and the sound stay as they are, as when a card
+is pulled on the original.
+
+Over MIDI SI1 answers system exclusive messages of our own, which the stock firmware drops, in the same format as the
+loader's, so that one host tool speaks to the unit in both modes: select a card, read a card's label and flags, set a
+label, set the flags, reset a card, save everything now, enter the loader, and a greeting that answers with the
+firmware's version. The loader's own commands are answered as refused in this mode, a message with a wrong check or
+length with an error code. We decided that these messages are taken whatever the instrument's setting for exclusive
+messages is, so that the unit stays reachable, for the loader in particular. The version display that the instrument
+shows when EDIT is held at power-on reads \enquote{D-550 V1.02+SI1}, and the greeting answers the same text; the
+start-up banner is unchanged.
+
+\paragraph{The rules it keeps.} We decided its assurance before the design: a card is never lost or damaged, which is
+the flash CPU's guarantee and needs nothing from the firmware; MIDI and the sound are never stalled by more than one
+pass of the main loop; how long a switch takes does not matter. The firmware therefore never waits for the channel
+in a loop. Once per pass of the main loop it reads the channel's status once; when the channel is free it takes the
+result of the command it wrote and writes the next one, the panel's before the MIDI one. An idle pass costs one
+comparison and one branch. Where the stock firmware decides a case, SI1 follows it: with the label editor open, a
+program change over MIDI is ignored and a parameter message goes into the patch, as with the stock name editor open,
+and our own label command for the card being edited is taken into the editor as a parameter message into the edited
+name is.
+
+\paragraph{How it is built.} SI1 is a patch in the form above. The stock program is changed in nine places of one
+instruction each, which hand control to our code, and in its version text; our code and our display texts sit in
+areas the program leaves free, our state in memory it does not use. Where the places are is written in the code's
+comments, not here. The leak guard accepts one run by name: the version text,
+which repeats the stock text it extends. The guard also shaped the code. Its first form flagged our own runs of
+absolute memory accesses as copies, since with addresses masked one such run looks like another; the code was
+rewritten to address its state relative to a base register, which is also shorter.
+
+\paragraph{How it was tested.} The tests run the whole instrument as the clone runs it, in software: the emulator,
+unchanged, joined with the flash CPU's real program in its host build, so that the boot ROM, the load from the flash,
+the card window and the command channel are the programs of the clone and not stand-ins
+(\cref{ch:emulator,ch:nvram}). Each test is a short run from power-on with keys and MIDI in, judged on the display,
+MIDI out, the log of the channel (every command written and taken, every status read) and the passes of the main
+loop. Ten groups cover the panel, a switch while a card patch sounds, the label editor, the read-only mark, every
+MIDI command with its malformed forms, commands that cross each other, the loader's entry, the stall, the version, and
+the label editor while MIDI comes in; an eleventh follows below. The stall was measured on a switch
+that has to wait \SI{230}{ms} for the flash CPU to save the previous card has its longest main-loop pass at
+\SI{14.7}{ms}, the pass that draws the page at its end, against \SI{64.8}{ms} for the stock firmware's own card
+function, a patch load. Six planted faults are each caught by the test meant for them, among them a wait for the
+channel in a loop, which stretches the longest pass to \SI{243}{ms}.
+
+A further group asks whether SI1 leaves the stock behaviour alone where it is not used: five of the stock firmware's
+coverage runs (program changes, parameter edits and requests over MIDI, a bulk load, a bulk dump, playing), played
+with SI1. An exact equality of the \lathirtytwo{} writes cannot hold, because any code in the main loop
+moves the timing of its passes, and some registers receive other intermediate values when only the timing moves. The
+test therefore compares MIDI out byte for byte and, register by register, the sequence of values written; the
+registers whose values follow the timing are found by the stock firmware itself, in the same runs with the timer's
+phase moved to three other positions, and named. All \num{121} checks of the eleven groups pass on the final
+patch.
+
+SI1's image was written into the board's flash through the loader, with the mask ROM unchanged, and its MIDI commands
+were checked again on the board; a check of the panel on the board is still open. The stock firmware runs on the clone
+as before, and with it the command channel belongs to the boot ROM alone: SI1 is an option, not a condition of the
+clone.
+\src{fw/patches/README.md (si1.patch: the panel, the channel, the SysEx, "Measured", "Tests", "What (j) can say";
+the accepted run main.asm:text\_version); docs/system.md 7.4.2 "The firmware", "The patched firmware's design",
+"Decided after the build"; model/sys/si1\_test.py (docstring: groups (a)-(k), the six plants); model/sys/d550sys.cpp
+(header); fw/cov/runs.txt and si1\_test.py J\_RUNS (the five runs of (j)); private: the patched firmware's design
+records (the harness, the cell addressing, the stall, the three timer phases; the MIDI commands), the plan of the
+split, 11 and 11.2 (check-fw-si1 PASS, 121 checks; the panel check on the board open), the project's status record
+(written to the board through the loader, MIDI commands checked).}
+
+\section{What the firmware does, and its bugs}
+\label{sec:fw-bugs}
+
+The document built on the source describes the program by subsystem: one free-running main loop and seven interrupt
+handlers; a MIDI parser with a receive ring; a voice assignment that keeps free voices in a queue per group and never
+steals a sounding voice; the effect chips driven by small state machines that send only changed words; the panel's key
+scan, pages and edit logic; and the memory with its card and bank switching. For this project two
+products of that reading mattered more than the description.
+
+\paragraph{What the firmware requires of the hardware.} For each peripheral the reading produced a table of
+requirements, one row per rule, each with the instruction that makes it true and an emulator run in which it was
+seen: thirteen rows for the reverb port, five for the chorus chip, seven for the display, six for the panel, fourteen
+for the memory card, twelve writers of the tone memory. Some rows say what the hardware may do freely (the reverb port
+may answer as fast or as slowly as it likes; nothing but time depends on it); others are hard limits (a word sent to
+the reverb port that is never answered stops the main loop for good, because the firmware waits without a time-out).
+These tables became the specification of the clone's board logic, and several of their \enquote{only the bench can
+say} columns were answered by the gate-array bench round (\cref{ch:gatearray}).
+
+\paragraph{Findings.} Everything wrong or strange in the code went into one list with four kinds of entry. A
+\emph{bug} needs evidence: the code read by hand and, where a run can show it, the wrong behaviour in the emulator or
+on the instrument; it says what the code does, what it evidently should do, and who would notice. A \emph{suspect}
+looks wrong and says what is missing for a verdict. An \emph{oddity} works but depends on something one would not
+expect. A \emph{difference} is a place where the code does what Roland's MIDI implementation documents do not say, or
+say otherwise \cite{roland-d50-midi,roland-d550-om}. The final list has \num{14} bugs, \num{59} oddities and
+\num{15} differences; of the eight suspects raised, three turned out to be oddities, one a bug, and four are still
+without a verdict. Examples of bugs, as behaviour: the key-follow of the filter-envelope depth lets through a key
+term that should have been limited, so a soft note high on the keyboard gets the deepest filter envelope instead of
+none; at its largest setting the time key-follow of the amplitude envelope shortens the attack by a constant instead
+of by the key, so the attack follows the key less than at the setting below; after a mode message in the split key mode the
+basic channel's bend value is restored into the wrong one of nine bend values; a bulk request whose size is a multiple
+of 256 bytes is dropped without an answer; the first PCM wave plays only half of its length in v1.02 (it is full
+length in the older v1.01 and in the D-50's program). The clone reproduces all of them when it runs the stock program,
+which it runs unchanged. The patched version adds functions of ours; it is not a correction of these findings.
+
+\paragraph{The bugs on the instrument.} A bug found in the emulator is a statement about the emulator until the
+instrument shows it. One bench round took the findings that need only MIDI and audio: the stock firmware in the
+instrument, each finding's MIDI script played to it and, unchanged, to the emulator, and both recordings through the
+same analysis. The tone was a single sawtooth partial with the filter open and no modulation or effects; its pitch on
+the instrument matched the emulator's within \SI{0.02}{\percent}. \Cref{tab:fw-bench} lists the results.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}>{\raggedright\arraybackslash}p{0.34\linewidth}>{\raggedright\arraybackslash}p{0.26\linewidth}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.12\linewidth}@{}}
+    \toprule
+    finding (behaviour) & instrument & emulator & verdict \\
+    \midrule
+    filter-envelope depth at the top key, velocities 1--9 & a \SI{4.2}{kHz} line at \SI{-38}{dB}, \SI{-78}{dB} at
+      12 & the same step & confirmed \\
+    amplitude attack with time key-follow 0--4 & \num{229}, \num{176}, \num{134}, \num{80}, \SI{168}{ms} &
+      \num{227}, \num{174}, \num{132}, \num{79}, \SI{167}{ms} & confirmed \\
+    pitch envelope at a note start (\cref{fig:fw-penv}) & 8 of 700 notes begin from the previous note's envelope &
+      13 of 700 & confirmed \\
+    bend after a mode message, split mode & lower 0, upper $+1.98$ semitones (the reverse is right) & the same & confirmed \\
+    data entry after an undocumented parameter number & ignored & ignored & confirmed \\
+    all notes off with omni on or in mono mode & the note lasts to its note off & the same & confirmed \\
+    parameter message with a wrong checksum & stored & stored & confirmed \\
+    interval between the two messages of a parameter answer & \SI{5.4}{ms} & \SI{6.7}{ms} (fast mode
+      \SI{1.4}{ms}) & finding corrected \\
+    \bottomrule
+  \end{tabular}
+  \caption{Firmware findings played to the instrument and to the emulator with the same MIDI scripts (bench round
+  before the scope bench closed; the pitch-envelope counts of the emulator from a rerun of the same scripts for
+  \cref{fig:fw-penv}). Further items of the round, taken by hand at the panel, confirmed three more bugs and
+  three more differences.}
+  \label{tab:fw-bench}
+\end{table}
+
+One finding was wrong. Read from the code and timed in the emulator's fast mode, the two messages that answer a
+parameter request followed each other with no pause worth the name; the instrument showed \SI{5.4}{ms}. The
+emulator's cycle mode, which is fitted to the CPU's bus captures and is no more than that (\cref{sec:emu-cycle}),
+gave \SI{6.7}{ms}: the fast mode's error was the larger one. The rule that
+followed: a time that decides a statement comes from a cycle-mode run, and the bench tool runs the emulator in that mode
+by default.
+
+The pitch-envelope bug shows best what the instrument adds (\cref{fig:fw-penv}). The note-start code marks a voice's
+pitch envelope as running before it has set up the new envelope; a timer tick that falls into that window of a few
+tenths of a millisecond advances the new note's envelope towards the previous note's end level, and the note begins
+there instead of at its start level. It was found by reading the code, hit on purpose in the emulator by placing notes
+at chosen times after the tick, and then shown on the instrument by playing hundreds of notes on a walking phase
+against the tick. Which notes are hit depends on the exact phase, so the counts differ between instrument and emulator;
+the effect, a start more than an octave below the intended pitch, is the same.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}
+    \begin{axis}[name=ins, width=0.5\linewidth, height=50mm, xmin=-10, xmax=710, ymin=-14, ymax=15,
+        ytick={-12,-7,0,12}, xlabel={note}, ylabel={first \SI{20}{ms}, semitones re C4}, grid=major,
+        grid style={faint}, tick label style={font=\scriptsize}, label style={font=\footnotesize},
+        title={\footnotesize (a) instrument}]
+      \addplot[only marks, mark=*, mark size=0.6pt, accent]
+        table[x expr=\thisrow{n}+300*(\thisrow{set}-1), y=st1, comment chars={\#},
+              restrict expr to domain={\thisrow{src}}{0:0}] {data/firmware-penv.csv};
+    \end{axis}
+    \begin{axis}[at={(ins.east)}, anchor=west, xshift=6mm, width=0.5\linewidth, height=50mm, xmin=-10, xmax=710,
+        ymin=-14, ymax=15, ytick={-12,-7,0,12}, yticklabels={}, xlabel={note}, grid=major, grid style={faint},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize},
+        title={\footnotesize (b) emulator, same scripts}]
+      \addplot[only marks, mark=*, mark size=0.6pt, accent2]
+        table[x expr=\thisrow{n}+300*(\thisrow{set}-1), y=st1, comment chars={\#},
+              restrict expr to domain={\thisrow{src}}{1:1}] {data/firmware-penv.csv};
+    \end{axis}
+  \end{tikzpicture}}
+  \caption{The pitch-envelope bug measured: the pitch of the first \SI{20}{ms} of each note, 300 notes \SI{200.3}{ms} apart and 400
+  notes \SI{150.7}{ms} apart, on a test tone whose pitch envelope holds an octave above the key and ends an octave
+  below it. Every note should begin at $+12$. (a) The instrument, stock firmware, recorded in the firmware bench round;
+  (b) the emulator in its cycle mode, the same MIDI scripts. The low points are notes that began from the previous
+  note's envelope: 8 of 700 in (a), 13 of 700 in (b). The one note at 0 in (b) is the first note of a voice: the
+  tick fell into the same window, but there was no previous note, so it began from the envelope's cleared state; it is
+  not counted.}
+  \label{fig:fw-penv}
+\end{figure}
+
+The round had a cost worth recording. Between two runs the instrument's firmware ran away; with the stock program the
+runaway, probably a stack walking down through the address space, overwrote half of the internal patch memory with
+zeros, which a dump taken before the next test revealed. The two interrupt slots the firmware leaves empty are the
+likely entry; we suspected a probe lead as the trigger; the cause was not found. The patch memory was restored from a bank file and
+verified byte for byte, and the rule since then is to dump the memory before a bench test with the stock firmware.
+
+When the source was finished, every open mark in it was classed: why it stays open, or which bench item would decide
+it. Only two items needed the instrument, both MIDI and audio; both were taken and decided before the bench was taken
+down.
+\src{docs/firmware.md "What the firmware requires of IC28, the reverb chip and the chorus chip", "What the firmware
+requires of the panel port, the LEDs and the LCD send", "The table of writers", "What the firmware requires of the
+card and of IC27", "MIDI in", "Voices", "The effect chips", "Tone parameter → LA32 word"; docs/system.md;
+docs/firmware-findings.md "Rules", "Bugs", "Suspects", "Differences to Roland's MIDI implementation"; capture set
+2026-11-27/fwbench; private: the firmware source's working record ("Bench round for the firmware findings", "What the
+round says about the emulator's times"), the firmware bench's cases and its list.}
+
+\section{Versions: D-550 v1.01 and v1.02, D-50 v2.22}
+\label{sec:fw-versions}
+
+Two further program images were compared with the source: the D-550's older v1.01, and the D-50's v2.22. Each comparison is
+a tool with a check, and each check carries planted faults it must find.
+
+\paragraph{D-550 v1.01 against v1.02.} The regions outside the fixed area were compared byte by byte: the hidden
+chip-test program and bank 4 are identical, bank 6 differs in two bytes. The fixed area moves, so it was aligned
+statement by statement: a statement of the source corresponds to the old image at its address less an offset if its
+bytes are equal there, or equal after every ROM address its operand names is replaced by the old address of the same
+place. Where a statement does not correspond, the walk looks for the nearest place from which four statements
+correspond again; what lies between is a change block. The tool contains no address of the firmware. Of
+\num{8114} statements, \num{6482} are equal, \num{1620} differ only by relocated addresses, and \num{12} lie in seven
+change blocks, each explained at routine level. The \num{1620} shift-only statements are the proof that nothing else
+changed: a planted change of one byte in any of them is found as a new block.
+
+\paragraph{D-50 v2.22: two programs, not two versions.} The D-50's program shares much of the D-550's code, but code
+moved between regions and inside them, so a walk with one growing offset does not fit. The second tool treats every
+statement of the D-550 source as a unit, places units where their fixed bytes are equal, grows segments from equal
+byte strings while the distance stays the same, takes the longest segments first, and verifies every relocated
+address either by the map of placed units or, for a place without a counterpart, by two or more units that all read
+the same word. The result answers questions about the
+D-550, not only about the D-50: v2.22 runs on the same mask ROM, every one of its calls into the mask lands on a named
+entry of the D-550's source, and its memory layout and bank switching are the D-550's. \Cref{fig:fw-placed} shows how
+much of each region of the D-550 source is found in v2.22: the effects bank whole but for four bytes, the chip-test
+program almost whole, the fixed area less than half. The pairing with v1.02 also dated a bug: the half-length PCM
+wave is a change of v1.02 alone. A comparison with an older D-50 version on another mask was made and then withdrawn:
+we decided to keep v2.22 as the only D-50 witness.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[xbar, width=0.75\linewidth, height=42mm, bar width=4.5mm, xmin=0, xmax=100,
+        ytick=data, yticklabels from table={data/firmware-placed.csv}{region}, y dir=reverse,
+        xlabel={bytes of the D-550 source found in D-50 v2.22 / \%}, grid=major, grid style={faint},
+        nodes near coords, nodes near coords style={font=\scriptsize}, point meta=explicit,
+        tick label style={font=\scriptsize}, label style={font=\footnotesize}, enlarge y limits=0.2]
+      \addplot[fill=accent, draw=none] table[x=pct, y=n, meta=pct, comment chars={\#}] {data/firmware-placed.csv};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{The D-550's program (v1.02) found in the D-50's v2.22, per region of the source, in bytes that are not
+  fill: placed equal, moved or with verified relocated addresses, by our comparison tool. The mask ROM is left out: both
+  programs run on the same mask part.}
+  \label{fig:fw-placed}
+\end{figure}
+\src{docs/firmware-versions.md; make check-fw-versions; private: the D-50 comparison document ("How a D-50 program is
+aligned") and the briefs of the D-50 v2.22 comparison and of dropping v1.06.}

@@ -1,0 +1,17 @@
+== check-cycle-timing
+python3 fw/itest/itest.py tcompare build/itest/tres_cyc.json build/itest/tres_dev.json build/itest/timing.json | tail -4
+baseline (two TM0 reads): 42 / 42 states
+1680 / 1680 forms agree within half a state per instruction (columns: emulator, chip, difference; resolution 6 / 32 states)
+== check-remon check-hdl-decode check-hdl-remon
+ok   alive after the errors
+327680 / 327680 encodings agree
+20000 instructions agree
+== itest
+3710 tests
+3708 / 3710 tests agree
+== firmware
+6.000 s emulated, cycle mode: 35118700 states, 10607113 fetches (209676 dropped), 0 resyncs, 0 access mismatches
+LCD |I-11 ------------------    U: ----------|
+    | SEP-S   SP C7   Bal100    L: ----------|
+== check-cycle-bus
+106 / 130 traces agree in every cycle; 101936 / 105020 bus cycles agree

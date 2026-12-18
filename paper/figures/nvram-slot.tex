@@ -1,0 +1,46 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% One slot of the slot store and one log entry, our own format. Drawn by hand from docs/system.md 7.4.1 (the record
+% header's table, "The delta log of a record", the log entry's table) and 7.4.2 ("A clean slot": the signature at
+% +0030-003F, "Log entries and a cut": the taken mark at byte 1B). Offsets hexadecimal; not to scale.
+\begin{tikzpicture}[x=1cm, y=1cm, font=\scriptsize\sffamily]
+  \tikzset{fld/.style={draw, thin, minimum height=9mm, inner sep=1pt, align=center},
+           adr/.style={font=\scriptsize\ttfamily, inner sep=1pt, anchor=north}}
+  % ---- the slot: 64 KiB
+  \node[font=\footnotesize\sffamily\bfseries, anchor=west] at (0,0.75) {one slot (64\,KiB, one erase sector)};
+  \node[fld, fill=faint!60, minimum width=20mm, anchor=west] (hdr) at (0,0) {header page\\256\,B};
+  \node[fld, fill=white, minimum width=50mm, anchor=west] (log) at (hdr.east) {the record's own log: 1\,016 entries of 32\,B};
+  \node[fld, fill=faint!60, minimum width=55mm, anchor=west] (img) at (log.east) {the image: 32\,KiB\\(tone RAM, or one card)};
+  \node[adr] at (hdr.south west) {+0000};
+  \node[adr] at (log.south west) {+0100};
+  \node[adr] at (img.south west) {+8000};
+  \node[adr] at (img.south east) {+FFFF};
+  % ---- the header page, enlarged
+  \node[fld, fill=faint!60, minimum width=46mm, anchor=west] (h48) at (0,-1.9) {header, 48\,B: magic, id, sequence no.,\\flags, label, data and header CRC32};
+  \node[fld, fill=accent!15, minimum width=22mm, anchor=west] (sig) at (h48.east) {clean-erase\\signature, 16\,B};
+  \node[fld, minimum width=22mm, anchor=west] (rest) at (sig.east) {erased\\(FFH)};
+  \node[adr] at (h48.south west) {+00};
+  \node[adr] at (sig.south west) {+30};
+  \node[adr] at (rest.south west) {+40};
+  \node[adr] at (rest.south east) {+FF};
+  \draw[faint, thin] (hdr.south west) ++(0,-0.25) -- (h48.north west);
+  \draw[faint, thin] (hdr.south east) ++(0,-0.25) -- (rest.north east);
+  % ---- one log entry, enlarged
+  \node[fld, minimum width=12mm, anchor=west] (ty) at (0,-3.7) {type\\01--04};
+  \node[fld, minimum width=8mm, anchor=west] (np) at (ty.east) {$n$};
+  \node[fld, minimum width=44mm, anchor=west] (pl) at (np.east) {up to 5 pairs (offset, value), a card\\selection, a label or the flags};
+  \node[fld, minimum width=16mm, anchor=west] (pad) at (pl.east) {00H};
+  \node[fld, fill=accent!15, minimum width=14mm, anchor=west] (mk) at (pad.east) {taken\\mark};
+  \node[fld, minimum width=18mm, anchor=west] (crc) at (mk.east) {CRC32\\over 00--1B};
+  \node[adr] at (ty.south west) {00};
+  \node[adr] at (np.south west) {01};
+  \node[adr] at (pl.south west) {02};
+  \node[adr] at (pad.south west) {11};
+  \node[adr] at (mk.south west) {1B};
+  \node[adr] at (crc.south west) {1C};
+  \node[adr] at (crc.south east) {1F};
+  \draw[faint, thin] (log.south west) ++(0,-0.25) -- (ty.north west);
+  \draw[faint, thin] (log.south west) ++(0.45,-0.25) -- (crc.north east);
+  \node[anchor=west, align=left, accent] at (9.2,-1.9) {the signature: programmed after a\\completed erase, cancelled to 00H\\before a record is written};
+  \node[anchor=west, align=left, accent] at (11.5,-3.7) {programmed alone\\first; the log ends at\\the first FFH mark};
+\end{tikzpicture}

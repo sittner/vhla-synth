@@ -1,0 +1,44 @@
+# fwann 1 sessions.map (text)
+|# The source's ranges, each with the reading pass that took it and whether it is done. model/tools/fwsrc.py ram
+|# uses it: a RAM symbol with a site in a range marked done must have its description (its comment in d550.inc); the
+|# others show the pass that will read them. A pass that closes its range adds `done` to its lines, describes the
+|# symbols `make check-fw-ram` then asks for, and runs `make fw-ram-update`. The ends are routine boundaries.
+|# VIEW:LO-HI  pass  [done]
+|L:0000-08FA   4   done
+|L:08FB-0FF7   5   done
+|L:0FF8-1948   5b  done
+|L:1949-1A25   5   done
+|L:1A26-1FFF   6   done
+|L:2000-27FF   7   done
+|L:2800-2843   14  done
+|L:2844-2E07   9   done
+|L:2E08-3207   7b  done
+|L:3208-3703   13  done
+|L:3704-3A65   14  done
+|L:3A66-4B8D   13  done
+|L:4B8E-4BFF   7   done
+|L:4C00-51F8   8   done
+|L:51F9-5816   8b  done
+|L:5817-595F   9   done
+|L:5960-5990   8b  done
+|L:5991-5A0C   9   done
+|L:5A0D-5A4A   8b  done
+|L:5A4B-5B9C   9   done
+|L:5B9D-5D04   8b  done
+|L:5D05-5EF1   9   done
+|L:5EF2-604B   8b  done
+|L:604C-66DD   12b done
+|L:66DE-67FF   15  done
+|L:6800-69AF   15  done
+|L:69B0-6A51   9   done
+|L:6A52-6BE0   15  done
+|L:6BE1-6C24   8b  done
+|L:6C25-7FFF   15  done
+|B4:8000-A9FF  15  done
+|B4:AA00-B0F8  12  done
+|B4:B0F9-BABA  12b done
+|B4:BABB-BFFF  15  done
+|B6:8000-81AB  5   done
+|B6:81AC-8338  7   done
+|B6:8339-BFFF  15  done
+|E:0000-1FFF   16  done

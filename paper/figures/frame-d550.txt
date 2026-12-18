@@ -1,0 +1,23 @@
+# The shared buses in one 32 kHz frame of the D-550 board.
+# Source: docs/system.md 2.2 "The sample frame" (steps after the reverb chip's /LOAD edge, 244.14 ns each);
+# DR = the reverb chip's input bus, DC = its output bus to the DAC.
+steps 128 {step after the reverb chip's /LOAD edge (1 step = 244.14\,ns, 128 steps = 31.25\,µs)}
+width 12.3
+ticks 0 16 32 48 64 80 96 112 128
+lane {DR: LA32 /OE}
+pulse 15 {lo p2}
+pulse 47 {lo p1}
+pulse 79 {up p2}
+pulse 111 {up p1}
+lane {DR: chorus /DOE}
+pulse 33 L
+pulse 97 R
+lane {DC: DAC bus}
+box 0 5 {n}
+box 5 59 {LOWER word}
+box 59 63 {ch}
+box 63 68 {n}
+box 68 123 {UPPER word}
+box 123 128 {ch}
+lane {DRAM}
+shade 0 128 {}

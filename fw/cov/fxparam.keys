@@ -1,0 +1,12 @@
+# Tune, cursor to "Reverb", value down three times and up three times (with fxparam.txt)
+# written by fw/cov/mkscripts.py; run to 57 s
+43.54 3 0 0.20
+43.94 2 4 0.20
+44.34 2 4 0.20
+44.74 2 7 0.20
+46.33 2 7 0.20
+47.92 2 7 0.20
+49.51 2 6 0.20
+51.10 2 6 0.20
+52.69 2 6 0.20
+54.28 4 0 0.20

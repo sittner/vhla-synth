@@ -1,0 +1,39 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The CPU's 64 KiB address space on the D-550 board, with the bank window and the I/O area opened out.
+% Drawn by hand from docs/hardware.md "CPU memory map (D-550)" and docs/system.md 3.1 (decode, banks), 4.1 (IC28's
+% addresses), 4.2 (card). Main bar to scale (1 KiB = 0.21875 cm); the two rows below are not to scale.
+\begin{tikzpicture}[x=1cm, y=1cm, font=\scriptsize\sffamily,
+    seg/.style={draw, minimum height=9mm, inner sep=1pt, align=center},
+    zoom/.style={draw, minimum height=7mm, inner sep=1pt, align=center},
+    adr/.style={font=\tiny\ttfamily, inner sep=1pt}]
+  % main bar, 0000-FFFF to scale
+  \foreach \a/\b/\t/\f in {0/1.75/{mask ROM\\(EPROM with\\/EA low)}/white,
+                           1.75/7/{EPROM, fixed area\\\SI{24}{KiB}}/faint!40,
+                           7/10.5/{bank window\\\SI{16}{KiB}}/accent!15,
+                           10.5/12.25/{work RAM\\IC23}/faint!40,
+                           12.25/14/{I/O}/white} {
+    \node[seg, fill=\f, minimum width=(\b-\a)*1cm] at ({(\a+\b)/2}, 0) {\t};
+  }
+  \foreach \x/\t in {0/0000, 1.75/2000, 7/8000, 10.5/C000, 12.25/E000, 14/FFFF}
+    \node[adr, above] at (\x, 0.45) {\t};
+  % the bank window opened out: bank = 4 P0.5 + 2 P0.7 + P0.6
+  \foreach \i in {0,...,7}
+    \node[zoom, minimum width=8.5mm, fill=accent!15] (b\i) at ({0.45+0.9*\i}, -1.6) {\i};
+  \draw[densely dashed, gray] (7, -0.45) -- (b0.north west);
+  \draw[densely dashed, gray] (10.5, -0.45) -- (b7.north east);
+  \foreach \p/\q/\t in {0/1/{tone RAM\\low / high}, 2/3/{memory card\\low / high},
+                        4/5/{EPROM\\8000--BFFF}, 6/7/{EPROM\\C000--FFFF}}
+    \node[align=center, anchor=north, inner sep=1pt] at ($(b\p.south)!0.5!(b\q.south)+(0,-0.05)$) {\t};
+  \node[anchor=east, align=right] at (-0.1, -1.6) {bank =\\4\,P0.5 + 2\,P0.7 + P0.6};
+  % the I/O area opened out (addresses used by the firmware)
+  \foreach \i/\a/\t in {0/E000–E7FF/{\lathirtytwo}, 1/F000–F007/{chorus}, 2/F800–F804/{reverb port},
+                        3/F840–F87F/{LCD buffer}, 4/F93F/{panel keys}, 5/F9BF/{IC28 status},
+                        6/FE00–FFFF/{CPU RAM,\\SFRs}} {
+    \node[zoom, minimum width=13mm, text width=12mm, fill=white] (io\i) at ({7.85+1.38*\i}, -1.6) {\t};
+    \node[adr, anchor=north] at (io\i.south) {\a};
+  }
+  \node[align=center, anchor=north, inner sep=1pt] at ($(io2.south)!0.5!(io5.south)+(0,-0.3)$) {gate array IC28};
+  \draw[densely dashed, gray] (12.25, -0.45) -- (io0.north west);
+  \draw[densely dashed, gray] (14, -0.45) -- (io6.north east);
+\end{tikzpicture}

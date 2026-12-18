@@ -1,0 +1,27 @@
+# settings from control.nvram (basic channel 10, Control G.CH, Chase = controller 66, Tone Balance = controller 8): the two assignable controllers, mono from channel 10 (7 channels), the global channel 9 (run to 16 s)
+# written by fw/cov/mkscripts.py
+8.000 F0 41 09 14 12 00 03 12 01 6A F7
+8.500 99 3C 64
+8.700 B9 08 40
+8.900 B9 08 7F
+9.100 B9 09 7F
+9.300 B9 42 7F
+9.500 B9 43 7F
+9.700 99 40 64
+10.000 89 40 00
+10.300 B9 7B 00
+10.600 B9 42 00
+10.900 89 3C 00
+11.200 B9 7E 08
+11.400 9F 3C 64
+11.600 90 3E 64
+11.800 EF 00 60
+12.000 B8 01 40
+12.300 B9 01 7F
+12.600 D8 30
+12.900 D9 7F
+13.200 C8 03
+13.500 C9 04
+13.800 B8 7F 00
+14.100 B9 7F 00
+14.400 8F 3C 00

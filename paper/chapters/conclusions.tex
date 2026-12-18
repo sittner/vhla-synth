@@ -1,0 +1,162 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{Conclusions}
+\label{ch:conclusions}
+
+A D-550 rebuilt in an FPGA runs the instrument's own firmware, unchanged, on cores of its five chips and a sixth
+processor of our own that keeps the battery RAM in the flash, and beside the original on the same MIDI input it is
+level for level within what two free-running units repeat (\cref{ch:validation}).
+That is the result a listener can check. The result this document is about lies underneath: for each chip, a
+description of how it is built that was tested against the chip itself, and a core written from that description.
+This chapter collects what is understood, the turns that led there, what is open, and what can be reused.
+
+\section{What is understood}
+\label{sec:concl-understood}
+
+\paragraph{The CPU} (\cref{ch:cpu}) is understood at the level of its states. Two clock phases, a three-byte prefetch
+queue and an internal-ROM fetch path beside the bus unit explain the bus cycles the captures show, and the core
+built from the manual's blocks reproduces the chip's stored bench records and \num{3708} of its \num{3710} function
+tests; the other two are listed by test as known differences (a read of the PSW through a prefix, and one test no
+rule explains). The serial interface, the ports, the timers, the watchdog and the A/D converter are built; the PWM
+unit and macro service are not.
+
+\paragraph{The \lathirtytwo{}} (\cref{ch:la32}) is nukeykt's model, confirmed bit-exact on the chip's output words,
+with a cycle table and a schedule of our own, a core whose arithmetic is transcribed from Nuked-MT32's, and one rule
+for the interrupt pin that nothing but a hang supplied.
+
+\paragraph{The reverb chip} (\cref{ch:reverb}) is a step machine of 128 steps per frame with one product rule, a 24-bit
+word, saturation at fixed points and double-precision sums where the programs need them. It was reconstructed without a
+read port, from its delay-memory bus and its DAC bus, and the reference built on it reproduces every stored capture
+(\cref{tab:reverb-checks}). The chorus returns inside its dry sums, not behind it.
+
+\paragraph{The chorus chip} (\cref{ch:chorus}) is a machine of 128 steps that runs a program of 160 words of 40 bits
+from its own mask ROM, with one multiplier, one adder and four delay lines in a static RAM. The program came out of
+its read port and explained every timing measured before it; the core runs those words, and in 18 cases every field
+of every step equals the interpreter's.
+
+\paragraph{The gate array IC28} (\cref{ch:gatearray}) is understood as far as the CPU can see it: its address
+decode, its registers, the display and panel scans, the reverb word port and its one interrupt line, with send times
+and answer times measured from the CPU's side. The board's nets that the clone depends on were traced on the
+schematic, the bank decode now to the last gate. The analog output chain was measured end to end against the clone
+and replaced by a digital filter fitted to that measurement.
+
+\paragraph{The battery RAM in flash} (\cref{ch:nvram}) is our own design, not a reconstruction. A small RISC-V
+processor owns the configuration flash: it loads the four images at power-on, keeps the tone RAM and 64 memory cards
+in a store of records, and saves in the background \SI{2}{s} after the last write and on a power-fail line, so that
+the stock firmware saves without a patch. Its judge, a flash model that leaves the residues of cut operations,
+passed \num{25778} cases of a cut at a chosen point and \num{100000} random ones. On the board, 315 power cuts were
+placed into its saves of records and entries; the 314 that were read back whole each left the old state or the new
+one, never a mixture, and the one whose readback broke off was not judged (\cref{sec:nv-board}). A boot ROM of our
+own watches the flash processor load the images and reaches \enquote{done} \SI{1.74}{s} after the configuration,
+the firmware's first screen \SI{1.98}{s} after it (\cref{sec:clone-boot}); with images missing or broken it opens
+the loader over MIDI, so that a clone that holds no firmware, PCM or user data takes the user's images in
+(\cref{sec:nv-loader}).
+
+\paragraph{The firmware} (\cref{ch:firmware}) can be shared only as an annotation: our names, comments and
+structure, which rebuild the source from the reader's own images and are checked against the bytes name by name;
+patches are anchored by the annotation's items and guarded against copies of the program (\cref{sec:fw-public}). A
+patch made on it, SI1, adds a card panel, a label editor and run-time SysEx commands for the 64 cards, and passes
+\num{121} checks in the emulator joined with the flash processor's program; the clone does not need it.
+
+\paragraph{The checks} (\cref{sec:val-gate,sec:val-checks}) stand at three levels. The top judge is the clone itself:
+the build, and a board gate of 20 checks that compares one MIDI session on the board with the chain reference and the
+emulator, passed 20 of 20 on the current build, loaded into the FPGA's RAM and after a reboot from the flash, with the firmware the flash holds identified by its own answer (\cref{sec:val-gate}).
+Below it a short line of checks per folder is a condition of every change; everything else is a diagnostic.
+
+\section{The turns that mattered}
+\label{sec:concl-turns}
+
+Five changes of direction shaped the result more than any single measurement.
+
+\begin{itemize}
+  \item \emph{From a fitted model to a machine.} The CPU's first timing model matched the captures and failed as a
+    design: ported to VHDL, it needed structures no microcontroller of its time had, and it had been checked only
+against its own trace, never against the chip. It was withdrawn, and the machine was derived on
+    paper from the data sheet's three sentences about phases, states and the queue, then tested against the chip
+    (\cref{sec:cpu-machine}). The same lesson, that agreement with fitted data is not evidence, was later applied to
+    the emulator's timing (\cref{sec:emu-cycle}) and to every comparison of the validation (\cref{tab:val-claims}).
+  \item \emph{The chip's own words replacing the models.} The chorus chip was described by a sequence of models,
+    each tested by the next measurement, until its read port gave out its program; from then on the program was the
+    description and the models became its checks (\cref{sec:chorus-rom}).
+  \item \emph{The board before the block diagram.} The chorus was first drawn in series behind the reverb, as on the
+    MT-32's board; the DAC bus showed it inside the reverb chip's sums (\cref{sec:reverb-dac}). Reading the
+    schematic line by line corrected the tone RAM's enable in the same way (\cref{sec:ga-bank}).
+  \item \emph{The measurement chain as part of the model.} A factor in the reverb's hall that looked like the chip's
+    was the audio interface's clock, \SI{220}{ppm} away from the chip's (\cref{sec:reverb-ir}).
+  \item \emph{A test that no reference contains.} Every gate had passed when a song played on the board stopped the
+    firmware: an interrupt pulse too short for the CPU's input filter, which neither the chip models nor the emulator
+    had (\cref{sec:val-hang,sec:la32-int}). The firmware running on the clone remains the strictest judge, because it
+    tests what nobody thought to model.
+\end{itemize}
+
+Two findings of method stand beside these. A review in a fresh context, by a reader who had not written the work,
+found three of the CPU core's largest faults (\cref{tab:finders}). And a check can pass in a long-used working tree only
+because that tree holds a file no prerequisite names; a fresh tree is the test for it.
+
+\section{What is open}
+\label{sec:concl-open}
+
+Every chapter lists its open points where they arise; the larger ones are these.
+
+\begin{itemize}
+  \item \emph{CPU} (\cref{sec:cpu-vhdl}): the points no capture decides were settled by the manual or the simplest
+    circuit and are marked so; none changes what the firmware observes. Not built: the scan counter beyond its
+    two-state phase, macro service, context switching, HALT and STOP, the PWM unit, ports P4 and P5 with the memory
+    modes, and the PSW's low byte read through a prefix; what one control register's bit reads in macro service is
+    not known. The emulator's timing differs from the instrument by a percent or a few on uncovered code, with no
+    cause it could name, and 68 of the 784 stored bus traces differ from it for known causes (macro service, code in
+    internal RAM, timer phases) (\cref{sec:emu-diff}).
+  \item \emph{\lathirtytwo{}} (\cref{sec:la32-int}): whether the chip steps its interrupt pin by the slot, the frame
+    or a time; the clone keeps the slot step, by decision, without a die trace. Why the board did not hang at the
+    song's 28 program changes is plausible from the capture but not shown.
+  \item \emph{Reverb chip} (\cref{sec:reverb-ref}): the accumulator width beyond 28 bits, a few operand and
+    configuration details the data could not separate, the waveform of the hall types (correlation 0.67--0.85
+    between \num{47} and \SI{94}{ms} at the right energy), and the RAM types 17--32, never dumped.
+  \item \emph{Chorus chip} (\cref{sec:chorus-rom}): a few word bits with no reading that execution can distinguish,
+    and 32 words that never run, perhaps a test program; only a decap could tell.
+  \item \emph{Gate arrays} (\cref{ch:gatearray}): the serial wire between IC28 and the reverb chip, not captured by
+    decision, since only a drop-in replacement of IC28 would need it; the card chip IC27 with a card inserted (its
+    status byte's other bits, how two bits come from one status line, the access time), since no card was ever in the
+    instrument on the bench; the width of the gate array's interrupt release, which the clone sets by decision.
+  \item \emph{Boot} (\cref{sec:clone-boot}): the configuration time at the faster configuration clock of the current
+    builds, about \SI{0.4}{s}, is computed, not yet measured on the board.
+  \item \emph{Battery RAM and loader} (\cref{sec:nv-open}): the power-fail deadline of \SI{30}{ms} is a placeholder
+    until the carrier board's hold-up is measured, and the module's current under load and its lowest input voltage
+    are not measured either, so the capacitor the hold-up needs is computed; the Micron flash part runs only in the
+    judge; that a cut leaves nothing outside the page or sector addressed is assumed, and the 314 judged cuts on the
+    board cover one part of one make; the whole power-ons on the RTL have not run since the program's last changes.
+    The judge has no case that boots with only a PCM image absent; the loader's entry by CARD and COPY, its restore
+    and its label, flags and reset commands alone are not tried on hardware.
+  \item \emph{Patched firmware} (\cref{sec:fw-public}): its card panel is not yet tried on the board.
+  \item \emph{Validation} (\cref{sec:val-open}): one instrument of nearly forty years compared on one set-up; whole
+    dry patches, bulk dumps, the panel and long play not yet played against it; a few small spectral differences
+    unexplained; the treble above \SI{14.8}{kHz} and all timing unjudged against the instrument; the battery RAM, the
+    loader and the patched firmware not compared with the instrument at all. On the board, the four failure boots of
+    the flash data have not run as their own target since the loader was added, and the volume control and the
+    patched firmware's panel pages wait for the carrier board.
+\end{itemize}
+
+The instrument's bench has been taken down, so every open point that needs the D-550, by probe or by MIDI and audio,
+waits for a new set-up; those that need only the FPGA board can still be run there.
+
+\section{What can be reused}
+\label{sec:concl-reuse}
+
+The methods carry over to other instruments of the period, and most of them need no special equipment: a monitor
+program in the EPROM socket, which turns the instrument's own CPU into a probe (\cref{sec:monitor}); bus sampling at
+fixed offsets from the frame sync, which frees every logic channel for data (\cref{sec:reverb-arith}); clicks at the
+audio outputs as a register probe (\cref{sec:chorus-regs}); a firmware source that assembles to the original bytes,
+read as a specification of the hardware (\cref{ch:firmware}); and the distinction between a judgement and a fit, held
+to in every claim. The CPU core is meant to be generic: it models the plain \upd{} from the manual and the chip's
+records, and every place where it once argued from the D-550's firmware was listed and decided from those documents,
+or marked open where they do not decide it; what the core does not yet build (the list above) is left for the core's
+own repository. The
+Roland programs and data that the clone runs remain Roland's; a user supplies them from their own instrument, over
+MIDI (\cref{ch:nvram}).
+\src{paper/chapters/*.tex as cited; docs/upd78312/generic-audit.md 1; fw/itest/exceptions.txt; fw/flash/README.md 19--21;
+docs/system.md 4.2 (IC27), 7.4.1, 7.4.2, 7.4.2 "The power-cut campaign on the board", 9.3 (the flash CPU's row: 315 cuts),
+paper/data/nvram-cuts.tex (314 read back and judged); data/clone-boot-timeline.tex (done 1.743~s, first screen
+1.98~s); fw/patches/README.md (check-fw-si1, 121 checks); hdl/stage5/README.md 10; paper/outline.md "Corrections
+reported by the chapter sessions"; private: the project's status record ("Open"), the plan of the split (8, 11.1,
+11.2: "Four of these are one class", "Not covered"), the board gate's logs of build 5dd779d8 (19 / 19, the RAM load
+and from the flash), the assessment before the FPGA work, the record of the A/B of 2026-12-07 ("Not judged yet")}

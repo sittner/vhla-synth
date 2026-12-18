@@ -1,0 +1,83 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The gate array IC28 (HG61H25B18F) at chip level: its pins and interfaces with their widths, and the internal blocks
+% found from the CPU's side. Hand-drawn. Pin names, numbers and directions: D-550 service notes p. 7 (IC28 pin table,
+% names and directions only) and p. 13 (schematic), as read in docs/system.md 3.1, 4.1 ("Further pins") and
+% the gate-array round's brief (private, 0.1); the key matrix pins: docs/firmware.md "The key matrix". The upper address inputs
+% are implied by the decode (F800-F9BF), their pins are not named in the sources. Internal blocks: our reading of
+% the bench logs of the capture set 2026-11-29/ga-sw (docs/system.md 4.1; the board model's brief, private);
+% the serial transfer block (dashed) was never measured. Each block names the section that establishes it.
+\begin{tikzpicture}[x=1cm, y=1cm,
+    blk/.style={chip, minimum width=30mm, minimum height=11mm, font=\footnotesize\sffamily},
+    blm/.style={mem, minimum width=30mm, minimum height=11mm},
+    sec/.style={lbl, gray},
+    pin/.style={lbl, font=\scriptsize\sffamily\bfseries}]
+  % chip outline
+  \draw[thick, rounded corners=2pt] (0, 0) rectangle (12.0, 8.2);
+  \node[font=\small\sffamily\bfseries, anchor=north east] at (11.9, 8.15) {HG61H25B18F (IC28)};
+
+  % top row: address latch, decode
+  \node[blk] (lat) at (2.2, 6.6) {address latch\\[-1pt]\scriptsize ALE, AD0--7};
+  \node[sec, anchor=north] at (lat.south) {\S\ref{sec:ga-bank}};
+  \node[blk] (dec) at (6.0, 6.6) {address decode\\[-1pt]\scriptsize F800--F9BF, selects};
+  \node[sec, anchor=north] at (dec.south) {\S\ref{sec:ga-bank}};
+  % middle row: reverb word port, serial transfer, reports
+  \node[blm] (wp) at (2.2, 4.3) {word registers\\[-1pt]\scriptsize F800--F804, 5 $\times$ 8, parity};
+  \node[sec, anchor=north] at (wp.south) {\S\ref{sec:ga-reverb}};
+  \node[blk, dashed] (ser) at (6.0, 4.3) {serial transfer\\[-1pt]\scriptsize waits for the frame};
+  \node[sec, anchor=north] at (ser.south) {\S\ref{sec:ga-reverb}};
+  \node[blk] (rep) at (10.0, 4.3) {{\small report logic}\\[-1pt]\scriptsize two latches, status\\[-2pt]\scriptsize F9BF (= F97F)};
+  \node[sec, anchor=north] at (rep.south) {\S\ref{sec:ga-cpu}};
+  % bottom row: LCD buffer and send timer, key scan latch
+  \node[blm] (buf) at (2.2, 1.6) {LCD buffer\\[-1pt]\scriptsize F840--F87E, 63 $\times$ 8, end};
+  \node[sec, anchor=north] at (buf.south) {\S\ref{sec:ga-panel}};
+  \node[blk] (snd) at (6.0, 1.6) {send timer\\[-1pt]\scriptsize 2 frames per byte};
+  \node[sec, anchor=north] at (snd.south) {\S\ref{sec:ga-panel}};
+  \node[blk] (key) at (10.0, 1.6) {scan latch\\[-1pt]\scriptsize F93F, returns};
+  \node[sec, anchor=north] at (key.south) {\S\ref{sec:ga-panel}};
+
+  % inside connections
+  \draw[ctl] (lat) -- (dec);
+  \draw[ctl] (wp) -- node[lbl, above] {F804} (ser);
+  \draw[ctl] (ser) -- node[lbl, above] {answer} (rep);
+  \draw[ctl] (buf) -- (snd);
+  \draw[ctl] (snd.north east) -- node[lbl, right, pos=0.3] {end} (rep.south west);
+  \node[lbl, above] at (3.6, 5.3) {strobes};
+  \draw[ctl, dashed] ([xshift=-9mm]dec.south) -- ([xshift=-9mm]dec.south |- 0, 5.3) -| (wp.north);
+
+  % CPU side (left)
+  \draw[bus] (-1.6, 6.8) -- (lat.west |- 0, 6.8);
+  \draw[ctl, <->] (-1.6, 6.8) node[pin, left] {AD0--7 (8)} -- (lat.west |- 0, 6.8);
+  \draw[ctl] (-1.6, 6.3) node[pin, left] {ALE, /RD, /WR} -- (lat.west |- 0, 6.3);
+  \draw[ctl] (-1.6, 7.6) node[pin, left] {upper address} -- (0, 7.6) -| (dec.north);
+  \draw[ctl] (-1.6, 2.6) node[pin, left] {/RESET (24)} -- (0, 2.6);
+  \node[lbl, align=right, anchor=east] at (-1.7, 4.4) {CPU \upd{}\\bus};
+  % INT2 to the CPU
+  \draw[ctl] (rep.north) -- (10.0, 5.6) -- (-1.6, 5.6) node[pin, left] {INT2 (36)};
+  \node[lbl, anchor=north east] at (-1.6, 5.45) {to INTE1 (P2.2)};
+  % outputs of the latch and the decode (top)
+  \draw[bus] (lat.north) -- (2.2, 8.9);
+  \draw[ctl] (lat.north) -- (2.2, 8.9) node[pin, above] {A0--7 (8)};
+  \draw[ctl] (dec.north east) ++(-0.3, 0) coordinate (dn) -- (dn |- 0, 8.9) node[pin, above] {RAM (3), /ERAM (38), CORUS (67), SYNT1 (80)};
+
+  % reverb chip side (right)
+  \node[lbl, anchor=west, align=left] at (13.6, 6.0) {reverb chip\\MB87126 (IC9)};
+  \draw[ctl] (13.6, 5.1) node[pin, right] {BUSY (70)} -- ([xshift=6mm]ser.north |- 0, 5.1) -- ([xshift=6mm]ser.north);
+  \draw[ctl] ([xshift=9mm]ser.south) -- ([xshift=9mm]ser.south |- 0, 3.35) -- (13.6, 3.35) node[pin, right] {SCK (68), SXD (69), ERCL (71)};
+  \draw[ctl] (13.6, 3.0) node[pin, right] {LOAD (72), TMB (74)} -- ([xshift=-9mm]ser.south |- 0, 3.0) -- ([xshift=-9mm]ser.south);
+  \draw[ctl] (13.6, 2.65) node[pin, right] {CLK (78), 16.384\,MHz} -- ([xshift=-12mm]ser.south |- 0, 2.65) -- ([xshift=-12mm]ser.south);
+
+  % LCD and keys (bottom)
+  \draw[bus] ([xshift=-9mm]snd.south) -- ++(0, -1.6);
+  \draw[ctl] ([xshift=-9mm]snd.south) -- ++(0, -1.6) node[pin, below] (lo) {O0--7 (42--49), RS (40), EC (41)};
+  \node[lbl, anchor=north] at (lo.south) {LCD, HD44780 type, R/W at ground};
+  \draw[bus] ([xshift=-6mm]key.south) -- ++(0, -1.6);
+  \draw[ctl] ([xshift=-6mm]key.south) -- ++(0, -1.6) node[pin, below, xshift=-2mm] (so) {S0--4 (5)};
+  \draw[bus] ([xshift=8mm]key.south) -- ++(0, -1.6);
+  \draw[ctl, <-] ([xshift=8mm]key.south) -- ++(0, -1.6) node[pin, below, xshift=4mm] {R0--7 (8)};
+  \node[lbl, anchor=north] at ([xshift=7mm]so.south) {key matrix 5 $\times$ 8};
+
+  % pins without a function on this board
+  \node[lbl, align=left, anchor=north west, text=gray] at (12.15, 2.0)
+    {not connected: INT1 (35), SYNT2 (1),\\IRAM (2), ERAM (39); DSCAN (37)\\to a pull-up only; S5--7 (56--58)\\to pull-ups; ARS (34) high;\\SINT1, SINT2, TEST1, TEST2 low};
+\end{tikzpicture}

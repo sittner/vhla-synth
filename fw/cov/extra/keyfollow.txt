@@ -1,0 +1,38 @@
+# Key follow value 4 and the depth key follow of the TVF envelope (findings B1, B2).
+# Factory patch 1-1 in the temporary area; upper partial 1 = LA32 partial 0 of voice 0. Not a coverage run (not in runs.txt).
+# Run:  python3 model/tools/la32who.py fw/cov/extra/keyfollow.txt --from 9.4 --to 17 --partial 0 --partial 1 ... --partial 7  (upper partial 1 of voices 0-7)
+8.000 @build/fw-cov/p0.syx 50
+# TVA ENV time key follow = 0, note C6
+9.000 F0 41 00 14 12 00 00 32 00 4E F7
+9.500 90 54 64
+9.600 80 54 00
+# TVA ENV time key follow = 3, note C6
+10.000 F0 41 00 14 12 00 00 32 03 4B F7
+10.500 90 54 64
+10.600 80 54 00
+# TVA ENV time key follow = 4, note C6
+11.000 F0 41 00 14 12 00 00 32 04 4A F7
+11.500 90 54 64
+11.600 80 54 00
+12.000 F0 41 00 14 12 00 00 32 00 4E F7
+12.050 F0 41 00 14 12 00 00 12 64 0A F7
+# TVF ENV depth 100, depth key follow = 0, note C6
+12.100 F0 41 00 14 12 00 00 14 00 6C F7
+12.500 90 54 64
+12.600 80 54 00
+# TVF ENV depth 100, depth key follow = 3, note C6
+13.100 F0 41 00 14 12 00 00 14 03 69 F7
+13.500 90 54 64
+13.600 80 54 00
+# TVF ENV depth 100, depth key follow = 4, note C6
+14.100 F0 41 00 14 12 00 00 14 04 68 F7
+14.500 90 54 64
+14.600 80 54 00
+15.000 F0 41 00 14 12 00 00 14 03 69 F7
+15.050 F0 41 00 14 12 00 00 13 64 09 F7
+# TVF ENV depth 100, velocity range 100, depth key follow 3, note C8, velocity 12
+15.500 90 6C 0C
+15.600 80 6C 00
+# TVF ENV depth 100, velocity range 100, depth key follow 3, note C8, velocity 5
+16.500 90 6C 05
+16.600 80 6C 00

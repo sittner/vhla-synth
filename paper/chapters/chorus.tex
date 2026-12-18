@@ -1,0 +1,518 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{The chorus chip: MB87137}
+\label{ch:chorus}
+
+The chorus chip (IC8, a Fujitsu MB87137 made for Roland) has no public documentation. On the board it sits behind
+the reverb chip: it takes its two 16-bit input words, one per tone, from the reverb chip's output bus, keeps four
+delay lines in an \num{8}\,K~$\times$~8 static RAM (IC7, HM6264), and gives two output words back into the reverb
+chip's sums. The CPU writes 96 registers through an eight-byte port. \Cref{fig:chorus-block} shows the chip as this
+chapter ends up describing it. The argument runs from the outside in: what the registers do, measured as clicks at
+the audio outputs (\cref{sec:chorus-regs}); the clock that sets every time (\cref{sec:chorus-clock}); the delay lines
+and their interpolation, read off the RAM bus (\cref{sec:chorus-sram}); the exact integer arithmetic, from the RAM and
+DAC buses together (\cref{sec:chorus-arith}); the order of the computation, from the moments at which CPU writes take
+effect, and the pins (\cref{sec:chorus-timing}). Each step was a model that the next one tested. The last step
+replaced the models: the chip has a read port that gives out its own program, a ROM of \num{160}~words of
+\num{40}~bits, which explained every timing measured before it (\cref{sec:chorus-rom}), and its words became the
+blueprint of the FPGA block (\cref{sec:chorus-vhdl}). The program words themselves are the chip's content and are not
+printed here; what is ours is that the ROM exists, how its words are built and what the machine does. The FPGA
+block holds the same words, as the chip does: they are chip logic, the one part of the chip's own content in the
+design (\cref{sec:chorus-vhdl}).
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/chorus-block}}
+  \caption{The chorus chip MB87137 on the D-550 board: its pins with their widths and the internal blocks this chapter
+  establishes (the section that does it in grey). The CPU writes the 96 coefficient registers through the port at
+  \texttt{F000}--\texttt{F007} and can read back the coefficients, the working cells and the program ROM (dashed: the
+  read path of the test port). A step counter driven by X1 and the reverb chip's sync runs the 128 program steps of
+  a \SI{32}{\kilo\hertz} frame; the datapath does one product per step. The audio interface is parallel on both
+  sides: two input words from the DAC bus taken with INCK, two output words onto the reverb chip's DRAM data bus while
+  /DOE is low. The five control pins tied high and the six test or mode pins at ground are listed as wired on the board. From
+  the schematic, the probed pins and the program ROM.}
+  \label{fig:chorus-block}
+\end{figure}
+
+\section{CPU interface, registers and the click method}
+\label{sec:chorus-regs}
+
+\paragraph{The port.} The chip occupies \texttt{F000}--\texttt{F007} of the CPU's address space. A register is
+written in three bus cycles: the register address (\texttt{80}--\texttt{DF}) to \texttt{F007}, the high four bits of
+the 12-bit value to \texttt{F000}, the low eight bits to \texttt{F001}. Bit~7 of a read of \texttt{F007} is a busy
+flag; the firmware polls it before each of the three writes, and it was never seen set on the hardware.
+
+\paragraph{A first register map from the emulator.} The register layout came first from sweeps of the chorus
+parameters in the emulator: which registers change when type, rate, depth or balance move. It gave four blocks of
+sixteen registers, two per tone (lower tone \texttt{80} and \texttt{A0}, upper tone \texttt{90} and \texttt{B0}), a
+block at \texttt{C0} that the firmware leaves at zero, and sixteen routing registers \texttt{D0}--\texttt{DF}. Within
+a block the offsets carry two tremolo rates and depths, two delay-LFO rates and depths, four output gains, two feeds
+into the tone's second block and two tap delays; all values are 12-bit, the gains in two's complement with the scale
+$1/2048$. The map said where the numbers go, not what the chip does with them.
+
+\paragraph{The click method.} What the registers do was measured at the audio outputs, before any probe was on the
+board. The test patch is one partial with a click envelope, so that each note is a single sawtooth edge of about
+\SI{1}{\milli\second}; notes are retriggered every \SI{70}{\milli\second}, which samples the LFOs at about
+\SI{14}{\hertz}. Averaged clicks divided by the spectrum of a dry click (the same patch with the chorus off) give a
+static impulse response that resolves taps \SI{0.1}{\milli\second} apart (\texttt{clickir.py}); fitted per click, the
+taps' delays trace the LFOs (\texttt{clicktaps.py}).
+
+\paragraph{The signal structure.} These impulse responses decided the structure: \num{1024} routing variants (which
+tap goes to which output, polarities, the sources and destinations of the feedback and the second-block input, the
+decoding of \texttt{0x800}) were scored against the static responses of six types. One variant fitted three times
+better than the next and was the only one that reproduced the flangers. Per tone it has two blocks with two taps
+each: block~1 reads line~1, its two taps feed line~2 through two feed coefficients, block~2 reads line~2 and its E
+tap feeds back into line~1; each block's delay modulation is added to the F tap and subtracted from the E tap, so that
+the two taps move in mirror image. \Cref{tab:chorus-static} gives the measured responses of five of the six types
+the model was scored on. The routing model reproduces each of them: every tap at its measured delay, among them the
+Dimension type's single tap at \num{114} samples, Flanger~1's recirculation every \num{112} samples and Flanger~2's
+eight taps, and every gain but Flanger~1's (\cref{tab:chorus-static}) within \num{0.025} of the measured one. The delays include the output latency of two
+samples (\cref{sec:chorus-clock}).
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    type & taps / samples & measured gain (L) \\
+    \midrule
+    Chorus 1 & 498, 994 & $-0.497$, $+0.598$ \\
+    Flanger 1 & 66, 82, 178, 194, \dots, 402 & low by the capture's averaging loss \\
+    Flanger 2 & 82, 162, 274, 354 & $-0.378$, $-0.734$, $-0.269$, $-0.260$ \\
+              & 386, 466, 546, 658 & $-0.077$, $-0.150$, $-0.096$, $-0.098$ \\
+    Feedback Chorus & 306, 642 & $-0.728$, $+0.077$ \\
+    Dimension & 114 & $-0.735$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{Static impulse responses of factory chorus types at depth~0, left output of the upper tone, gains relative
+  to the dry click at balance~0, from the clicks measured on 2026-11-10. Flanger~1's gains are not given: they are
+  low by the averaging loss of that capture's click detector (its dry peak is low by the same factor).}
+  \label{tab:chorus-static}
+\end{table}
+
+\paragraph{Tremolo and the lower tone.} The amplitude LFO came from per-click gains of a tremolo patch at five depths:
+a triangle (it fitted better than a sine in all ten fits, five depths times two channels), at the same base rate as
+the delay LFOs (\SI{3.027}{\hertz} at the rate \texttt{0x1F}), with a gain of $1 - (D/2048)\,u$ for a depth register
+$D$ and a triangle $u$ from 0 to 1 (the measured ratio of minimum to maximum agreed with $1 - D/2048$ to within
+\num{0.01} at every depth). Left and right are separate LFOs: the right one lagged by \num{0.395}~$\pm$~\num{0.005} of
+a period in all five captures, across five patch loads, so a patch load does not reset them. The lower tone, measured
+with its own click patches, turned out to send its E taps to the left and its F taps to the right output, the reverse
+of the upper tone.
+
+\paragraph{Checked against the firmware.} Read against the firmware code that computes the register words
+(\cref{ch:firmware}), the write sequence, the block assignment and the scales held. Two statements of the sweeps were
+corrected, both because a sweep sees one setting: the output-gain registers that the sweeps had found used are those
+of the mixed output mode, and with separate outputs the firmware writes the other pair of each block; and a tremolo
+depth that the sweep had seen as a constant in one type's second block turned out to depend on the depth parameter
+(the sweep had caught it at one setting). The firmware never reads data from the chip: its only read is the busy flag,
+and its \enquote{Chorus Error} message means only that a poll ran out while the start values were written.
+\src{docs/mb87137.md "CPU interface", "Register layout, checked against the parameter code", "Register layout (from
+emulator sweeps of the chorus parameters)", "Signal structure", "Lower tone", "Click measurement"; model/tools/clickir.py,
+clicktaps.py, mb87137.py; capture set 2026-11-10/hw/chorus (trem\_d*, lower\_s*).}
+
+\section{Clock, timing, and a measurement artefact}
+\label{sec:chorus-clock}
+
+The chip has no crystal of its own. Its clock input X1 is the \lathirtytwo's \SI{16.384}{\mega\hertz} output through an
+inverter (schematic \cite{roland-d550-sn}; probed: period \SI{61.03}{\nano\second}), and its frame follows the reverb
+chip's sample sync, so the chorus runs synchronously with the \lathirtytwo's crystal at
+$f_s = \SI{32.768}{\mega\hertz}/1024 = \SI{32}{\kilo\hertz}$: \num{512} clocks per frame. The click measurements fit
+this grid. Delays are whole samples: a static tap appears at \num{498.06} samples, its register's delay plus the output
+latency of two samples, with a scatter of \SI{3}{\micro\second} and a scale that agrees
+with the audio interface's to \SI{0.02}{\percent}. The depth unit is $1/8$ sample: the tips of a triangle of depth
+\texttt{0xC0} lay \SI{0.7505}{\milli\second} from its centre, \SI{0.750}{\milli\second} predicted. The LFO base rate
+is $32000 / (5 \cdot 2^{16}) = \SI{0.097656}{\hertz}$ per rate unit; the flank slopes gave \SI{0.097639}{\hertz}, a
+difference of \SI{0.02}{\percent}. Modulated delays take any fractional value, so the chip interpolates.
+
+\paragraph{The LFO jumps.} The first analysis of the same recordings also found something that was wrong. The delay
+LFOs seemed to jump forward by \num{2005}~$\pm$~\num{10} samples (\SI{62.7}{\milli\second} of LFO time) about
+\num{0.7} times a second, and their mean rate was \SI{4}{\percent} above the base rate; the emulator was given an
+option to reproduce the jumps. The cause lay outside the chip: the recordings had been made in the development
+virtual machine, whose USB redirection lost a block of \SIrange{60}{66}{\milli\second} of audio every
+\SIrange{1.7}{1.9}{\second} (\SIrange{3}{3.5}{\percent} of the audio) without any overrun reported. The jump size was
+the block size and the excess rate the loss fraction. On the bench host the capture check passed (\num{200} of
+\num{200} clicks at \SI{100}{\milli\second}) and a single LFO at the rate register 6 ran at \SI{0.5865}{\hertz} for
+\SI{0.5859}{\hertz} predicted (\SI{0.6075}{\hertz} in the virtual machine). The jump option was removed again. The
+artefact hid nothing that lies within one audio block (impulse responses, tap delays, levels), but every
+statement about LFO time had to be measured again; from then on a click check of \SI{20}{\second} gated every
+recording session. As a lesson of method this is told in \cref{sec:wrong}.
+\src{docs/mb87137.md "Clock and timing", "Capture artifacts"; capture sets 2026-11-10/hw/check, 2026-11-10/hw/verify,
+2026-11-12/hw/check.}
+
+\section{Delay memory bus: lines, taps, interpolation}
+\label{sec:chorus-sram}
+
+The clicks showed that the chip interpolates, not how. The logic analyser on the delay RAM, on its three strobes and
+its thirteen address lines and triggered on the sample sync, showed it. With the instrument idle on a chorus patch,
+every frame showed the same fixed schedule (\cref{fig:chorus-sram}): \num{40} memory cycles of
+\SI{245}{\nano\second}, \num{32} reads followed by \num{8} writes, at the same times after the sync edge in every
+frame. The addresses gave the organisation. Each frame writes one group of eight bytes, four 16-bit words, one per
+delay line, and the group moves down by eight bytes per frame, so a sample written at address $a$ is read at $a + 8d$
+after $d$ frames, and each line holds \num{1024} samples (\SI{32}{\milli\second}). Each line is read by two taps, and
+each tap reads two neighbouring samples, at delays $D$ and $D - 1$: so the chip interpolates between two samples, and
+nothing wider. Setting one chorus type at a time on one tone mapped the lines to the register blocks (line~1 is the
+upper tone's block~1, line~0 its block~2, lines~3 and 2 the lower tone's) and showed that the tap delays equal the
+delay registers exactly; the audio taps are two samples later.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm]
+    \input{data/chorus-sram}
+  \end{tikzpicture}
+  \caption{The chorus chip's delay-RAM cycles in one \SI{32}{\kilo\hertz} frame, from the logic-analyser capture of 2026-11-11
+  (strobes and address lines of IC7; six frames, identical to \num{0.15}~step). Each box is one tap read
+  (E or F: two 16-bit words, four byte cycles) or one line write (W: one word, two byte cycles), on the grid of 128
+  steps of \SI{244.14}{\nano\second} that later turned out to be the chip's program steps. Lane \enquote{pins}: the
+  two output reads (/DOE) and the two input strobes (INCK: the lower word at 52, the upper at 116), measured with the scope on 2026-11-14 and placed on the
+  same step count.}
+  \label{fig:chorus-sram}
+\end{figure}
+
+The two taps of each line always summed to the same delay (for example \num{471} + \num{522} and \num{556} +
+\num{437}, both \num{993}): the mirror modulation of the routing equations, now visible as addresses. Over
+\SI{10}{\second} of frames \SI{40}{\milli\second} apart, the tap delays traced triangles with the register depths and
+rates (rates within \num{0.9985} to \num{1.0020} of the base rate, \num{0.6}~samples rms residual for integer delays). Three
+results changed the emulator: the two LFOs of a block are not a quarter period apart, as the emulator had assumed (with
+equal rates their phases differed by \num{0.82} and \num{0.52} of a period); a patch load does not reset them (three
+loads gave three start phases); and the integer delays change only in one frame of every five, so the LFOs advance
+every five samples.
+
+Probes on the data lines then gave the samples. The words are big-endian, two's complement. The interpolation is
+linear, two-point and in the same frame: the word written into upper line~0 equalled the feed products of block~1's
+four sample reads of that frame with \num{0.71}~LSB rms over \num{240} windows, and failed with one or two frames of
+lag, which rules out a first-order allpass. The mirror taps use complementary weights: with that pairing all
+\num{545} per-frame estimates of the weight lay in $[0, 1]$. The weight resolution was at least eight bits; the exact
+rounding was out of reach from these windows. Decoding the RAM data with the chip select as the cycle marker showed
+what the sampling allowed: at \SI{1}{\nano\second} the words decode cleanly, at \SI{80}{\nano\second} only about
+\SI{40}{\percent} of them.
+\src{docs/mb87137.md "Delay memory bus", "Chorus arithmetic from the DAC bus" (SRAM data);
+model/tools/ramprog/srambus.py, combo.py; capture sets 2026-11-11/scope (chorus\_sram\_slots.json, d1--d3, e1--e4),
+2026-11-12/sram.}
+
+\section{Exact arithmetic: 1023/1024, the last bit, the integer model}
+\label{sec:chorus-arith}
+
+The arithmetic was settled from two buses. The DAC bus carries the chorus chip's input words and, inside the reverb
+chip's output words, its outputs; how the chorus return enters the reverb chip's sums, and how to recover the chorus
+output from the DAC words, is described with the reverb chip (\cref{sec:reverb-dac}). The RAM bus carries every
+sample the chip reads and writes. Neither alone shows a product with both of its operands. The understanding took
+three steps: a factor that fitted almost every frame, an exact form found in the same data, and a single primitive
+that a bench with the registers under control showed behind both.
+
+\paragraph{A factor of \texorpdfstring{$1023/1024$}{1023/1024}.} On the DAC bus the Dimension type's
+impulse response in exact units was \num{2029} where the gain register says \num{2032}, and an integer simulation
+matched only \SI{35}{\percent} of the frames. The probes were then split: ten on the RAM (eight data lines, chip select,
+write enable) and the remaining six on the low six bits of the chorus input word, in \SI{1}{\milli\second} windows at
+\SI{8}{\nano\second}. With the feedback tap read from line~0 and the line-1 write, both exact, and the input known
+modulo 64, the feedback product came out as the register times $1023/1024$ with a rounding offset of about
+\num{0.91}~LSB, exact in \SI{98.1}{\percent} of the frames. Every other coefficient behaved the same (feedback 128, 768
+and 1024 acted as \num{127.88}, \num{767.23} and \num{1023.03}). Tests against these data ruled out the candidates of
+the period one by one: the multiplier forms (exact floor, toward zero, shift-and-add in either order, ones' complement,
+radix-4 Booth) reached \SIrange{6}{68}{\percent} of the frames; log-domain multiplication was ruled out because the
+measured error stayed bounded as the products grew, and bit-exact log and exp models reached at most
+\SI{75}{\percent}. One observation pointed the right way: in Flanger~2 the products on
+tap reads carried the factor and the product on the line input did not, so the factor belonged to the taps, not to
+the multiplier. The last bit stayed unexplained (every product lay at 0 or $+1$ above
+$\lfloor c \cdot 1023\, x / 2^{21} \rfloor$, but no rounding rule chose between them), and the question was parked with
+the note that settling it needed more than the sixteen logic channels.
+
+\paragraph{The exact form.} A re-analysis of the same captures, with no new measurement, found that the last bit is a
+pure function of the tap sample, once the tap term is written as the hardware would form it. With $x$ a 16-bit
+sample, $\sim$ the bitwise inversion and $\gg$ an arithmetic shift:
+\begin{equation*}
+  \mathrm{tap}(x) = x + 2\cdot{\sim}(x \gg 11), \qquad
+  w_1 = \mathrm{input} + \left\lceil c \cdot \mathrm{tap}(e_2) / 2048 \right\rceil .
+\end{equation*}
+That is $x - x/1024$ made from an inverted copy of $x$ with its low eleven bits dropped, and a product that rounds up.
+It held in all \num{1830} frames of the three feedback settings (\cref{fig:chorus-arith}). For a coefficient of 1024 the
+data allow a single tap offset in every 512-wide range of $x$, so the rule is not a fit. The parked note was wrong:
+sixteen channels had been enough, the model had been too simple.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{%
+  \begin{tikzpicture}
+    \begin{axis}[name=dev, width=0.5\linewidth, height=55mm, xmin=-5200, xmax=5200, ymin=-3.4, ymax=3.4,
+        xlabel={tap sample $x$ / LSB}, ylabel={$y - c\,x/2048$ / LSB}, grid=major, grid style={faint},
+        legend pos=north east, legend cell align=left, legend style={font=\scriptsize, draw=none, fill=white, fill opacity=0.8, text opacity=1},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize},
+        scaled x ticks=false, title={\footnotesize (a) the product against the plain product}]
+      \addplot[only marks, mark=*, mark size=0.5pt, gray] table[x=x, y=dev, comment chars={\#},
+        restrict expr to domain={\thisrow{c}}{127:129}] {data/chorus-arith.csv};
+      \addlegendentry{$c = 128$}
+      \addplot[only marks, mark=*, mark size=0.5pt, accent] table[x=x, y=dev, comment chars={\#},
+        restrict expr to domain={\thisrow{c}}{1023:1025}] {data/chorus-arith.csv};
+      \addlegendentry{$c = 1024$}
+      \addplot[only marks, mark=*, mark size=0.5pt, accent2] table[x=x, y=dev, comment chars={\#},
+        restrict expr to domain={\thisrow{c}}{767:769}] {data/chorus-arith.csv};
+      \addlegendentry{$c = 768$}
+      \addplot[thin, accent, dashed, domain=-5200:5200, forget plot] {-1024*x/2097152 + 0.5};
+      \addplot[thin, accent2, dashed, domain=-5200:5200, forget plot] {-768*x/2097152 + 0.5};
+    \end{axis}
+    \begin{axis}[at={(dev.east)}, anchor=west, xshift=14mm, width=0.5\linewidth, height=55mm, xmin=-5200, xmax=5200,
+        ymin=-0.6, ymax=1.6, ytick={0,1},
+        xlabel={tap sample $x$ / LSB}, ylabel={residual / LSB}, grid=major, grid style={faint},
+        legend cell align=left, legend style={at={(0.5,0.5)}, anchor=center, font=\scriptsize, draw=none, fill=white, fill opacity=0.8, text opacity=1},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize},
+        scaled x ticks=false, title={\footnotesize (b) residual of the two readings}]
+      \addplot[only marks, mark=*, mark size=0.6pt, gray] table[x=x, y=rd, comment chars={\#}] {data/chorus-arith.csv};
+      \addlegendentry{$y - \lfloor c\cdot 1023\,x/2^{21}\rfloor$}
+      \addplot[only marks, mark=o, mark size=1.0pt, accent] table[x=x, y=ex, comment chars={\#}] {data/chorus-arith.csv};
+      \addlegendentry{$y - \lceil c\cdot\mathrm{tap}(x)/2048\rceil$}
+    \end{axis}
+  \end{tikzpicture}}
+  \caption{The feedback product $y$ of the chorus chip against its tap operand $x$, from the combined probing captured on 2026-11-12
+  (RAM data and the input word's low bits; Dimension $c = 128$, \num{630} frames; Flanger~1 $c = 1024$ and
+  Flanger~2 $c = 768$, \num{600} each). (a) The product's distance from the plain product $c\,x/2048$: it follows the
+  slope of the $\times 1023/1024$ reading (dashed, shown for two coefficients). (b) The residual of the
+  $\times 1023/1024$ reading with the product rounded down is 0 or 1 in every frame, with no rule found for it
+  (off by one in \num{586}, \num{142} and \num{339} frames); the exact form leaves none
+  (\num{1830}~/~\num{1830}).}
+  \label{fig:chorus-arith}
+\end{figure}
+
+\paragraph{One primitive.} The exact form was still a description of one product. The first bench session through the
+monitor EPROM set the chorus registers directly and probed the RAM in the same combined layout; every frame then shows
+the four words read per line and the word written, operands and result together. All \num{6902} frames of its
+experiments were explained by one primitive, $F(c, y) = \lfloor c\,y / 2048 \rfloor$ with a 12-bit two's-complement
+coefficient $c$, the results added without further rounding. \enquote{One} is the coefficient \texttt{0x7FF}
+($\times 2047/2048$) and \texttt{0x800} is an exact $-1$; the corrections of the exact form are chains of such stages,
+and the product that rounds up is minus a floor product. A tap is two truncated products, not $a + w(b - a)$:
+\begin{equation*}
+  \mathrm{tap}_E = F\bigl(g_E,\; F({\sim}w,\, e_0) + F(w,\, e_1)\bigr), \qquad {\sim}w = 2047 - w ,
+\end{equation*}
+with an 11-bit weight $w$ in steps of 8 ($1/256$ sample) and a tremolo gain $g$, which is \texttt{0x7FF} at depth 0:
+the $1023/1024$ of the first reading is the interpolation at weight 0 followed by the tremolo stage at depth 0. Each
+experiment isolated one term (block feeds \num{2232}~/~\num{2232}; interpolation \num{1674}~/~\num{1674} and
+\num{310}~/~\num{310}; tremolo \num{868}~/~\num{868}; the second-line write gain \num{558}~/~\num{558}; feedback
+\num{1260}~/~\num{1260}). Two of them corrected the routing equations: the feedback register alone does nothing (it
+multiplies block~2's feed sum, as block~1's feed sum feeds line~2), and \texttt{D0}--\texttt{DF}, all set to
+\texttt{0x800} pair by pair over the \num{120} pairs, are a routing matrix: per tone, its own input, the other tone's
+input and both tones' block-2 sums form an input sum, which goes into line~1 and line~2 through two write gains.
+
+\paragraph{Outputs, saturation, LFOs.} With all sixteen probes on the DAC bus and the reverb chip's
+coefficients set so that its output words are the chorus outputs themselves, every frame shows both chorus inputs and
+both outputs. Every block has four output gains (E and F tap, each to left and right; the firmware uses two of them);
+\texttt{D0}--\texttt{D3} put the dry inputs into the outputs; after the sum of all terms of both tones comes one more
+unity stage, which turned out to be a tremolo on the summed outputs (the block at \texttt{C0}, with the
+tap tremolo's law) at depth 0. The output sums and line inputs saturate at 16 bits; a single product wraps at 16 bits
+($-1 \times -32768$ gives $-32768$); block~2's sum is limited before it is multiplied again, block~1's is not. Every LFO
+is a 16-bit phase accumulator advanced by its 12-bit rate register every five samples. The delay LFO folds its phase
+into a triangle with a ones' complement ($32767 - P$, not $32768 - P$, which failed in 15 of 24 windows) and gives an
+offset of $\lfloor \mathrm{depth} \cdot T / 512 \rfloor$ in $1/256$ samples, subtracted at the E tap and added at the F
+tap; its whole part selects the samples, the fraction times 8 is the weight. A tap delay counts modulo \num{1024}, and
+all reads of a frame come before its writes, so a delay of 0 reads the sample written \num{1024} frames before.
+Counts: \num{51956}~/~\num{51958} frames for the output stage and the LFOs (the two misses lie in a closed-loop window whose line
+contents before the window are unknown; with random start contents one start state matches all its frames, so the
+capture does not determine them), \num{14168}~/~\num{14168} for the internal sums, \num{10296}~/~\num{10296} for the
+wrap. The integer model built from these rules (\texttt{mb87137int.py}, \texttt{mb87137\_int.h}) became the
+emulator's chorus.
+
+One loose end closed only once the reverb chip's output word was understood: the Dimension output gains had matched
+\num{2610} and \num{2609} of \num{2616} frames, with the misses put down, unproven, to the bus sampling. They were the
+tool's: it had inverted the DAC word as one linear product, where the reverb chip forms it from two rounded products
+(\cref{sec:reverb-dac}). With the exact inverse all \num{7644} output words are explained and the model matches
+\num{5244}~/~\num{5244} output samples.
+\src{docs/mb87137.md "DAC bus check", "Chorus arithmetic from the DAC bus", "Exact arithmetic at depth 0", "Bench
+through the monitor", "Output stage and LFOs" (LFOs, Output tremolo, Corners and structure), "Answered";
+model/tools/ramprog/chorusfb.py, mulcmp.py, chorusint.py, chdacint.py, chlfo.py, chovf.py, chovf2.py, chwrap.py,
+chdim.py, mb87137int.py; model/emu/mb87137\_int.h (the integer model in the emulator); capture sets 2026-11-12/combo,
+2026-11-13/chorus, 2026-11-14/chorus.}
+
+\section{Write timing and pins}
+\label{sec:chorus-timing}
+
+The arithmetic said what the chip computes, not in which order. The pins do not show it either. The order was
+measured through the CPU: code loaded through the monitor wrote a register at a constant period while the scope
+recorded the CPU's write strobe, the sample sync and the DAC bus. The CPU runs from its own crystal, so its writes
+fall at all phases of the frame; for every write the first frame that uses the new value is read from the outputs,
+and the write's position in the frame is known from the strobe to about \SI{60}{\nano\second}. The positions of all
+writes, measured from step 0 of the frame that first uses the value, are spread uniformly over a window of
+\num{128} steps; the window's upper edge is the register's \emph{deadline}, the last step at which a write still acts
+in the same frame. For \num{63} registers, about \num{445} writes each, the deadlines came out to between \num{0.1} and
+1~step, typically \num{0.3}. A first, coarser method (two registers toggled a fixed time apart, the deadline
+difference from the mean frame difference) had given the same order to $\pm 3$ steps.
+
+Every register acts in the same or the next frame, at its own step, including the LFO depths and the tap delays: the
+products with the LFO values are formed in every frame, only the phase accumulators advance every five. Every block
+has the same five deadlines relative to its first read step: the E delay, the E tremolo depth and both delay depths
+about 7 steps before the read, the F delay just before it, the coefficients of the E tap after its read, the F
+tremolo depth during the F read and the F coefficients after it. Registers came in groups that share one deadline. The
+first reading of the groups, several products computed in parallel, was wrong; the program ROM explained them
+(\cref{sec:chorus-rom}). No write ever produced a mixed product, a frame whose output fits neither the old nor the new
+value: each product takes its coefficient as a whole, so the write is synchronised to the chip's clock. All deadlines
+sit at the same position within a step, about one X1 clock before a step boundary. The busy flag was not set at the
+first read after any of \num{256} writes at sweeping phases: the firmware's poll never waits.
+
+\paragraph{The pins.} The audio pins are parallel on both sides; the chip's serial pins are not used as such. The
+input pins sit on the reverb chip's output bus, where the strobe INCK takes the lower word at step 52 and the upper
+word at step 116. The output pins drive lines DR8--DR23 of the reverb chip's DRAM data bus while /DOE is low:
+two pulses of \SI{243}{\nano\second} per frame, 64 steps apart, at the chip's program addresses \texttt{21} and
+\texttt{61}, the numbers of the reverb chip's DRAM slots in which it takes the chorus words (its steps 1F and 5F, a
+step's access coming two slots after it). Both chips count the same 128 steps per frame, the chorus's program
+address two ahead of the reverb chip's step number (\cref{fig:chorus-sram}; the clone's phase:
+\cref{sec:reverb-ref}). Two pin results went wrong before they went right. The first order of the
+two reads, \enquote{R first}, was inferred from the reverb chip's step table; captures with one output gain on at a
+time showed L at the first read, and the inference was withdrawn. The pin SOUT, tied to LRS on the board, took three
+corrections. A first series described it as a half-frame square wave, but its probe turned out not to be connected; a
+second capture showed a step-rate pattern, which withdrew the hypothesis; that capture in turn had recorded a DRAM
+data line (its channel equalled the data line in \SI{99.6}{\percent} of the samples). An analog probe on the pin
+itself then showed the half-frame square wave after all: low from the start of program address \texttt{7F} to
+\texttt{3F}, low at the L read. The output word, measured on all sixteen lines, is two's complement with the top bit inverted (the chip's
+OFST pin is high); an earlier oddity in two lines came from probes on bits 20 and 23 of the bus that had been taken
+for 16 and 19.
+\src{docs/mb87137.md "Write timing: when each coefficient is used", "Write timing against the CPU's write strobe",
+"Pin-level interface"; model/tools/ramprog/chtime.py, chwr.py; fw/remon/prog/chtoggle.asm, chpulse.asm, chbusy.asm;
+capture sets 2026-11-14/chorus (T\_*, W\_*, pins*), 2026-11-15/chorus (ow\_*, sout\_a).}
+
+\section{The read port and the program ROM}
+\label{sec:chorus-rom}
+
+The firmware only writes the port. Read back through the monitor (a write to \texttt{F007} to select an address,
+then reads of \texttt{F000}--\texttt{F007}), the chip answered. Its read side is one data latch: a read of
+\texttt{F000}--\texttt{F006} returns the latch and then loads it from the source of its own address, so each read
+returns what the read before it selected; a read of \texttt{F007} returns the busy bit and the latch's low seven bits
+without reloading it (the rule was checked with loaded routines that log every read). Behind the latch are the
+coefficient registers (\texttt{80}--\texttt{DF}, as written), 32 working cells of 16 bits (addresses
+\texttt{00}--\texttt{7F}), and, on \texttt{F002}--\texttt{F006}, a five-byte word that exists for the addresses
+\texttt{00}--\texttt{9F}, is the same on every read and does not depend on the registers: a program ROM of \num{160}
+words. It was read twice, the second time after a reset, with the same result.
+
+\paragraph{39 bits, then 40.} The first scans read the top bit of the fifth byte at \texttt{F007}, where the firmware
+expects its busy bit, and masked it as status: the words had 39 bits. The missing bit was then found as the low column
+bit of the cell address: it equalled the bit that the interpretation of the cell accesses needed at all \num{44} cell
+accesses of the program, and the words are 40 bits (\cref{fig:chorus-word}).
+
+\paragraph{How the words are built.} The ROM address is the frame step plus 8, which the bits that drive the delay RAM
+show directly: a word-cycle bit at the first byte of every 16-bit word read or written, a line bit for the
+upper tone and one for a tone's second line, read and write windows one word ahead of the byte cycles. Four runs of
+24 words, one per block, differ only in their block-specific bits; a tail of 31 words forms the input sums, the line
+writes and the outputs; the last 32 words are never executed in the D-550. The low seven bits of the last byte are the
+coefficient fetch. The fetch field gave an independent check: every one of the \num{63} timed deadlines lies between
+\num{1.4} steps before and \num{0.4} after the first step of the run of consecutive fetch words that contains the
+register's fetch (mean $-0.3$), because a CPU write is taken only in a step without a fetch. The deadlines had been
+measured before the ROM was found; the groups of \cref{sec:chorus-timing} are the runs of fetch words. Of the
+working cells, rows 0 to 4 are the LFO phase accumulators, one per rate register (20, including two that nothing
+uses), and six cells hold the feed products of the taps; reading cells now and then disturbs them, so the port is a
+test port.
+
+\begin{figure}[htb]
+  \centering
+  \input{figures/chorus-word}
+  \caption{The 40 bits of a chorus program word as read through the port (bits 39--32 at \texttt{F002}, \dots, bits
+  7--0 at \texttt{F006}): positions and names, decoded as far as executing the words can test them; shaded: no reading
+  that execution can tell from another. The multiplicand code selects an input word, a cell, the RAM word, the
+  limited adder or the held tap, or an LFO product; the adder code selects among sum, load and tap-address forms.
+  Bits 19--18 together reset the block counter, alone they latch the tap address. From the program ROM read out on 2026-11-14.}
+  \label{fig:chorus-word}
+\end{figure}
+
+\paragraph{The words run.} An interpreter, \texttt{chprog.py}, executes the \num{128} words of a frame. Its first
+version still used the address of a word; the final one runs from the word bits alone and gives the integer model's
+outputs in \num{30000}~/~\num{30000} frames of random register sets. Run on the stored DAC-bus captures it matches
+\num{45274} of \num{45276} frames, exactly the frames the model matches (the two are the undetermined closed-loop
+frames above). Executing the words fixes a datapath (\cref{fig:chorus-datapath}): one multiplier with one product per
+word into a product register; one adder register with a second register for the delay offset; two sum registers for
+left and right; a latch of the adder in 16 bits, limited when one bit of the word says so, which feeds the cell
+writes and, one word later, the RAM write; and one tremolo gain register shared by all taps. The triangles of the
+LFOs are ones' complements of the phase, XOR gates and no subtractor: the same idiom as the complemented offset of the
+F tap, the complemented weight of the interpolation and the tremolo gain. The five-frame cycle of the LFOs found on
+the RAM bus has its reason in the program: each block steps one LFO, four per frame, and the block whose LFOs are
+stepped rotates over the five blocks. With that rule the words reproduce exactly the frames in which the \num{18}
+measured LFO steps took effect, a table measured before the program was known.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/chorus-datapath}}
+  \caption{The chorus chip's datapath as the program words describe it: one multiplier ($F(c, y) =
+  \lfloor c\,y/2048\rfloor$), one adder with its registers, the product register P, the output sums L and R, the 16-bit
+  latch Q (limited on demand) and the RAM write latch WD, the tremolo gain G and the multiplicand register MD; the
+  coefficient memory, 32 cells and the delay RAM. Drawn from the interpreter that runs the words and from the
+  clone's register list.}
+  \label{fig:chorus-datapath}
+\end{figure}
+
+What the words do not settle is listed as such. Bits 25 to 27 (beyond the one value that stores the left sum), bits 32
+and 33, and the second of two adder codes that both load the product have no reading that execution can tell from
+another; only a decap could. The 32 words that are not executed contain products of the lower input with three
+routing registers, adder codes of nearly every kind and accesses to the one row of cells the main program never
+writes: not an audio program, perhaps a test program for the datapath, entered through one of the grounded test or
+mode pins. The output latches are loaded somewhere between the last output store and the first overwrite of the sums;
+the falling edge of SOUT lies in that window, which is where the interpreter loads them. The interpreter was then
+written in C++ as the VHDL would be, one function per word and every decision from a word bit or a counter; it has
+replaced the integer model as the emulator's chorus (\cref{ch:emulator}), with the integer model as its check.
+\src{docs/mb87137.md "Read port and program ROM", "ROM interpreter in C++", "Open", "Answered"; model/tools/ramprog/
+chrom.py, chprog.py, chprogcap.py, chstep.py; model/emu/mb87137\_rom.h (the emulator's chorus); private: the brief that
+closed the chorus and the LA32.}
+
+\section{The VHDL chorus}
+\label{sec:chorus-vhdl}
+
+The chorus was the first block of the FPGA work, because it was the only chip whose machine was
+already known as a machine, with a reference at the level of the VHDL: the program words and an interpreter that
+executes one word at a time and writes its state after every word (22 fields). Before any VHDL we wrote its
+first design on paper (\cref{sec:rules}): every register with its width, what loads it and which word bits select that; every
+decision from a word bit or a counter, with the circuit named wherever the interpreter decided from anything else; the
+schedule of one step; and a budget. The FPGA runs a step in 24 clocks of \SI{98.304}{\mega\hertz} where the chip had
+four of \SI{16.384}{\mega\hertz}; the program needs six of them (the ROM word, the memory reads, the multiplier's two
+register stages, the commit), and the CPU uses the coefficient memory, the cells and the ROM in the idle clocks. The
+write deadlines are built as the chip has them, from the fetch field: a CPU write waits for a step whose word does not
+fetch. No table of 63 numbers is in the design.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    resource & expected & first build & kept & ROM in LUTs & bound \\
+    \midrule
+    LUT & $\approx 420$ & 575 & \textbf{410} & 549 & $\approx 500$ \\
+    flip-flop & $\approx 400$ & 392 & \textbf{393} & 433 & $\approx 500$ \\
+    RAMB18 & 4 & 4 & \textbf{6} & 4 & 4 + 2 \\
+    DSP48 & 1 & 1 & \textbf{1} & 1 & 1 \\
+    worst slack / ns & & $+2.533$ & $\mathbf{+2.178}$ & $+3.124$ & $\geq 0$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{The chorus block in the XC7S25 (Vivado, out of context, \SI{98.304}{\mega\hertz}; the runs of 2026-11-29): the budget
+  written before coding, the first build (the read port with its own copy of the program ROM), the kept variant (one
+  ROM in block RAM, shared by the program and the read port) and the same code with the ROM forced into LUTs; the
+  bound set before the build. Out-of-context figures of the block's build; per-block synthesis was retired since,
+  and the block is counted in the synthesis of the whole design (\cref{ch:clone}).}
+  \label{tab:chorus-syn}
+\end{table}
+
+The gates judged the block. Word for word against the interpreter's dump: 18 cases, \num{21700} frames,
+\num{2777600} words, all 22 fields equal, among them a case with every LFO depth 0 and delays at the wrap and one with
+tremolo, feedback and inputs at their limits. The writes at their deadlines: all 66 registers that the program fetches,
+each written one step before and one step after its deadline (198 fetches as the deadlines say), and the read port
+read back all 160 words, and the all-ones addresses above them, byte by byte as the bench had. Four planted faults (a changed ROM word, a rounding to nearest,
+a write taken during a fetch, a wrong byte at the read port) each failed their gate. Synthesis
+(\cref{tab:chorus-syn}) first came out above the bound: 575 LUTs where about 420 had been expected. The cost was
+attributed before anything was changed: the read latch's input cone held a second copy of the ROM in 142 LUTs, because
+the tool had split the one ROM between its two readers. With the ROM read into one output register, by the step
+counter at the step boundary and by the read port in an idle clock, it is one object, which the tool maps to two block
+RAMs: 410 LUTs, 393 flip-flops, six RAMB18 (four for the delay lines), one DSP, \SI{+2.178}{\nano\second} of slack. The
+block's cost and its rules (a step enable per core, a budget before the code, one output register for a ROM that a port
+also reads) became the pattern for the blocks that followed (\cref{ch:clone}).
+
+\paragraph{The port's rule for two writes.} The chip was measured with single writes only: a write has no busy time,
+and the firmware's writes come about \SI{13.3}{\micro\second} (55 steps) apart, against a longest run of fetch words
+of five steps. What the chip does with two writes committed before one is taken was never seen. We decided on the
+simplest port: one write latch, so that of two commits before one take the later wins, the earlier is not written and
+the busy bit stays clear; a commit in the clock of a take is a new pending write. The read side works the same way: a
+read request replaces a pending one. Both parts are tested by the gate of the write deadlines, which also drives the
+port's collisions. The emulator differs here: it queues every commit and writes both, a difference left in place
+because no emulator check can drive two commits inside one fetch run (\cref{ch:emulator}).
+
+\paragraph{The program ROM in the design.} The 160 words read out through the port are held in a VHDL package that is
+a committed source of the design: no build runs its generator, and a short check regenerates it from the read-out
+words and requires it to be the committed file byte for byte. The words are therefore in the bitstream, as they are
+in the chip; we count them as the chip's logic, not as firmware or sample data.
+
+\paragraph{Reset.} The block's reset clears the datapath registers and the CPU port. The coefficient memory, the 32
+cells and the delay lines keep their contents; their start state (the phases of the LFOs, zero lines) is the
+memories' content after configuration. The D-550 has no reset wire to the effect chips, so the chip's own state at
+power-on is undefined and the phases are free on the instrument too.
+
+What is not built: the cell disturbance of the read port, and a busy flag that is ever set.
+\src{hdl/mb87137/README.md 1--4, 6, 7; the port's rule hdl/mb87137/README.md 4.4; emulator difference E5 in
+docs/emu-clone-differences.md; the committed rtl/mb87137\_rom\_pkg.vhd and check-mb87137-pkg (README 1.1, docs/checks.md
+level 2); the ROM in the bitstream: docs/system.md 7.4; reset: README 1.2 and workaround 2; private: the chorus block's
+design record and its brief, the last logs of gate 1 and gate 2.}

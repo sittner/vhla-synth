@@ -1,0 +1,46 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The D-550 main board: control and audio path (docs/hardware.md "Chips", "Signal chain"; docs/mb87126.md "DAC bus").
+% The DRAM part number: docs/hardware.md row IC9 (service notes p. 13).
+% Drawn by hand; IC numbers from the D-550 service notes' parts list.
+\begin{tikzpicture}[node distance=7mm and 9mm]
+  % control side
+  \node[chip] (cpu) {CPU \upd\\[-1pt]\scriptsize IC25, 12\,MHz, 8\,KiB mask ROM};
+  \node[mem, above left=5mm and -6mm of cpu] (eprom) {EPROM\\[-1pt]\scriptsize IC22, 64\,KiB};
+  \node[mem, right=3mm of eprom] (ram) {RAM\\[-1pt]\scriptsize IC23, 8\,KiB};
+  \node[mem, right=3mm of ram] (tram) {tone RAM\\[-1pt]\scriptsize IC24, 32\,KiB, battery};
+  \node[chip, below=9mm of cpu] (ga) {gate array\\[-1pt]\scriptsize IC28 HG61H25B18F};
+  \node[chip, left=9mm of ga, minimum width=20mm] (panel) {panel, LCD,\\[-1pt]LEDs, keys};
+  \node[chip, left=9mm of cpu, minimum width=20mm] (midi) {MIDI in / out\\[-1pt]\scriptsize CPU serial};
+  % sound side
+  \node[chip, right=22mm of cpu] (la32) {\lathirtytwo\\[-1pt]\scriptsize IC31 MB87136, 32.768\,MHz};
+  \node[mem, above=5mm of la32] (pcm) {PCM ROM\\[-1pt]\scriptsize IC29/30, 2 × 256\,KiB};
+  \node[chip, below=9mm of la32] (rev) {reverb\\[-1pt]\scriptsize IC9 MB87126};
+  \node[mem, right=6mm of rev] (dram) {DRAM\\[-1pt]\scriptsize IC1--6 µPD41416C-12};
+  \node[chip, below=9mm of rev] (cho) {chorus\\[-1pt]\scriptsize IC8 MB87137};
+  \node[mem, right=6mm of cho] (sram) {SRAM\\[-1pt]\scriptsize IC7 HM6264};
+  \node[analog, left=16mm of cho] (dac) {DAC 16 + 4 bit\\[-1pt]\scriptsize IC10 PCM54, IC11/RA7};
+  \node[analog, left=8mm of dac] (out) {S/H demux, filter,\\[-1pt]treble boost\\[-1pt]\scriptsize IC13/14, TFB-3, IC15};
+
+  % CPU bus
+  \draw[bus] (eprom.south) |- ($(cpu.north)+(0,2.5mm)$) -| (tram.south);
+  \draw[bus] (ram.south) -- ++(0,-2.2mm);
+  \draw[bus] (cpu.north) -- ++(0,2.5mm);
+  \draw[ctl] (cpu) -- node[lbl, above] {register writes} (la32);
+  \draw[ctl] (la32.south west) to[bend left=12] node[lbl, below, pos=0.45] {/INT → INTE0} (cpu.south east);
+  \draw[ctl] (cpu) -- node[lbl, right] {decode} (ga);
+  \draw[ctl] ([yshift=2.5mm]ga.east) -- node[lbl, above] {serial control} ([yshift=2.5mm]rev.west);
+  \draw[ctl] (ga) -- (panel);
+  \draw[ctl, <->] (midi) -- (cpu);
+  \draw[ctl] (pcm) -- (la32);
+  \draw[ctl, <->] (rev) -- (dram);
+  \draw[ctl, <->] (cho) -- (sram);
+
+  % audio path
+  \draw[sigflow] (la32) -- node[lbl, right] {O0--15 (DR bus)} (rev);
+  \draw[sigflow] ([xshift=-3mm]rev.south) -- node[lbl, left] {send} ([xshift=-3mm]cho.north);
+  \draw[sigflow] ([xshift=3mm]cho.north) -- node[lbl, right] {return} ([xshift=3mm]rev.south);
+  \draw[sigflow] ([yshift=-2.5mm]rev.west) -| node[lbl, below, align=center, pos=0.25] {DC0--15,\\time-multiplexed} (dac.north);
+  \draw[sigflow] (dac) -- (out);
+  \draw[sigflow] (out.west) -- ++(-5mm,0) node[left, lbl, align=right] {UPPER\\LOWER};
+\end{tikzpicture}

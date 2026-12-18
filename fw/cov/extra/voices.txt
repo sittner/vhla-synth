@@ -1,0 +1,12 @@
+# A note from the door to the LA32 in the key mode Whole, with hold off and on.
+# Factory patch 1-1 with offset 18 (key mode) = 0 by DT1 (00-03-12); C4, velocity 100. Not a coverage run.
+# Run:  make fw-la32who FW_SCRIPT=fw/cov/extra/voices.txt FW_FROM=9.99 FW_TO=10.6   (the note on and off, hold off)
+#       FW_FROM=11.19 FW_TO=12.1: the same note with the hold pedal down; its release comes with the pedal at 12.0
+8.000 @build/fw-cov/p0.syx 50
+9.500 F0 41 00 14 12 00 03 12 00 6B F7
+10.000 90 3C 64
+10.500 80 3C 00
+11.000 B0 40 7F
+11.200 90 3C 64
+11.500 80 3C 00
+12.000 B0 40 00

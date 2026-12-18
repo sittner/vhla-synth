@@ -1,0 +1,5 @@
+# PATCH BANK 2 + PATCH NUMBER 6 + Exit held through power-on (the test mode); the chorus chip stays busy for 256 reads of F007, once in each of the four loops of the update: "Chorus Error !!"
+# written by fw/cov/mkscripts.py; run to 12 s
+0.00 0 1 5.00
+0.00 1 5 5.00
+0.00 4 0 5.00

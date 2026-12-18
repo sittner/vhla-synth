@@ -1,0 +1,37 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% One instruction line of the source and the item of the annotation it comes from, schematic: every field is a
+% placeholder, no real item. Drawn from fw/ann/README.md ("The item format", "Overrides") and the docstring of
+% model/tools/fwann.py. Grey = rendered from the reader's image, accent = stored in the annotation (ours).
+\begin{tikzpicture}[
+    fld/.style={draw, thin, font=\footnotesize\ttfamily, minimum height=7mm, inner xsep=2mm},
+    img/.style={fld, fill=faint!60},
+    our/.style={fld, fill=accent!15},
+    rowname/.style={font=\footnotesize\sffamily, anchor=east}]
+  % the item (annotation)
+  \node[rowname] at (-0.3,0) {item of the annotation};
+  \node[our, anchor=west] (k) at (0,0) {code};
+  \node[our, right=0mm of k] (ref) {$\langle$view$\rangle$:$\langle$address$\rangle$};
+  \node[our, right=0mm of ref] (len) {$\langle$length$\rangle$};
+  \node[our, right=0mm of len] (ovr) {op2=\{$\langle$our name$\rangle$\}};
+  \node[our, right=0mm of ovr] (cmt) {; $\langle$our comment$\rangle$};
+  % the source line (generated)
+  \node[rowname] at (-0.3,2.6) {line of the source};
+  \node[img, anchor=west] (mn) at (0,2.6) {$\langle$mnemonic$\rangle$};
+  \node[img, right=0mm of mn] (o1) {$\langle$operand 1$\rangle$};
+  \node[our, right=0mm of o1] (o2) {$\langle$our name$\rangle$};
+  \node[our, right=0mm of o2] (c2) {; $\langle$our comment$\rangle$};
+  % how the line is made
+  \node[chip, minimum width=26mm, minimum height=8mm, font=\scriptsize\sffamily] (dis) at (1.6,1.3)
+    {disassembler, default form};
+  \draw[ctl] (ref.north) -- (dis.south);
+  \draw[ctl] (dis.north) -- (mn.south);
+  \draw[ctl] (dis.north) -- (o1.south);
+  \draw[ctl] (ovr.north) -- node[lbl, left, align=right, xshift=-1mm, pos=0.5] {must equal\\the number\\in the bytes} (o2.south);
+  \draw[ctl] (cmt.north) -- (c2.south);
+  % legend
+  \node[img, minimum height=4mm, minimum width=5mm, label={[font=\scriptsize\sffamily]right:from the reader's image}]
+    at (0.25,-1.1) {};
+  \node[our, minimum height=4mm, minimum width=5mm, label={[font=\scriptsize\sffamily]right:stored in the annotation}]
+    at (4.6,-1.1) {};
+\end{tikzpicture}

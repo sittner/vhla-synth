@@ -1,0 +1,74 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The chorus chip MB87137 (IC8) as a whole: its pins and interfaces with their widths, and the internal blocks found.
+% Hand-drawn from docs/hardware.md (the MB87137 pin list and "Audio side": I0-I15 on the DAC bus, INCK, O0-O15 on
+% DR8-DR23 with /DOE, SIN = the reverb chip's SYNC, SOUT tied to LRS, OFST / RES / E / CS / ECTL at +5 V, the six test pins
+% at ground, RA0-12, RD0-7, /WE, /OE, /CE to IC7), docs/mb87137.md ("CPU interface", "Clock and timing", "Delay memory
+% bus", "Pin-level interface", "Read port and program ROM") and hdl/mb87137/README.md 4.2 for the internal blocks.
+% Each internal block names the section that establishes it. No word or coefficient values.
+\begin{tikzpicture}[x=1cm, y=1cm]
+  % chip outline
+  \draw[thick, rounded corners=2pt] (0, 0) rectangle (12.6, 7.4);
+  \node[font=\small\sffamily\bfseries, anchor=north west] at (0.1, 7.35) {MB87137 (IC8)};
+  % internal blocks
+  \node[chip, minimum width=26mm, align=center] (port) at (2.0, 5.5)
+    {CPU port\\{\scriptsize select, write latch,}\\{\scriptsize read latch, busy}};
+  \node[mem, minimum width=26mm] (coef) at (2.0, 3.4) {coefficients\\96 $\times$ 12};
+  \node[chip, minimum width=26mm] (step) at (6.0, 6.3) {step counter\\{\scriptsize 128 steps of 4 X1}};
+  \node[mem, minimum width=26mm] (rom) at (6.0, 4.6) {program ROM\\160 $\times$ 40};
+  \node[chip, minimum width=26mm, minimum height=16mm] (dp) at (6.0, 2.5)
+    {datapath\\{\scriptsize multiplier $\lfloor c\,y/2048\rfloor$,}\\{\scriptsize adder, limiter, L / R}};
+  \node[mem, minimum width=26mm] (cells) at (2.0, 1.2) {cells 32 $\times$ 16\\{\scriptsize LFO phases, feeds}};
+  \node[chip, minimum width=22mm] (inw) at (10.4, 5.6) {input\\words};
+  \node[chip, minimum width=22mm] (outl) at (10.4, 3.7) {output\\latches};
+  \node[chip, minimum width=22mm] (ramif) at (10.0, 1.2) {delay-RAM\\{\scriptsize 40 cycles / frame}};
+  % section marks
+  \node[lbl, gray, anchor=south] at (port.north) {\S\ref{sec:chorus-regs}, \S\ref{sec:chorus-rom}};
+  \node[lbl, gray, anchor=north] at (coef.south) {\S\ref{sec:chorus-regs}};
+  \node[lbl, gray, anchor=south west] at (step.north east) {\S\ref{sec:chorus-clock}};
+  \node[lbl, gray, anchor=west] at (rom.east) {\S\ref{sec:chorus-rom}};
+  \node[lbl, gray, anchor=north] at (dp.south) {\S\ref{sec:chorus-arith}, \S\ref{sec:chorus-rom}};
+  \node[lbl, gray, anchor=north] at (cells.south) {\S\ref{sec:chorus-arith}, \S\ref{sec:chorus-rom}};
+  \node[lbl, gray, anchor=south] at (inw.north) {\S\ref{sec:chorus-timing}};
+  \node[lbl, gray, anchor=north] at (outl.south) {\S\ref{sec:chorus-timing}};
+  \node[lbl, gray, anchor=north] at (ramif.south) {\S\ref{sec:chorus-sram}};
+  % internal flow
+  \draw[ctl] (port) -- (coef);
+  \draw[ctl] (step) -- (rom);
+  \draw[ctl] (rom) -- (dp);
+  \draw[sigflow] (coef.east) -- (4.0, 3.4) -- (4.0, 2.9) -- ([yshift=4mm]dp.west);
+  \draw[sigflow, <->] (cells.east) -- (4.0, 1.2) -- (4.0, 2.1) -- ([yshift=-4mm]dp.west);
+  \draw[sigflow] (inw.west) -- (8.0, 5.6) -- (8.0, 3.0) -- ([yshift=5mm]dp.east);
+  \draw[sigflow] ([yshift=1mm]dp.east) -- (8.6, 2.6) -- (8.6, 3.7) -- (outl.west);
+  \draw[sigflow, <->] ([yshift=-4mm]dp.east) -- (ramif.west |- 2.1, 2.1) -- (ramif.north west);
+  \draw[ctl, dashed, <-] (port.east) -- (rom.north west);
+  \draw[ctl, dashed, <-] (port.south east) -- ([yshift=-1mm]cells.north east);
+  \node[lbl, align=center] at (4.2, 4.15) {test reads};
+  % CPU side (left)
+  \draw[bus] (-2.4, 5.8) -- (port.west |- 0, 5.8);
+  \node[lbl, anchor=south west] at (-2.4, 5.85) {D0--D7 (8)};
+  \draw[bus] (-2.4, 5.2) -- (port.west |- 0, 5.2);
+  \node[lbl, anchor=south west] at (-2.4, 5.25) {A0--A2 (3)};
+  \node[lbl, anchor=north west, align=left] at (-2.4, 5.0) {/CS, RW, RD\\CPU \texttt{F000}--\texttt{F007}};
+  \node[lbl, anchor=west, align=left] at (-2.4, 2.4) {tied to +5\,V:\\RES, E, CS,\\ECTL, OFST\\[2pt]grounded:\\ROMT, RAMT,\\CTRT, THRU,\\ADDA, PSFT};
+  % clock and sync (top)
+  \draw[ctl] (5.2, 8.3) node[lbl, above] {X1 \SI{16.384}{\mega\hertz}} -- (5.2, 6.75);
+  \draw[ctl] (6.8, 8.3) node[lbl, above, align=center] {SIN (reverb\\chip's sync)} -- (6.8, 6.75);
+  % audio side (right)
+  \draw[bus] (outl.east |- 0, 5.8) -- (15.4, 5.8);
+  \draw[sigflow] (15.4, 5.6) -- (inw.east |- 0, 5.6);
+  \node[lbl, anchor=south east, align=right] at (15.4, 5.85) {I0--I15 (16)\\from the DAC bus};
+  \draw[ctl] (15.4, 5.1) node[lbl, anchor=south east] {INCK} -- (11.5, 5.1) -- (11.5, 5.15);
+  \draw[bus] (outl.east |- 0, 3.9) -- (15.4, 3.9);
+  \draw[sigflow] (outl.east |- 0, 3.7) -- (15.4, 3.7);
+  \node[lbl, anchor=north east, align=right] at (15.4, 3.6) {O0--O15 (16)\\to DR8--DR23};
+  \draw[ctl] (15.4, 4.4) node[lbl, anchor=south east] {/DOE} -- (11.5, 4.4) -- (11.5, 4.25);
+  \draw[ctl, <->] (12.6, 2.6) -- (13.4, 2.6) node[lbl, right] {SOUT = LRS};
+  % delay RAM (bottom)
+  \node[mem, minimum width=30mm] (ram) at (10.0, -1.6) {IC7 HM6264\\8\,K $\times$ 8};
+  \draw[bus] (9.4, 0.7) -- (9.4, -1.05);
+  \draw[bus] (10.6, 0.7) -- (10.6, -1.05);
+  \node[lbl, anchor=east] at (9.3, -0.4) {RA0--RA12 (13)};
+  \node[lbl, anchor=west] at (10.7, -0.4) {RD0--RD7 (8)};
+  \node[lbl, anchor=west] at (10.7, -0.75) {/CE, /OE, /WE};
+\end{tikzpicture}

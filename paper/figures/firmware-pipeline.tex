@@ -1,0 +1,39 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The firmware-source pipeline, hand-drawn from docs/firmware.md "Tools", the firmware source's working
+% record (private: its steps and their states) and the Makefile targets check-fw-src, check-fw, check-fw-cov,
+% check-fw-shift-static. No content of the firmware. MAME's disassembler: four fixes (model/tools/dasm78k3/README.md,
+% tab:emu-mame). The run-time shift pass ("logs compared") ran until the freeze and once on the final source; it is
+% retired (docs/checks.md "Retired"), only the static half remains.
+% The public form (annotation, patches, rebase) has a figure of its own, figures/firmware-public-flow.tex
+% (section sec:fw-public); this figure stays the private pipeline of the reconstructed source.
+\begin{tikzpicture}
+  % row 1: from the images to the generated source
+  \node[mem, minimum width=31mm, align=center] (eprom) at (0,0.55) {EPROM image\\[-2pt]\scriptsize read from the socketed chip};
+  \node[mem, minimum width=31mm, align=center] (irom) at (0,-0.75) {mask-ROM image\\[-2pt]\scriptsize MAME's dump $=$ our dump};
+  \node[chip, minimum width=27mm] (dasm) at (4.8,0) {disassembler\\[-2pt]\scriptsize MAME's, four fixes};
+  \node[chip, minimum width=29mm] (trace) at (9.8,0) {tracer\\[-2pt]\scriptsize from the manual's vectors};
+  \node[chip, minimum width=27mm] (gen) at (14.8,0) {generated source};
+  % row 2: the hand-kept source back to the byte compare
+  \node[chip, minimum width=29mm, fill=faint!40] (src) at (14.8,-2.4) {hand-kept source\\[-2pt]\scriptsize symbols, headers, comments};
+  \node[chip, minimum width=27mm] (asm) at (9.8,-2.4) {assembler\\[-2pt]\scriptsize ASL, encodings fixed};
+  \node[chip, minimum width=27mm] (cmp) at (4.8,-2.4) {byte compare\\[-2pt]\scriptsize with both images};
+  % row 3: the checks that need runs
+  \node[chip, minimum width=27mm] (prog) at (4.8,-4.8) {checked programs\\[-2pt]\scriptsize tone, effects, keys, memory};
+  \node[chip, minimum width=27mm] (emu) at (9.8,-4.8) {emulator\\[-2pt]\scriptsize 42 coverage runs};
+  \node[chip, minimum width=27mm] (shift) at (14.8,-4.8) {shift test\\[-2pt]\scriptsize padded builds};
+
+  \draw[sigflow] (eprom.east) -- ++(3mm,0) |- (dasm.west);
+  \draw[sigflow] (irom.east) -- ++(3mm,0) |- (dasm.west);
+  \draw[sigflow] (dasm) -- (trace);
+  \draw[sigflow] ([yshift=1.5mm]trace.east) -- ([yshift=1.5mm]gen.west);
+  \draw[sigflow] (gen) -- node[lbl, right] {freeze} (src);
+  \draw[sigflow] (src) -- (asm);
+  \draw[sigflow] (asm) -- (cmp);
+  \draw[ctl] (cmp.north) -- ++(0,6mm) node[lbl, above] {0 bytes differ};
+  \draw[ctl, <->] ([yshift=-1.5mm]trace.east) -- ++(8mm,0) |- node[lbl, right, pos=0.2] {coverage}
+    ([yshift=1.5mm]emu.east);
+  \draw[ctl] (src) -- (shift);
+  \draw[ctl, <->] ([yshift=-1.5mm]shift.west) -- node[lbl, below] {logs compared} ([yshift=-1.5mm]emu.east);
+  \draw[ctl, <->] (prog) -- node[lbl, above] {words compared} (emu);
+\end{tikzpicture}

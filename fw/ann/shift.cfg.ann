@@ -1,0 +1,10 @@
+# fwann 1 shift.cfg (text)
+|# What the shift test (model/tools/fwshift.py, make check-fw-shift) has to know about this firmware.
+|#
+|# pin FILE LABEL MNEMONIC COPYFILE IMAGE:LO-HI
+|#   Code that the firmware reads as data. L:16DC-16EB (irom.asm) takes two random bytes out of the mask ROM's own code:
+|#   the routine forms an address from timer 0's count (0 ... MD0 = 01D3H), 0400H and C (added to the low byte without
+|#   carry) and reads the byte there and the one behind it, so the bytes 0400-0601 are part of the behaviour [F]. A
+|#   build that changes one of them is compared with a control in which the first MNEMONIC behind LABEL in FILE takes a
+|#   copy of the original bytes (put into a fill block of COPYFILE) instead.
+|pin irom.asm L_16DC addw main.asm irom:0400-0601

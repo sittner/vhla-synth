@@ -1,0 +1,23 @@
+== check-cycle-bus
+312 / 380 traces agree in every cycle; 284404 / 292037 bus cycles agree
+== check-cycle-timing
+python3 fw/itest/itest.py tcompare build/itest/tres_cyc.json build/itest/tres_dev.json build/itest/timing.json | tail -4
+baseline (two TM0 reads): 42 / 42 states
+1680 / 1680 forms agree within half a state per instruction (columns: emulator, chip, difference; resolution 6 / 32 states)
+== check-remon check-hdl-decode check-hdl-remon
+ok   alive after the errors
+327680 / 327680 encodings agree
+20000 instructions agree
+== itest
+3710 tests
+3708 / 3710 tests agree
+== firmware
+6.000 s emulated, cycle mode: 35118731 states, 10508317 fetches (223798 dropped), 0 resyncs, 0 access mismatches
+  not chip-measured: register-indirect access to internal memory             94061
+  not chip-measured: data read from the internal ROM                         83049
+  not chip-measured: BTCLR / BFSET saddr / sfr                               6482
+  not chip-measured: MOV STBC / WDM,#byte                                    2
+  not chip-measured: BR / CALL through a register                            568
+  not chip-measured: SFR access in an instruction (3 states assumed)         8856
+LCD |I-11 ------------------    U: ----------|
+    | SEP-S   SP C7   Bal100    L: ----------|

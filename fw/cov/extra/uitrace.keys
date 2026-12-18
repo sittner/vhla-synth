@@ -1,0 +1,8 @@
+# The two keys of docs/firmware.md, "A key from the matrix to the display": TUNE (S3, R0) at 9.00 s and VALUE up (S2, R6) at
+# 9.60 s, 0.2 s each, on the play page. Not a coverage run. Run in cycle mode:
+#   ($IROM, $EPROM: the images' places, python3 model/tools/need.py --path irom / eprom)
+#   build/d550emu --irom $IROM --eprom $EPROM --cycle \
+#     --seconds 9.7 --adcr 0x90 --keys fw/cov/extra/uitrace.keys --mark L:3F4D --mark L:3F83 --mark L:440F ... \
+#     --mark L:243D --mark-log m.txt --watch F93F --watch F840:w --watch F87F:w --watch F9BF --watch-log w.txt
+9.00 3 0 0.20
+9.60 2 6 0.20

@@ -1,0 +1,564 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{The FPGA clone}
+\label{ch:clone}
+
+The chip chapters each end with a core: a VHDL description of one chip, designed from its documented blocks and judged
+against its reference. This chapter is about what turns four cores into an instrument: the platform, the
+specification that joined them, where the memories went, how the clone starts with no firmware, PCM or user data in
+its configuration file, the five stages in which the system was assembled on the board, and the one block of the
+sound path that is not a copy of the original, the audio output. The clone runs the D-550's own firmware, and the
+stock image needs no change, not even for the battery-backed memory: a small processor of our own beside the
+instrument keeps it in the configuration flash (\cref{ch:nvram}). How the clone was compared with the real
+instrument is the subject of \cref{ch:validation}.
+
+\section{Platform and the system specification}
+\label{sec:clone-platform}
+
+The first plan put an ESP32 microcontroller beside the FPGA, to read the ROM images from an SD card at power-on and to
+serve as MIDI and panel host. It was dropped when the platform was decided, in favour of a simpler circuit: the images
+come from the FPGA module's SPI configuration flash, read at power-on inside the FPGA, while a boot program of our own
+on the \upd{} core shows the progress (\cref{sec:clone-boot}). Nothing but the FPGA module, a display, the panel and
+the converters remains in the unit.
+
+The module is a Trenz TE0890 \enquote{S7 Mini} \cite{trenz-te0890-sch}: a Spartan-7 XC7S25 with \num{14600} LUTs,
+\num{29200} flip-flops, 90 RAMB18 block RAMs and 80 DSP48 slices; an 8\,MiB HyperRAM (ISSI IS66WVH8M8BLL
+\cite{issi-hyperram}); an 8\,MiB SPI flash that holds the configuration; a \SI{100}{MHz} oscillator; 64 user pins at
+\SI{3.3}{V}. Before any part of the instrument was placed on it, a stand-alone test checked the cable, the build and
+load flow, the pin reading from the schematic and the breadboard wiring: a MIDI-rate UART echo (256 of 256 and 64 of
+64 bytes) and an HD44780 display driven from the data sheet's initialisation sequence.
+
+\paragraph{One clock.} The original has two unrelated crystals: \SI{12}{MHz} for the CPU and \SI{32.768}{MHz} for
+everything that makes sound (\cref{ch:system}). The clone has one system clock of \SI{98.304}{MHz}, three times the sound
+crystal, and everything inside the design runs on it with clock enables. A step of the reverb and chorus chips
+(\SI{244.14}{ns}) is 24 clocks, a \SI{32}{kHz} frame \num{3072}. The CPU's \SI{12}{MHz} crystal becomes an enable
+made by a phase accumulator that adds 125 modulo \num{1024} in every clock: 375 crystal periods per frame, exactly
+\SI{12}{MHz}. The two crystals of the original drift against each other; in the clone they are locked at
+375\,:\,\num{1024}. The firmware compares neither its \SI{10}{ms} timers nor its MIDI bit clock with the sample frame,
+so nothing it can observe changes.
+
+The module's oscillator sits on a pin that cannot drive a clock buffer directly, and \SI{98.304}{MHz} is not an integer
+fraction of \SI{100}{MHz}. One MMCM multiplies by 14.5, divides by 2 and by 7.375 (only its first output divides by a
+fraction): \SI{98.3051}{MHz}, \SI{10.7}{ppm} high, \num{0.019} cent of pitch. A second MMCM behind it, fed with that
+clock, makes the system clock, a copy at \ang{285} for the HyperRAM's output registers and a three-times clock for
+its read capture (\cref{sec:clone-mem}); it would stay unchanged if an audio oscillator of \SI{24.576}{MHz} on the
+carrier board fed the chain instead, an option left to listening.
+
+\paragraph{The specification.} The system description that had collected what lies between the chips was rewritten,
+before the remaining VHDL work, as the specification every later block cites. Its first part is a first design on paper in the
+sense of \cref{sec:rules}: every block RAM of the instrument summed against the 90 the part has, every block's logic as a
+measured figure or a range with its basis, the transactions of the HyperRAM per frame against the frame's length. It
+fixes the hierarchy (\cref{fig:clone-hierarchy}), one clock with a synchronous reset that clears registers only,
+the port conventions of the first two cores built (outputs held in registers that the consumer reads at its own step,
+inputs with a one-clock strobe, audio words in two's complement inside the FPGA: the original's offset-binary and
+inverted top bits are pin forms and were not built), and the frame phase.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/clone-hierarchy}}
+  \caption{The clone's top level as built: the blocks of the instrument inside one entity without vendor primitives,
+  the clock generator and the pins outside it. Control black, audio blue. Beside the instrument's blocks the entity
+  holds our flash CPU (\cref{ch:nvram}), which loads the images and keeps the battery-backed memory and the cards in
+  the flash, the volume reader, and the test-only debug port (dashed). The CPU bus is not multiplexed in the clone;
+  the original's AD bus, DR and DC buses and the serial wire to the reverb chip are pin forms that were not built.}
+  \label{fig:clone-hierarchy}
+\end{figure}
+
+The frame phase follows the board. The reverb chip is the frame master of the D-550 (\cref{fig:frame-d550}), and in
+the clone its core's step counter is the frame: the chorus's program word 00 is the reverb's step 00, and the
+\lathirtytwo's slot 0 starts in the first clock of that step, so that slot $k$ takes the reverb's steps $4k$ to $4k+3$.
+This is the one phase at which the clone's frame start, the \lathirtytwo's sample boundary and crystal cycle $375k$ are
+the same instant, which is what the emulator's board model assumes for the gate array's answer times. Against the
+emulator, which computes a \lathirtytwo{} sample and then the reverb's frame from it, the clone's dry path is one frame
+later: a fixed offset of every comparison, not a delay to remove.
+\src{docs/system.md §1, §2.1, §2.2, §6.0.2--6.0.4, §6.1, §7.1--7.3, §9.1; hdl/boardtest/README.md; hdl/stage5/README.md
+§2 (the hierarchy as built); private: the project's logbook ("3. FPGA", "System level": the ESP32 plan).}
+
+\section{The blocks, each from its first design on paper}
+\label{sec:clone-blocks}
+
+The blocks were written in the order the pre-FPGA assessment gave: the chorus and the reverb first, then the
+\lathirtytwo{} and the bus and gate-array blocks, the audio output, and last the CPU as a two-phase machine. Each
+started from a first design on paper (registers, buses, states, a cost estimate) and was judged against its own reference:
+the chorus against the chip's program-ROM interpreter and its per-word dump, the reverb against the step machine built
+from the DRAM captures, the \lathirtytwo{} against the scheduled reference of \cref{sec:la32-sched}, the bus and gate
+array against the emulator's board model, the CPU against the chip's captures, its \num{3710} stored function tests and
+the manual. The chip chapters tell each design (\cref{sec:cpu-vhdl,sec:la32-vhdl,sec:chorus-vhdl,sec:reverb-ref});
+the gate-array blocks have their place in \cref{ch:gatearray}. Two rules from the work on the CPU held for every block:
+the design is drawn from the chip's documented blocks, and a model is a judge, never a source to transcribe.
+
+Every block was also synthesised on its own, out of context, before it was joined, with a bound written before the
+build; the chip chapters give those figures. Once the instrument was joined, that per-block synthesis was retired:
+the synthesis that counts is the whole instrument's, placed and routed, and \cref{fig:clone-util} gives each block's
+share of it. The LUTs are the binding resource: the instrument takes \num{9424} of \num{14600}, about two thirds of
+the part, and \num{10379} with the test-only debug port of \cref{sec:clone-stages}. The CPU's analog-to-digital
+converter is in it; of the CPU's units only the PWM unit and macro service, which the firmware never uses, are not
+built. The block RAMs are the tighter resource: 87 of 90 for the instrument, 89 with the debug port, so that one
+RAMB18 is left. Five of the 80 DSP slices are used.
+
+\input{data/clone-util-build}%
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[name=lut, xbar, width=0.5\linewidth, height=62mm, bar width=2.2mm, xmin=0, xmax=4500,
+        ytick=data, yticklabels from table={data/clone-util.csv}{block}, y dir=reverse,
+        xlabel={LUT}, tick label style={font=\scriptsize}, label style={font=\footnotesize},
+        xmajorgrids, grid style={faint}, enlarge y limits=0.06, nodes near coords,
+        nodes near coords style={font=\tiny}]
+      \addplot[fill=accent, draw=accent] table[x=lut, y=i, comment chars={\#}] {data/clone-util.csv};
+    \end{axis}
+    \begin{axis}[at={(lut.east)}, anchor=west, xshift=4mm, xbar, width=0.3\linewidth, height=62mm, bar width=2.2mm,
+        xmin=0, xmax=35, ytick=data, yticklabels={}, y dir=reverse, xlabel={RAMB18},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize}, xmajorgrids, grid style={faint},
+        enlarge y limits=0.06, nodes near coords, nodes near coords style={font=\tiny}]
+      \addplot[fill=gray!50, draw=gray] table[x=ramb18, y=i, comment chars={\#}] {data/clone-util.csv};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Resources per block in the whole instrument: stage-5 build \cloneutilbuild, with the CPU's A/D converter and
+  the volume, placed and routed (Vivado's hierarchical report). The part has \num{14600} LUTs and 90 RAMB18.
+  \enquote{Glue} is the top level's own logic, the boot block's registers and the memories' multiplexers among it;
+  the boot ROM's block RAM is counted with the EPROM and the work RAM. The debug port is a test block, not part of
+  the instrument.}
+  \label{fig:clone-util}
+\end{figure}
+
+Joining the blocks found faults that no block's own gate could see, because each sat in a convention between two
+blocks. The stand-in step counter of the first stages reset to step 00, the real reverb core to step 7F: with the real
+core every frame started 24 clocks late, two crystal periods, and every answer of the gate array came two crystal
+periods late against the emulator. A one-frame drawing by hand found it before the third stage was coded; the fix
+releases the sound cores from reset one clock before the rest, together with an enable, so that frame $k$ starts at
+crystal cycle $375k$ exactly. The gate array's interrupt register had a read-to-clear race: a report set between the
+CPU's take of a byte and its read strobe was cleared unseen; a sweep over 61 clock offsets showed it at a few adjacent
+ones, and the read now clears only what it returned. And the \lathirtytwo's /INT, followed directly from its flag, could be
+high for fewer clocks than the CPU's input filter needs; that one was found only by music on the board
+(\cref{sec:la32-int}, \cref{ch:validation}).
+\src{hdl/mb87137, mb87126, la32, d550, upd78312 READMEs §1, §3; docs/system.md §6.0.2, §6.0.3; docs/checks.md "Retired"
+(per-block synthesis); hdl/stage5/README.md §1.1, §4.1, §8.2; the stage-5 build's util\_hier6.rpt (build c1b89c52;
+a report of make stage5-build, not committed: paper/data/clone-util.csv); private: the assessment before the FPGA work
+(the order), the blocks' design records (stage 3 §1.3; the boot block's "What the session found").}
+
+\section{Memories: block RAM and HyperRAM}
+\label{sec:clone-mem}
+
+The D-550 has \SI{8}{KiB} of mask ROM in its CPU, a \SI{64}{KiB} EPROM, \SI{8}{KiB} of work RAM, \SI{32}{KiB} of
+battery-backed tone RAM, two PCM ROMs of \SI{256}{KiB}, a slot for a \SI{32}{KiB} memory card, the reverb chip's 16\,K
+words of 24 bits and the chorus chip's delay lines. Block RAM is fast and small, the HyperRAM large and slow: one byte read
+costs 15 clocks of the bus and about 20 clocks from request to answer. The division
+(\cref{fig:clone-memmap}) followed from counting, per frame, what each consumer would cost in the HyperRAM
+(\cref{fig:clone-hyperframe}). Everything there would need 37 to \SI{40}{\micro\second} of every \SI{31.25}{\micro\second}
+frame; the reverb's memory alone, 104 word accesses per frame, would need more than half of it for 24 RAMB18. So the
+reverb's and chorus's memories, the EPROM above 2000H, the work RAM and the mask ROM went into block RAM, and the PCM
+ROMs, the tone RAM, the card and the EPROM's low \SI{8}{KiB}, which only the factory chip test executes, into the
+HyperRAM. The HyperRAM later took in what the battery-backed memory in the flash needs: 64 cards in place of the one
+slot, the copies that the saves compare against and a staging area for images that arrive over MIDI
+(\cref{ch:nvram}); none of it is touched in every frame. As placed, the worst case is 33\,\% of the HyperRAM's time,
+almost all of it the \lathirtytwo's 64 PCM reads, and 54\,\% while the chip test runs from the HyperRAM.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/clone-memmap}}
+  \caption{Where the memories live in the clone, and where the flash CPU loads them from at power-on (not to scale).
+  Shaded: images and user data, loaded at run time, never in the bitstream; white: our own code and the cores'
+  tables, in the bitstream; plain: working memory; dashed: free. Block RAM in RAMB18 as placed; flash and HyperRAM
+  offsets hexadecimal. The \lathirtytwo{} reads its PCM at its own byte addresses, without translation. The slot
+  store's records go both ways: loaded at power-on, written back by the saves (\cref{ch:nvram}).}
+  \label{fig:clone-memmap}
+\end{figure}
+
+\begin{figure}[htb]
+  \centering
+  \input{figures/clone-hyperframe}
+  \caption{HyperRAM time per \SI{32}{kHz} frame in the worst case, computed from the data sheet's timing
+  \cite{issi-hyperram} at the system clock: a byte or a PCM word is one single read of 15 clocks, a 24-bit word a
+  two-word read of 16. The chip test runs code from the EPROM's low \SI{8}{KiB}, up to 47 fetches per frame. With
+  every PCM pair read as one two-word transaction the \lathirtytwo's share falls from 960 to 512 clocks.}
+  \label{fig:clone-hyperframe}
+\end{figure}
+
+\paragraph{The transaction.} The controller was designed on paper from the data sheet before any code. The first
+budget had counted the latency from the end of the command (3 + 8 clocks to the first data); the data sheet's
+figures start the count at the second half of the last address clock, which puts the first data 7 clocks after the
+command, and require \SI{40}{ns} from chip select high to the next command's address, which takes two clocks of chip
+select high (one would give \SI{35.6}{ns}). With four clocks of latency, inserted twice in fixed-latency mode, a single read is 15 clocks
+(\SI{153}{ns}) from one chip-select fall to the next, a two-word read 16, a byte write 14. A request is answered 19 clocks
+later on an idle bus, 22 for the \lathirtytwo{}'s PCM port with its adapter.
+
+\paragraph{The read capture.} On this module the HyperRAM's data strobe RWDS is not on a clock-capable pin, so it
+cannot clock the capture registers. A sampling clock at a fixed phase was ruled out by the data sheet alone: the data
+come 1 to \SI{7}{ns} behind the clock edge and are valid for at least \SI{2.7}{ns}, a window that moves by more than its
+own width with process, voltage and temperature. Of four schemes weighed, the one taken samples all nine inputs six
+times per system clock in ISERDESE2 deserialisers on a three-times clock, finds the strobe's edges in the sample
+stream and takes the data one sample behind each edge: the technique of the board's reference controller
+\cite{openhbmc}, re-implemented. Its margins are \SIrange{0.7}{0.9}{ns} against the half-period window and \SI{0.11}{ns}
+late under the narrowest reading of the data sheet; we accepted the latter after the board run below. The
+output registers run on the \ang{285} copy of the clock: \ang{270} left \SI{-0.01}{ns} of hold in the timing analysis,
+\ang{285} centres the window (\SI{+0.351}{ns} set-up, \SI{+0.410}{ns} hold beyond the device's figures).
+
+\paragraph{The arbiter.} Three clients share the device in a fixed order: the \lathirtytwo's PCM port, then the CPU,
+then the flash CPU, which reads and writes through a third port (\cref{ch:nvram}). The \lathirtytwo{} asks for two words per PCM slot, two
+clocks apart; an adapter merges them into one two-word read when the second address is the first plus one, which
+reading the \lathirtytwo{} core's address logic showed to be the case for an interpolating slot except at a loop's wrap,
+and never for a two-level slot. The CPU waits for its byte through a wait input added to the core
+(\cref{ch:cpu}), which the chip itself does not have: with it tied low the core is the chip. One transaction in progress
+costs the CPU one wait state, the worst alignment three; the PCM stays first, because the \lathirtytwo's deadline
+within the slot does not allow the CPU to go before it.
+
+The controller ran on the board alone first, under a test design that fills all \SI{8}{MiB}, reads the
+\lathirtytwo{}'s whole PCM space as neighbour pairs, mixes PCM pairs every 96 clocks with CPU and writer traffic, and
+walks ones and zeros over every address bit: \num{191} passes without an error and without a PCM deadline miss, the
+longest PCM answers 20 and 33 clocks against bounds of 74 and 73, a CPU read at most 61. In the first system stage the
+same controller served about \num{330000} PCM pairs per test run beside the CPU, again without a miss.
+\src{docs/system.md §6.0.2, §6.2 (the HyperRAM map with the flash CPU's areas), §6.3, §7.4.2, §7.8; hdl/hyperram/README.md
+head (PCM > CPU > the flash CPU), §1, §2.5, §3.1--3.6, §4; hdl/stage1/README.md §9; docs/system.md §9.1 (the
+decisions after the controller); private: the HyperRAM controller's design record.}
+
+\section{Boot from the SPI flash: no firmware or PCM in the bitstream}
+\label{sec:clone-boot}
+\input{data/clone-boot-timeline}\input{data/clone-boot-romcheck}%
+
+A bitstream is a file that gets copied. We decided that the clone's configuration file carries no firmware, PCM or
+user data: the block RAMs that hold the mask ROM's and the EPROM's images are zero at configuration, the HyperRAM is
+no part of the configuration at all, and at every power-on the images are loaded from the module's configuration flash, into which the user
+puts their own. What the bitstream does hold are the chips' own ROM contents, which are part of their logic: the chorus
+chip's program ROM and the \lathirtytwo's exponent and log-sine tables, the latter from Nuked-MT32's reading of the die
+\cite{nuked-mt32}. The CPU's micro-program and decode tables, the reverb's control table, the audio coefficients and
+the two programs that run the boot are ours. So the clone cannot start the instrument at once: a program of our own
+must run first, and the instrument's program must then start as it does at a power-on of the original, unchanged.
+
+\paragraph{Into our code without changing the core.} The \upd{} has its own way to run code other than its mask ROM:
+with the /EA pin low it fetches 0000--1FFF from the external bus. The D-550 uses the pin at run time to reach its chip
+test (\cref{sec:sys-map}), so the core already takes /EA as a live input. In boot mode the top level forces /EA low and
+the bus block puts our boot ROM at 0000--1FFF in place of the EPROM's low \SI{8}{KiB}; the CPU's reset takes its vector
+from there. The boot ROM is our own 78K/3 program, \num{3522} bytes in \SI{4}{KiB} of block RAM (two RAMB18). It needs a
+few registers of its own, and they sit where the firmware never looks: at FC00--FC0F, in the gate array's address space,
+which outside boot mode reads FFH like every unused address (\cref{tab:clone-bootmap}). While /EA is low the core does
+not fetch from its internal ROM, so that block RAM is free to be written during the boot. The boot ends when the boot
+ROM writes A5H to the \enquote{done} register: boot mode ends, and the reset that followed the configuration is
+repeated for one frame (\num{3072} clocks), with the CPU's /RESET held 16 crystal cycles longer. The CPU then fetches its
+reset vector from the loaded mask ROM and the instrument starts as from a power-on. That second reset leaves the boot
+block, the flash CPU, the HyperRAM controller and the memories alone, so the loaded images survive it.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    address & boot mode (/EA forced low) & after \enquote{done} \\
+    \midrule
+    0000--1FFF & boot ROM, \SI{4}{KiB} (block RAM) & the internal mask ROM, loaded \\
+    FC06 & LEDs and the boot ROM's state & reads FFH \\
+    FC07 & \enquote{done}: A5H ends boot mode & reads FFH \\
+    FC08 & bit 0: the HyperRAM is ready & reads FFH \\
+    FC09, FC0A & the settings byte, the card's state (from the flash CPU) & read FFH \\
+    FC10--FC1F & command channel to the flash CPU & the same \\
+    everything else & as in the instrument & as in the instrument \\
+    \bottomrule
+  \end{tabular}
+  \caption{The CPU's address space in and out of boot mode. The mask ROM's block RAM is written during boot mode
+  through a second port and fetched only after \enquote{done}. FC00--FC05 and FC0B--FC0F read FFH in both modes.}
+  \label{tab:clone-bootmap}
+\end{table}
+
+\paragraph{From loader to watcher.} In its first form the boot ROM loaded every image itself. The boot block had an
+SPI master, a \SI{16}{KiB} load window at 8000--BFFF that pointed into the mask ROM's block RAM, the EPROM's or the
+HyperRAM, and a CRC32 unit fed by every byte the CPU read, since a CRC in 78K/3 code would have cost about ten
+instructions a byte, several times the copy itself. Every image was copied, checked against the CRC32 in the flash's
+directory and read back. On the board this first form reached \enquote{done} in \SI{458.7}{ms} with the mask ROM and the
+EPROM; with the PCM ROMs, the tone RAM and a card the load took about \SI{4}{s}. Then the battery-backed memory
+changed the design. Saving the tone RAM and the cards to the flash from the instrument's own CPU would have needed
+hooks in the firmware and would have blocked it while the flash was written; we decided instead that a small RISC-V
+processor of our own, the flash CPU, does every access to the flash (\cref{ch:nvram}), while the firmware runs
+unchanged. The load went with it. The boot block lost the
+SPI master, the CRC unit and the window, and the boot ROM became a watcher: it shows the load's progress, reads the
+keys, and decides.
+
+The flash CPU starts from its own block RAM at the end of the configuration. It waits for the HyperRAM, reads the
+directory, and loads the four fixed images, each checked by its CRC32 on the stream from the flash and read back from
+where it went: the mask ROM through a second port of the CPU core's ROM, the EPROM's 2000--FFFF through a second port
+of its block RAM, the EPROM's low \SI{8}{KiB} and both PCM ROMs into the HyperRAM through the arbiter's third port. Then
+it loads the tone RAM and the 64 cards from its slot store and reports \enquote{loaded} with a result code. How the slot
+store is kept, repaired and written is the subject of \cref{ch:nvram}. The boot ROM touches no flash and no image: it
+sees the flash CPU only through the command channel, a few registers at FC10--FC1F.
+
+\paragraph{What the boot ROM decides.} It runs with interrupts off, with the CPU at \SI{6}{MHz}, and polls everything.
+It waits at most about \SI{0.5}{s} for the HyperRAM, sets up the display, and shows each new progress code of the
+flash CPU on the display's second line. It has no time-out on \enquote{loaded}: formatting a new slot store can take tens
+of seconds, and a flash CPU that never answers leaves its last progress text standing. Then it reads the result and the
+keys and decides in a fixed order (\cref{fig:clone-boot-decide}). CARD and COPY held together, and no other key, open
+the loader over MIDI whatever the result says, so that the loader is always the way out of broken images. The two
+keys lie on two different scan lines, so the diode matrix cannot make them up from other keys, and the firmware's own
+power-on key combination uses other keys. Results 3 to 7 open the loader too: no directory, a wrong directory CRC, an
+entry out of range, a missing image, an image whose CRC failed on the stream. A new unit and a broken image are thus a
+case for the loader, not a failure, and the case of a power cut while the loader stored a fixed image ends there as
+well, since the old directory entry then stands over a half-written image and its CRC fails. Only three results stay in
+boot mode: an interrupt or BRK (none is enabled), a HyperRAM that never becomes ready, and a failed read back of a
+loaded image. Each is named on the display, blinks LED D14 $n$ times and sends its code in a short system-exclusive
+message on MIDI OUT, so that a host can judge a failed boot without looking at the unit. A clean result ends in
+\enquote{done}; when the flash CPU reports its failure state, saves it could not complete, the display says so for
+two seconds first.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{0.9\linewidth}{!}{\input{figures/clone-boot-decide}}
+  \caption{The boot ROM's decision after the flash CPU's \enquote{loaded}, in the order it is taken. The result codes are
+  the flash CPU's (3 no directory, 4 its CRC, 5 an entry out of range, 6 an image missing, 7 an image's CRC on the
+  flash stream, 8 the read back); 1 and 2 are the boot ROM's own. Drawn from the boot ROM's source.}
+  \label{fig:clone-boot-decide}
+\end{figure}
+
+\paragraph{The time to the instrument.} \Cref{fig:clone-boot-timeline} shows one power-on of the joined design on the
+board, read from its debug port. The boot ROM writes its first line \SI{\bootTlcd}{s} after the end of the
+configuration. The fixed images take about half a second, the slot store's 65 records the rest: \SI{\bootTrecms}{ms} a
+record, each a \SI{32}{KiB} image with its header and its log. \enquote{Done} comes at \SI{\bootTdone}{s}, and the firmware
+writes its first character to the display \SI{\bootTfwtext}{s} after its reset, \SI{\bootTtotal}{s} after the end of
+the configuration. The configuration itself took \SI{3.4}{s} at the FPGA's default configuration clock, \SI{5.2}{s}
+from switching on to the firmware's first screen. The builds since set the configuration clock to \SI{26}{MHz}, which
+for the \SI{1242}{kB} bitstream at one data line comes to about \SI{0.4}{s}; that figure is computed, not yet measured on
+the board.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/clone-boot-timeline}}
+  \caption{One power-on of the clone on the board, from the debug port's capture (build \texttt{\bootBuild}, the first
+  with the flash CPU joined): the flash CPU's load above, the main CPU below, the two resets in colour. Each phase
+  starts where the boot ROM's display first shows its text whole; the mask ROM, loaded first, was done before the
+  first progress text. The configuration's own time is not to scale.}
+  \label{fig:clone-boot-timeline}
+\end{figure}
+
+\paragraph{The configuration flash.} The board carries an ISSI IS25LP064A flash \cite{issi-is25lp064a}, not the
+Micron N25Q064A its schematic names \cite{micron-n25q064a}; the flash CPU's SPI master reads with the plain read
+command 03H that both have, at \SI{24.6}{MHz} (a quarter of the system clock, 33 clocks a byte), and every timing
+margin is positive against both data sheets. The clock reaches the flash through the FPGA's configuration clock pin
+(the STARTUPE2 primitive's user clock), and the configuration logic uses the first three cycles of that clock after the
+end of startup to switch its source and does not output them \cite[p.~89, \enquote{USRCCLKO}]{xilinx-ug470}; the SPI
+master therefore gives eight clock periods with the flash deselected before its first command. The images begin at
+200000H, above \SI{2}{MiB} kept for the bitstream (\cref{fig:clone-memmap}). An address gate in front of the SPI master
+refuses any program or erase below 200000H, and lets the fixed images change only while the main CPU is in boot mode.
+
+\paragraph{Proof of absence.} Every build of the instrument runs a check of its own netlist, romcheck. Each block RAM
+cell's initial contents must be zero or one of our own tables, named in the check; the flash CPU's program memory
+passes only if it holds exactly our program, so that a name alone passes nothing there. And no cell may contain a
+16-byte run of an image that must stay out: the mask ROM, the firmware's EPROM image, the EPROM image that carries our
+monitor, the monitor itself, and the two PCM ROMs, taken at 64 places spread over each whole image, as bytes and as the
+even and the odd bytes alone that a 16-bit wide memory would hold. Runs of 32 bytes from 64 places of each image are
+also searched in the bit file, as bytes and bit-reversed. The latest build (\texttt{\rcBuild}) has \rcCells{} block RAM
+cells, \rcNonzero{} of them with non-zero contents, all ours: \rcFcpu{} hold the flash CPU's program, \rcCpu{} the CPU's
+micro-program and decode tables, \rcCho{} the chorus's program ROM, \rcBoot{} the boot ROM, \rcLa{} the \lathirtytwo's
+tables and \rcAudio{} the audio coefficients. \num{\rcProbes} probes in the cells and \num{\rcRuns} runs in the
+\SI{\rcBitKB}{kB} bit file found nothing.
+
+The check was itself tested on a build of the first stage that left the mask ROM's image in its block RAM. The netlist
+check refused it with four findings; the bit-file search found nothing in either build, because the configuration
+frames interleave the bits of a block RAM. Only the netlist check is a proof; the bit-file search stays as a second
+look. That planted build can no longer be made, since no top level names an image any more (a test bench passes one as
+a parameter); the check of the flash CPU's program has planted cases of its own (a changed byte, swapped banks, a
+parity bit set, the program in a cell of another name), each of which must fail. What the check does not read are
+tables that synthesis keeps in LUTs, such as the reverb's control table: they are ours by the design sources, not by
+the check. The images reach a unit's flash through Vivado, into the data area only, or through our loader over MIDI,
+which needs nothing but a MIDI interface, so that units can ship with blank image areas (\cref{sec:nv-loader}).
+\src{docs/system.md §7.1 (the resets), §7.4 (the boot ROM, the boot devices, the sequence, the three choices, the first
+form's times), §7.4.1 (the layout, the address gate), §7.4.2 "The boot", §7.6 (/EA, unused addresses read FFH, the
+firmware reads none); hdl/boot/README.md §1--5 (§4: the sequence and the decision; §5: the failures), §7 (the plant
+"shipping"), §8; fw/boot/boot.asm (header, the decision dc1); the boot ROM's size from build/boot/boot.bin as
+gen\_bootrom.py counts it (3 522 bytes; hdl/boot/README.md 4); hdl/stage1/README.md §7.2 (458.7 ms on
+the board); hdl/stage5/stage5.xdc (CONFIGRATE 26); data/clone-boot-timeline.tex (paper/tools/fig\_clone\_boot\_timeline.py
+on the debug port's capture of the board's first boot with the flash CPU, build dce8bc9f); Xilinx UG470 p. 89
+(USRCCLKO); hdl/boot/tools/romcheck.py, hdl/stage5/tools/romcheck5.py (selftest), hdl/stage5/README.md §8.3; the
+romcheck log of build 5dd779d8 (counts only, data/clone-boot-romcheck.tex by paper/tools/fig\_clone\_boot\_romcheck.py;
+images: the Makefile's S5\_ROMS); hdl/stage1/README.md §8.3 (the planted build); hdl/mb87126/README.md §1 (the control
+ROM in LUTs); private: the boot block's design records (the first form: the window, the CRC unit, its third finding;
+the turn: what was removed and why), the board's procedure for the flash CPU (the boot's times: about 1.74 s, 3.4 s
+and 5.2 s).}
+
+\section{Stages 1--5: growing the system on the board}
+\label{sec:clone-stages}
+
+The plan was to put the system together in stages on the board, each adding one group of blocks to a design
+that already ran, and each with a test that judged what was new against a reference. Every stage started, as the
+blocks had, with a first step by hand: an inventory of every address and signal the program touches and what serves
+it, and from the third stage on one frame (and in the fourth one stereo sample) drawn clock by clock through the
+joined blocks. \Cref{tab:clone-stages} lists the five.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}lp{0.34\linewidth}p{0.33\linewidth}rr@{}}
+    \toprule
+    stage & adds & judged on the board by & LUT & RAMB18 \\
+    \midrule
+    1 & CPU with serial port and ports, bus, gate array with the display, HyperRAM, clocks; the boot (1b) &
+      our monitor program: host test 658 / 658; the chip's \num{3710} function tests: \num{3686} equal, 24 listed, 0
+      failing & \num{4861} & 44 \\
+    2 & the \lathirtytwo{} on the PCM port, PCM ROMs from the flash & output words against the scheduled reference;
+      2\,336 / 2\,336 & \num{6551} & 48 \\
+    3 & reverb and chorus, the chain closed & three CRC32s of the chain against the joined references; 2\,600 / 2\,600
+      & \num{7648} & 79 \\
+    4 & audio\_out, I2S and XSMT to a DAC & I2S slots at the pads against audio\_out's model; 2\,638 / 2\,638 &
+      \num{8203} & 82 \\
+    5 & the D-550's firmware as the program, tone RAM image, keys and LEDs, a debug stream; later the flash CPU, the
+      A/D converter and the volume & 20 / 20 checks against the emulator and the chain reference
+      (\cref{ch:validation}) & \num{10379} & 89 \\
+    \bottomrule
+  \end{tabular}
+  \caption{The five system stages. LUT and RAMB18 of each stage's board build include its test block (stages 1--4)
+  or debug port (stage 5); stage 5's are those of its latest build. Stages 2--4 were superseded by stage 5 once it
+  ran, then retired, and their top levels and benches deleted; their board results stand for the builds they name.}
+  \label{tab:clone-stages}
+\end{table}
+
+\paragraph{Stage 1} ran our monitor program (\cref{sec:monitor}) unchanged on the CPU core, the bus and gate-array
+blocks, the HyperRAM under a PCM traffic generator and the clocks. Its first implementation missed timing by
+\SI{6.2}{ns}: the EPROM's block RAM output went through the read multiplexer into the core's instruction latch in one
+clock. The chip's own synthesis held the read data in a register that the core takes only at the middle of a state;
+the joined design needed the same hold, and the reason was a finding: the gate array's status byte can change inside
+the window the bus contract promised stable. The second build placed the \SI{56}{KiB} EPROM as one 64-KiB array (16
+RAMB36), the third split it into three power-of-two parts on the address bits (12 with the monitor's constant bits
+trimmed, 14 once the EPROM became a RAM that the boot loads). With the boot path the stage
+started from the flash (stage 1b). On the board, the monitor ran the chip's \num{3710} stored function tests on the
+core and compared them with the results of the real CPU: \num{3686} equal, 24 on a list of known exceptions, none
+failing. That is a judgement in the sense of the working rules: the core was built from the manual and the chip's
+captures, not fitted to these results. The same tests, run since on the core in simulation, give \num{3708} equal and
+two listed: a PSW read through a prefix byte and one test of an undefined encoding (\cref{ch:cpu}).
+
+\paragraph{Stage 2} joined the \lathirtytwo{} on the PCM port and loaded both PCM ROMs from the flash. A test block let
+the host step the \lathirtytwo{} by whole frames and capture its output words, so that the comparison with the
+scheduled reference did not depend on when the monitor's writes landed. Its synthesis showed one more fault of
+writing style: the register file became \num{3072} flip-flops until its two write processes were one (\cref{sec:la32-vhdl}).
+
+\paragraph{Stage 3} closed the chain \lathirtytwo{} $\rightarrow$ reverb $\rightarrow$ chorus $\rightarrow$ reverb. The
+frame drawn by hand before any code found the 24-clock frame offset of \cref{sec:clone-blocks}, two contradicting step
+numbers in the block documents and the relation the chorus actually keeps (it reads the upper tone's input of the
+previous frame, on the board and in the core alike). A test register shows the frame phase; on the board the reverb's
+frame started in clock \num{3071} of every \num{3072} after reset, as designed.
+
+\paragraph{Stage 4} put the audio output behind the chain, its I2S lines to a PCM5102 converter board. The stepped
+test mode of the earlier stages needed the output block's clock to stand with the chain, which a clock buffer with an
+enable gave in that stage only. The slots at the pad registers were compared with the output block's own model fed with
+the chain reference's DAC words.
+
+\paragraph{Stage 5} replaced the monitor by the D-550's firmware, version 1.02, loaded from the flash with the mask ROM,
+the PCM ROMs and a tone RAM image, and put the key matrix (through a 74HC165 shift register) and the three LEDs on pins.
+It is the instrument's design: the flash CPU, the CPU's A/D converter and the volume joined it later.
+With the monitor gone, nothing could read test registers; a transmit-only debug stream on one spare pin records every
+write the firmware makes to the sound chips, the tone RAM, the display and its output port, every MIDI byte, and every
+1\,024 frames a running CRC32 of the chain's words. Its records are judged two ways. Against the chain's references fed
+with the design's own writes the comparison is exact by construction: it does not depend on when the firmware wrote.
+Against the emulator only what does not depend on time is judged: MIDI output, tone RAM writes, the display, the LEDs
+and the chips' registers at quiet points. The times are printed, not judged, because the emulator's CPU timing is a fit
+(within 1 to 4\,\%, \cref{sec:emu-cycle}) and the firmware's tick-paced machines sample time. The first firmware
+simulation, \SI{330}{ms} of power-on, already agreed with both; the board gate and the fault that only a song found
+belong to \cref{ch:validation}.
+
+Two inputs of the original are tied in the clone, by design. The CPU's analog-to-digital converter is built; the
+clone ties the two battery channels (the internal battery and the card's) to 99H, the code of \SI{3.0}{V}, and the
+other two to 00H, so that the firmware's two battery checks pass as on an original with good batteries. The battery-backed tone RAM and
+the 64 cards that stand in for the card slot live in the HyperRAM and are kept in the configuration flash by the flash
+CPU, a small RISC-V processor of our own around the NEORV32 core \cite{neorv32}, which saves them in the background
+without a change to the firmware (\cref{ch:nvram}). Some parts are still stand-ins: MIDI runs through a USB-serial
+adapter without the opto-coupler of the original interface, and the key pins, the power-fail input and the volume
+pot's input are a proposal for a carrier board still being designed.
+\src{hdl/stage1..5/README.md (heads, §1, §8.2, §9; stage 5 §1.1, §5, §8.2, §10); hdl/upd78312/README.md §2.16 (the
+function tests, the two listed), §17 (the A/D converter); fw/itest/exceptions.txt; docs/checks.md "Retired" (stages
+2--4); docs/system.md §3.4 (the battery inputs), §7.2, §7.4.2, §9.3; hdl/flash\_cpu/README.md (NEORV32 v1.13.9);
+private: the stages' design records, the project's status record (build c1b89c52: 19 / 19 on the board), the plan of
+the split, 11.1 (the function tests 3708 / 2 in simulation), the carrier board's design (hardware, in progress).}
+
+\section{The output: audio\_out replaces the analog chain}
+\label{sec:clone-audio}
+
+Up to the DAC words the clone computes the original's bits. Behind them the D-550 has an analog chain: the DAC's
+sample-and-hold outputs for the two channels, a TFB-3 low-pass filter, a treble boost and a coupling capacitor
+(\cref{ch:system}). The clone's audio\_out block replaces that chain with arithmetic, and is therefore the one place in
+the sound path where the clone is a design of ours, not a copy. It takes the reverb core's two 20-bit DAC words per frame and sends them,
+by default, at \SI{48}{kHz} on I2S to a DAC; a raw mode sends the words as they are at \SI{32}{kHz}, for verification.
+\SI{48}{kHz} is exactly \SI{98.304}{MHz} / \num{2048}, so the conversion is a fixed rational ratio: no asynchronous
+resampler, no drift.
+
+\paragraph{High pass.} The coupling capacitor becomes a first-order digital high pass, before the interpolator. Its pole
+is $1 - 2^{-8}$, so its product is a shift and needs no multiplier, and the product is rounded away from zero: with a
+constant input the state falls strictly to exactly zero, where rounding to nearest would stick at a small offset. The
+accumulated rounding error stays below 0.05 of an input LSB. The first build had the pole at $1 - 5/1024$
+(\SI{24.9}{Hz}), the emulator's corner, inside what an onset fit on the instrument had given (\enquote{between 20 and
+\SI{30}{Hz}}); the A/B bench measured the
+instrument's coupling at \SI{19.65}{Hz} and \SI{20.05}{Hz} for the two outputs, and the pole moved to $1 - 2^{-8}$,
+\SI{19.93}{Hz}.
+
+\paragraph{Interpolator.} A polyphase FIR on a \SI{192}{kHz} grid, six up and four down: a linear-phase prototype of
+287 taps, 48 per phase, with 18-bit coefficients in one block RAM, and both channels through one DSP slice: 96 products
+per output pair in a period of \num{2048} clocks. One rounding and one saturation at the end; no full-scale sine
+saturates, because the highest total gain is held at \SI{-0.1}{dB} or below. The first specification asked
+\SI{100}{dB} of stop band from \SI{17.5}{kHz}; worked out, that needed about 100 taps per phase. The images of the
+input band below \SI{32}{kHz} land at 16 to \SI{24}{kHz} of the output, above everything known of the original, and
+only those above \SI{32}{kHz} alias back into the audible band; the requirement became \SI{60}{dB} for the first and
+\SI{90}{dB} for the second, met with \SI{67.7}{dB} and \SI{90.85}{dB}. The latency is \SI{797}{\micro\second}. The original's two sample-and-hold
+outputs are half a sample apart; the interpolator keeps that offset by taking the upper channel from the odd phases of
+the same prototype, and a setting in the flash switches it off.
+
+\paragraph{The two coefficient sets} (\cref{fig:clone-audio}). The first set was designed to a template: flat within
+\SI{0.25}{dB} from 100\,Hz to \SI{11}{kHz}, half of the \enquote{flat within \SI{1}{dB}} measured on the instrument's
+output, and a transition above. The A/B comparison with the real D-550 then measured the difference of the two outputs
+per \SI{250}{Hz} bin (\cref{ch:validation}). The second set's target is the first set's response less that measured
+difference, scaled by \SI{-1.45}{dB} for headroom: the clone then equals the instrument up to one gain, to the last
+measured bin at \SI{15.9}{kHz}. The design achieves it within \SI{0.04}{dB} to \SI{11}{kHz}, \SI{0.09}{dB} to
+\SI{14}{kHz}, \SI{0.19}{dB} to \SI{15.4}{kHz} and \SI{0.6}{dB} at the two top bins; a check per bin runs with the
+coefficient generator, and the first set must fail it. This agreement is a fit: it shows that the filter follows the
+one take it was fitted to, not that the clone and the instrument agree in a take it was not fitted to. That a second
+take confirms the two top bins is open.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[name=full, width=0.5\linewidth, height=55mm, xmin=0, xmax=24, ymin=-120, ymax=10,
+        xlabel={frequency / kHz}, ylabel={gain / dB}, grid=major, grid style={faint},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize}, title={\footnotesize (a) to \SI{24}{kHz}},
+        legend style={font=\scriptsize, draw=none, fill=white, fill opacity=0.8, text opacity=1, at={(0.03,0.03)},
+        anchor=south west}, legend cell align=left]
+      \addplot[thin, gray] table[x expr=\thisrow{hz}/1000, y=old, comment chars={\#}] {data/clone-audio-full.csv};
+      \addlegendentry{first set}
+      \addplot[thick, accent] table[x expr=\thisrow{hz}/1000, y=new, comment chars={\#}] {data/clone-audio-full.csv};
+      \addlegendentry{refitted set}
+    \end{axis}
+    \begin{axis}[at={(full.east)}, anchor=west, xshift=12mm, width=0.5\linewidth, height=55mm, xmin=0, xmax=16,
+        ymin=-20, ymax=1, xlabel={frequency / kHz}, grid=major, grid style={faint},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize}, title={\footnotesize (b) pass band},
+        legend style={font=\scriptsize, draw=none, fill=white, fill opacity=0.8, text opacity=1, at={(0.03,0.03)},
+        anchor=south west}, legend cell align=left]
+      \addplot[thin, gray] table[x expr=\thisrow{hz}/1000, y=old, comment chars={\#}] {data/clone-audio-pass.csv};
+      \addlegendentry{first set}
+      \addplot[thick, accent] table[x expr=\thisrow{hz}/1000, y=new, comment chars={\#}] {data/clone-audio-pass.csv};
+      \addlegendentry{refitted set}
+      \addplot[thick, dashed, accent2, unbounded coords=jump] table[x expr=\thisrow{hz}/1000, y=target,
+        comment chars={\#}] {data/clone-audio-pass.csv};
+      \addlegendentry{target}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{audio\_out's total response (high pass and interpolator, at the \SI{48}{kHz} output) for its two coefficient
+  sets, computed from the integer words as the hardware uses them; both with the current \SI{19.93}{Hz} high pass.
+  The first set was designed to a flat template; the refitted set to the first set's response less the difference
+  measured between clone and D-550 in the A/B take, scaled by \SI{-1.45}{dB} (the target, to the last measured bin at
+  \SI{15.875}{kHz}).}
+  \label{fig:clone-audio}
+\end{figure}
+
+\paragraph{Volume.} The original's volume is an analog pot behind the converter. In the clone the carrier's pot sets
+a gain $g$ in Q1.16 that scales both output words in front of the I2S frame, $w' = (w g + 2^{15}) \gg 16$, rounded
+half up, in one more DSP slice shared by the two channels; no saturation is needed. At full volume, $g = 2^{16}$,
+every word is unchanged, so everything above holds there, and that is the setting the board's checks run at. The pot
+reaches the FPGA as the duty cycle of a comparator oscillator on one pin; a block of its own measures it over whole
+periods in windows of at least \SI{21}{ms} and looks the gain up in a table of 128 steps from \SI{0}{dB} to
+\SI{-60}{dB} and mute, moving at most one step per output word. Without a carrier the pin's pull-up reads as full
+volume.
+
+The bit-exact model of the block, in integer arithmetic, was written before the VHDL and is the block's judge: the
+VHDL's I2S words, decoded from the pins at the real cadence, equal the model's in every case of the short gate,
+\num{25608} words on the refitted coefficients at full volume. Out of context, with the volume, the block took 411
+LUTs, 506 flip-flops, 2 RAMB18 and 2 DSP slices; in the instrument's build it takes 390 LUTs and 502 flip-flops with
+its pad registers, and the volume reader 168 LUTs more. The output is L = lower and R = upper, 24-bit words in 32-bit
+slots. The converter's soft mute (XSMT) rises when the boot ends and is not touched by the reset pulse that follows;
+the I2S clocks stop for that one frame with the converter already unmuted, and no click was heard on the converter
+board.
+\src{hdl/audio\_out/README.md §1--4, §7; docs/system.md §6.0.4 (b), §7.5; docs/hardware.md "Analog output chain";
+hdl/audio\_out/coef.txt, ref/coef\_2026-11-30.txt; hdl/audio\_out/README.md §3 (411 / 506 / 2 / 2 with the volume),
+§4.5 (the volume); hdl/vol\_pot/README.md §1; docs/system.md §6.0.3, §9.3 (the short gate at unity, 25 608 words);
+the stage-5 build's util\_hier6.rpt (build c1b89c52: stage4\_audio 390 / 502, vol\_pot 168 / 173); private: the audio
+block's design records (the first design, the build, the treble refit), the record of the A/B of 2026-12-07 (the
+coupling's corner), the carrier board's volume pot.}

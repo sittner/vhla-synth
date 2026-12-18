@@ -1,0 +1,3769 @@
+# fwann 1 eprom_low.asm view E 0000-2000
+|; EPROM 0000-1FFF: what the CPU reads at 0000-1FFF while /EA is low (P0.4 driven low at 21A5: the L.A. chip test); an image of its own, assembled on its own
+|;
+|; The low 8 KiB of the EPROM (view E). Layout [F: make fw-routines E:0000-1FFF; a byte comparison with the mask
+|; ROM's image]:
+|;   E:0000-003F   the vector table; every vector but RESET points at a RAM copy of a slot (E:0040 -> DEC0)
+|;   E:0040-0078   nineteen slots of `br`, copied to RAM by chip_test
+|;   E:0080-07B4   the chip test: chip_test, its key loop, five test routines, LCD and delay routines, texts, the
+|;                 two step lists, the chorus image, the LA32 handler
+|;   E:07B5-07BB   a reset entry (the mask ROM's again), reached by nothing
+|;   E:07BC-1A25   the mask ROM's code, byte for byte, reached by nothing (from E:07BD written as instructions)
+|;   E:1A26-1CFF   FF;  E:1D00-1EFF  the reverb image;  E:1F00-1FF9  FF;  E:1FFA, 1FFD  two jump stubs
+|; The image is the mask ROM's with the chip test laid over 0000-07BB, 1C00-1EFF and the stubs, and 1A30-1BFF erased;
+|; the table of every difference is in docs/firmware.md, "The EPROM's low 8 KiB". The chip test has no access to the
+|; mask ROM while /EA is low: what it uses of the firmware it reaches in the EPROM above 2000 (L_2000, L_2009,
+|; chorus_update, reverb_update, card program at C2:8020).
+|
+|; rigid: the CPU reads its vector table at these addresses (manual 3.1)
+|
+|E_0000:
+|; vector table of the EPROM's own low 8 KiB, read while /EA is low [F]
+dw E:0000 2 op1={E_07B5}	; vector 0000: RESET; not used: a reset makes P0.4 an input (PM0 = FFH), /EA is high and the mask ROM's vector is read
+dw E:0002 2 op1={ctest_slot_ram+(E_0043-ctest_slots)}	; vector 0002: NMI; DEC3 in RAM holds the copy of E:0043 (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:0004 2 op1={ctest_slot_ram+(E_0046-ctest_slots)}	; vector 0004: INTE0 (EXIF0); DEC6 in RAM holds the copy of E:0046 (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:0006 2 op1={ctest_slot_ram+(E_0049-ctest_slots)}	; vector 0006: INTE1 (EXIF1); DEC9 in RAM holds the copy of E:0049 (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:0008 2 op1={ctest_slot_ram+(E_004C-ctest_slots)}	; vector 0008: INTE2 (EXIF2); DECC in RAM holds the copy of E:004C (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:000A 2 op1={ctest_slot_ram+(E_004F-ctest_slots)}	; vector 000A: watchdog timer; DECF in RAM holds the copy of E:004F (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:000C 2 op1={ctest_slot_ram+(E_0052-ctest_slots)}	; vector 000C: time base counter (TBF); DED2 in RAM holds the copy of E:0052 (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:000E 2 op1={ctest_slot_ram+(E_0055-ctest_slots)}	; vector 000E: timer unit (TMF0); DED5 in RAM holds the copy of E:0055 (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:0010 2 op1={ctest_slot_ram+(E_0058-ctest_slots)}	; vector 0010: timer unit (TMF1); DED8 in RAM holds the copy of E:0058 (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:0012 2 op1={ctest_slot_ram+(E_005B-ctest_slots)}	; vector 0012: timer unit (TMF2); DEDB in RAM holds the copy of E:005B (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:0014 2	; vector 0014: no source in the manual
+dw E:0016 2	; vector 0016: no source in the manual
+dw E:0018 2	; vector 0018: no source in the manual
+dw E:001A 2 op1={ctest_slot_ram+(E_005E-ctest_slots)}	; vector 001A: count unit (CRF00); DEDE in RAM holds the copy of E:005E (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:001C 2 op1={ctest_slot_ram+(E_0061-ctest_slots)}	; vector 001C: count unit (CRF01); DEE1 in RAM holds the copy of E:0061 (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:001E 2 op1={ctest_slot_ram+(E_0064-ctest_slots)}	; vector 001E: count unit (CRF10); DEE4 in RAM holds the copy of E:0064 (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:0020 2 op1={ctest_slot_ram+(E_0067-ctest_slots)}	; vector 0020: count unit (CRF11); DEE7 in RAM holds the copy of E:0067 (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:0022 2 op1={ctest_slot_ram+(E_006A-ctest_slots)}	; vector 0022: serial reception error (SEF); DEEA in RAM holds the copy of E:006A (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:0024 2 op1={ctest_slot_ram+(E_006D-ctest_slots)}	; vector 0024: serial reception completion (SRF); DEED in RAM holds the copy of E:006D (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:0026 2 op1={ctest_slot_ram+(E_0070-ctest_slots)}	; vector 0026: serial transmission completion (STF); DEF0 in RAM holds the copy of E:0070 (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:0028 2 op1={ctest_slot_ram+(E_0073-ctest_slots)}	; vector 0028: A/D converter (ADF); DEF3 in RAM holds the copy of E:0073 (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+dw E:002A 2	; vector 002A: no source in the manual
+dw E:002C 2	; vector 002C: no source in the manual
+dw E:002E 2	; vector 002E: no source in the manual
+dw E:0030 2	; vector 0030: no source in the manual
+dw E:0032 2	; vector 0032: no source in the manual
+dw E:0034 2	; vector 0034: no source in the manual
+dw E:0036 2	; vector 0036: no source in the manual
+dw E:0038 2	; vector 0038: no source in the manual
+dw E:003A 2	; vector 003A: no source in the manual
+dw E:003C 2	; vector 003C: no source in the manual
+dw E:003E 2 op1={ctest_slot_ram+(E_0076-ctest_slots)}	; vector 003E: break instruction (BRK); DEF6 in RAM holds the copy of E:0076 (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+|; end rigid
+|
+|
+|ctest_slots:
+|; rigid: 57 bytes that are copied to RAM as one block (MOVBK at E:008B: 57 bytes from 0040 to DEC0)
+|; The chip test's slots: nineteen `br` of three bytes, copied to DEC0-DEF8 by chip_test (E:008B) because the vectors
+|; above point into RAM [F]. Their targets: INTE0 (vector 0004) the chip test's own LA32 handler ctest_la32_int;
+|; INTE1 (0006) the EPROM's slot L_2009, i.e. the main firmware's ga_int, which collects the gate array's status in
+|; ga_status as in normal use; every other source L_2000, i.e. power_on: a restart of the firmware without a reset [F].
+|; Only INTE0 and INTE1 are unmasked (chip_test, E:00BD / E:00C0), so of the others only NMI could arrive [M: NMI has
+|; no mask, 5.2]. Why the slots go through RAM rather than pointing the vectors at ROM [O: why].
+|; unreached: the copy of slot 0 at DEC0 is named by no vector (RESET's vector is E:07B5 itself) [F]
+code E:0040 3
+|; end unreached
+|
+|E_0043:
+code E:0043 3
+|
+|E_0046:
+code E:0046 3 op1={ctest_la32_int}
+|
+|E_0049:
+code E:0049 3
+|
+|E_004C:
+code E:004C 3
+|
+|E_004F:
+code E:004F 3
+|
+|E_0052:
+code E:0052 3
+|
+|E_0055:
+code E:0055 3
+|
+|E_0058:
+code E:0058 3
+|
+|E_005B:
+code E:005B 3
+|
+|E_005E:
+code E:005E 3
+|
+|E_0061:
+code E:0061 3
+|
+|E_0064:
+code E:0064 3
+|
+|E_0067:
+code E:0067 3
+|
+|E_006A:
+code E:006A 3
+|
+|E_006D:
+code E:006D 3
+|
+|E_0070:
+code E:0070 3
+|
+|E_0073:
+code E:0073 3
+|
+|E_0076:
+code E:0076 3
+|; end rigid
+|
+|
+|; fill: FF, seven bytes E:0079-007F in front of chip_test; named by nothing [F]
+db E:0079 7
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; chip_test  (E:0080)  the L.A. chip test: sets up its own vectors, the display, LA32, chorus and reverb, then
+|;            scans four keys for ever
+|;   In       entered from chip_test_enter with /EA low and interrupts off; A of register bank 0 as the code in front
+|;            left it (stored to the LA32 at E:00C3 / E:00C7, see Notes); SP where the firmware left it
+|;   Out      does not return. The key loop ctest_loop runs until EXIT (ctest_exit) or a reset; on a newly pressed key
+|;            it calls a test routine:
+|;              COMPARE  -> ctest_da_adjust  (bit 1 of X)    UNDO     -> ctest_muting  (bit 2)
+|;              EXIT     -> ctest_exit       (bit 3, a jump) CARD     -> ctest_card_id (bit 4)
+|;            Bit 0 would call ctest_audio_path; no key sets it (Notes) [F]
+|;   Changes  register bank 0; DEC0-DEF8 (the slots), every interrupt control register (47H: bit 6, the mask,
+|;            set and the priority field 7, as ports_init writes 07H; then INTE0 and INTE1 unmasked), LA32 E530 /
+|;            E531, ga_status, P0 = (P0 AND 18H) OR 20H (bank 4, the LEDs on P0.0-P0.2 off, P0.3 / P0.4 kept),
+|;            cho_word, rev_word1 / rev_word2 and the two chips, the LA32's partial 0, the display; each pass of
+|;            the loop pushes RP3 around its calls
+|;   Calls    ctest_delay256, ctest_delay10, ctest_lcd_init, ctest_lines, ctest_partial_off, ctest_chorus_load,
+|;            ctest_reverb_load, ctest_delay1; in the loop the test routines (Out)
+|;   Callers  L:21B3 (chip_test_enter, `br !0080H`, the only way in: Write held at power-on)
+|;   Runs     test-write [E]. In no run [F only]: E:0187 (the call of ctest_audio_path, below)
+|;   Notes    * The scan: four times a scan pattern to KEY_F93F, five or six MULU as a settling delay (18 states each
+|;            [M: 10.1]), the return lines read back; a 0 in the tested bit sets the key's bit in X. The patterns and
+|;            bits are those of key_scan's matrix (docs/firmware.md, "The key matrix"): F7H / bit 5 = COMPARE (scan
+|;            S3, return R5), F7H / bit 4 = UNDO (S3, R4), EFH / bit 0 = EXIT (S4, R0), FBH / bit 1 = CARD (S2, R1)
+|;            [F] [S: service notes PDF 13, 14]. The service notes name COMPARE for the D/A adjustment [S: PDF 10,
+|;            "Press COMPARE and the instrument will enter into adjustment mode"].
+|;            * Newly pressed = (old XOR new) AND new, kept in R6; R7 the keys of the last pass. Each bit is shifted
+|;            out with SHR in the order 0-4; the routines return into the loop, EXIT does not.
+|;            * Bit 0 of X is cleared at each pass (E:00F9) and set by no instruction: the Audio Signal Path Check
+|;            (ctest_audio_path, its text and step list) is unreachable on the D-550 [F]. The D-50's low image (v2.22)
+|;            has the same routine (image 0278) and a key that sets bit 0 (image 0136: bit 7 of F93F with row BFH
+|;            selected), its loop calls the routine at image 01A8 [F: build/d50trace-v2.22/E.lst].
+|;            * E:00C3 / E:00C7 store A (nothing in chip_test loads it; chip_test_enter's four MULU write AX of the
+|;            bank they run in, and power_on starts in bank 0 [F: power_on's In]) to LA32 E530 / E531, the SMOOTH word of
+|;            group 3, target 0 (smooth_write's layout, irom.asm). ctest_partial_off then silences partial 0;
+|;            what that word does to a partial the test does not sound [O: chip] [F: the instructions].
+|;            * E:00CB-00D1 is ga_int's body without SEL / RETI: a gate array report that came while interrupts
+|;            were off is taken into ga_status by hand [F]; nothing of the chip test reads ga_status but
+|;            ctest_lcd_init's SET1 (it relies on delays, not on the report).
+|;            * The test leaves the work areas of the firmware as they are; EXIT restarts it through power_on, which
+|;            sets up everything again (L:2000).
+|chip_test:
+code E:0080 1
+code E:0081 2
+code E:0083 3 op2={ctest_slots}	; the nineteen slots to RAM (the vectors point there)
+code E:0086 3 op2={ctest_slot_ram}
+code E:0089 2
+code E:008B 2
+code E:008D 3 op1={ctest_delay256}	; 191 ms {e:ctest_delay256.mean@test-write} [E: test-write, --calls]
+code E:0090 3	; every interrupt masked (bit 6), priority field 7
+code E:0093 3
+code E:0096 3
+code E:0099 3
+code E:009C 3
+code E:009F 3
+code E:00A2 3
+code E:00A5 3
+code E:00A8 3
+code E:00AB 3
+code E:00AE 3
+code E:00B1 3
+code E:00B4 3
+code E:00B7 3
+code E:00BA 3
+code E:00BD 3	; INTE0 on: the LA32 (ctest_la32_int)
+code E:00C0 3	; INTE1 on: the gate array (ga_int through L_2009)
+code E:00C3 4 op1={LA32_E530}	; A as chip_test_enter left it (header, Notes) [F]
+code E:00C7 4 op1={LA32_E531}
+code E:00CB 4 op2={GA_F9BF}	; ga_int's three instructions: a report that came under DI into ga_status [F]
+code E:00CF 2 op2={ga_status}
+code E:00D1 2 op1={ga_status}
+code E:00D3 1
+code E:00D4 3 op1={ctest_delay10}
+code E:00D7 3 op1={ctest_lcd_init}
+code E:00DA 3 op2={ctest_text_title}
+code E:00DD 3 op1={ctest_lines}
+code E:00E0 2	; partial 0 silent
+code E:00E2 3 op1={ctest_partial_off}
+code E:00E5 3	; bank 4 (P0.5), the LEDs P0.0-P0.2 off; P0.3 and P0.4 (/EA, low) kept [F: docs/firmware.md, "Bank switching"]
+code E:00E8 3
+code E:00EB 3 op1={ctest_chorus_load}
+code E:00EE 3 op1={ctest_reverb_load}
+code E:00F1 3 op1={ctest_delay256}
+code E:00F4 3 op1={ctest_delay256}
+code E:00F7 2	; R7 = the keys of the last pass: none
+|
+|ctest_loop:
+code E:00F9 2	; X = the keys of this pass; bit 0 is set by nothing below
+code E:00FB 2	; scan S3 low
+code E:00FD 4 op1={KEY_F93F}
+code E:0101 2
+code E:0103 2
+code E:0105 2
+code E:0107 2
+code E:0109 2
+code E:010B 2
+code E:010D 2
+code E:010F 4 op2={KEY_F93F}
+code E:0113 2	; R5 of S3: COMPARE
+code E:0115 2
+code E:0117 2
+|
+|E_0119:
+code E:0119 2
+code E:011B 4 op1={KEY_F93F}
+code E:011F 2
+code E:0121 2
+code E:0123 2
+code E:0125 2
+code E:0127 2
+code E:0129 2
+code E:012B 2
+code E:012D 2
+code E:012F 4 op2={KEY_F93F}
+code E:0133 2	; R4 of S3: UNDO
+code E:0135 2
+code E:0137 2
+|
+|E_0139:
+code E:0139 2	; scan S4 low
+code E:013B 4 op1={KEY_F93F}
+code E:013F 2
+code E:0141 2
+code E:0143 2
+code E:0145 2
+code E:0147 2
+code E:0149 2
+code E:014B 2
+code E:014D 2
+code E:014F 4 op2={KEY_F93F}
+code E:0153 2	; R0 of S4: EXIT
+code E:0155 2
+code E:0157 2
+|
+|E_0159:
+code E:0159 2	; scan S2 low
+code E:015B 4 op1={KEY_F93F}
+code E:015F 2
+code E:0161 2
+code E:0163 2
+code E:0165 2
+code E:0167 2
+code E:0169 2
+code E:016B 2
+code E:016D 2
+code E:016F 4 op2={KEY_F93F}
+code E:0173 2	; R1 of S2: CARD
+code E:0175 2
+code E:0177 2
+|
+|E_0179:
+code E:0179 2	; R6 = (old XOR new) AND new: the keys pressed since the last pass
+code E:017B 2
+code E:017D 2
+code E:017F 2
+code E:0181 2
+code E:0183 2
+code E:0185 2
+code E:0187 3 op1={ctest_audio_path}	; in no run: bit 0 is never set (header, Notes) [F]
+|
+|E_018A:
+code E:018A 2
+code E:018C 2
+code E:018E 3 op1={ctest_da_adjust}	; COMPARE
+|
+|E_0191:
+code E:0191 2
+code E:0193 2
+code E:0195 3 op1={ctest_muting}	; UNDO
+|
+|E_0198:
+code E:0198 2
+code E:019A 2
+code E:019C 3 op1={ctest_exit}	; EXIT: does not come back (RP3 stays on the stack; power_on loads SP again)
+|
+|E_019F:
+code E:019F 2
+code E:01A1 2
+code E:01A3 3 op1={ctest_card_id}	; CARD
+|
+|E_01A6:
+code E:01A6 2
+code E:01A8 3 op1={ctest_delay1}	; 742 us {e:ctest_delay1.mean@test-write} [E: test-write, --calls]
+code E:01AB 3 op1={ctest_loop}
+|
+|ctest_text_title:
+|; The title, two lines of 40 characters and the end mark 00H, printed by ctest_lines at E:00DD and again by
+|; ctest_card_id (E:058C) [F]. The service notes print it [S: PDF 10, DAC adjustment step 1, with "V" and the
+|; number blurred]. The version "1.2" is the chip test's own; the D-50's v2.22 has "V 1.11" (its image 01CA) [F: the
+|; bytes].
+text E:01AE 40
+text E:01D6 40
+db E:01FE 1
+|; unreached: fifteen bytes behind the title that no instruction, vector or slot names [F]. They are an interrupt
+|; handler for the gate array: ga_int's body (main.asm, L:26D5) with PUSH PSW / PUSH RP0 around it instead of SEL RB4
+|; [F: the instructions]. The slot of INTE1 (E:0049) goes to L_2009, i.e. the EPROM's ga_int, instead; the D-50's low
+|; image has no such handler [F: the bytes]. Left over from an earlier state of the chip test [O: why].
+code E:01FF 1
+code E:0200 2
+code E:0202 4 op2={GA_F9BF}
+code E:0206 2 op2={ga_status}
+code E:0208 2 op1={ga_status}
+code E:020A 2
+code E:020C 1
+code E:020D 1
+|; end unreached
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_lcd_init  (E:020E)  clears the display
+|;   In       -
+|;   Out      instruction 01H (clear display [M: HD44780U, the instruction table]) and one data byte 01H sent; after 191 ms
+|;            ga_status bit 2 set ("the display is idle") [F]
+|;   Changes  A
+|;   Calls    ctest_delay256
+|;   Callers  E:00D7 (chip_test)
+|;   Runs     test-write, every instruction [E]
+|;   Notes    The send is two bytes (F840 and F841 written: the gate array sends up to the last address written
+|;            [D: system.md 4.1, measured]); the data byte 01H puts character 01H (CGRAM [M: HD44780U p. 19]) at
+|;            address 00H, which the title overwrites. No function set, no entry mode: the chip test takes the
+|;            controller as the firmware's lcd_init left it before the jump (power_on runs lcd_init before
+|;            power_on_keys) [F: power_on's Calls]. SET1 ga_status.2 without a report: the main firmware's
+|;            convention "idle" (lcd_send); nothing of the chip test reads it [F].
+|ctest_lcd_init:
+code E:020E 2	; A = 01H
+code E:0210 4 op1={LCD_F840}
+code E:0214 4 op1={LCD_F841}
+code E:0218 4 op1={LCD_F87F}	; send
+code E:021C 3 op1={ctest_delay256}
+code E:021F 2 op1={ga_status}
+code E:0221 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_lines  (E:0222)  prints a text of lines of 40 characters
+|;   In       HL = the text: lines of 40 characters one behind the other, ended by a byte 00H in place of the next
+|;            line's first character
+|;   Out      the first line sent with instruction 80H (DDRAM address 00H), every further one with A8H (address 28H)
+|;            [F]; returns 7.5 ms after the last send; HL behind the last line (at the 00H)
+|;   Changes  A, C, DE, HL; interrupts on (EI at entry)
+|;   Calls    ctest_delay1, ctest_delay10
+|;   Callers  E:00DD (chip_test), E:027E (ctest_audio_path), E:032E (ctest_da_adjust), E:0410 (ctest_muting),
+|;            E:0476, E:0499 (ctest_exit), E:055F, E:058C (ctest_card_id)
+|;   Runs     test-write, every instruction [E]
+|;   Notes    * Every text of the chip test has two lines, so the loop runs twice: line 1 to address 00H, line 2 to
+|;            28H. In the HD44780U's two-line layout the second line begins at 40H and no position has the address
+|;            28H-3FH [M: HD44780U, the DDRAM addresses of a two-line display]; yet the service notes print the second line on the
+|;            display's second line [S: PDF 10, "Press [COMPARE] for D/A Adjustment mode."]. How the display's
+|;            controller takes the address 28H [O: board: the display module's controller, which the clone does not replace; the emulator's LCD model loses the line's first 24
+|;            characters, docs/firmware.md, "/EA"]. The main firmware sends line 2 with C0H (lcd_send).
+|;            * The sends are timed by 15 ms of delay (a send of 41 bytes takes 2.6 ms [D: system.md 4.1]); the
+|;            gate array's report (INTE1, ga_status bit 2) is not awaited.
+|ctest_lines:
+code E:0222 1
+code E:0223 3 op1={ctest_delay1}
+code E:0226 2	; set DDRAM address 00H
+|
+|E_0228:
+code E:0228 4 op1={LCD_F840}	; the instruction
+code E:022C 3 op2={LCD_F841}
+code E:022F 2	; 40 characters
+code E:0231 2
+code E:0233 4 op1={LCD_F87F}	; send
+code E:0237 3 op1={ctest_delay10}
+code E:023A 3 op1={ctest_delay10}
+code E:023D 1
+code E:023E 2	; the end mark?
+code E:0240 2	; the next line: set DDRAM address 28H (MOV changes no flag)
+code E:0242 2
+code E:0244 3 op1={ctest_delay10}
+code E:0247 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_print  (E:0248)  prints C characters at a display address, with a placeholder for what is not printable
+|;   In       A = the DDRAM address (40H-67H: line 2), HL = the characters, C = their number (1 ... 40)
+|;   Out      one send: instruction 80H + A, then the C characters; a byte below 20H or from 7EH on is sent as A5H
+|;            (a centred dot in the A00 character set [M: HD44780U p. 17]); returns 15 ms after the send
+|;   Changes  A, C, DE, HL; interrupts on
+|;   Calls    ctest_delay1, ctest_delay10
+|;   Callers  E:0583 (ctest_card_id)
+|;   Runs     test-write [E]. In no run [F only]: E:026C-026E (the placeholder: the run prints the 40 characters
+|;            of "Insert Memory Card.", all printable)
+|ctest_print:
+code E:0248 1
+code E:0249 3 op1={ctest_delay1}
+code E:024C 2	; set DDRAM address A
+code E:024E 4 op1={LCD_F840}
+code E:0252 3 op2={LCD_F841}
+|
+|E_0255:
+code E:0255 1
+code E:0256 2
+code E:0258 2
+code E:025A 2
+code E:025C 2
+|
+|E_025E:
+code E:025E 1
+code E:025F 2
+code E:0261 4 op1={LCD_F87F}	; send
+code E:0265 3 op1={ctest_delay10}
+code E:0268 3 op1={ctest_delay10}
+code E:026B 1
+|
+|E_026C:
+code E:026C 2	; not printable: A5H
+code E:026E 2
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_audio_path  (E:0270)  "Audio Signal Path Check": a looped PCM wave on partial 0 through the chorus and the
+|;            reverb, both mixer lines P1.3 / P1.4 high
+|;   In       -
+|;   Out      P1.3 = 1, P1.4 = 1; partial 0 silenced, then the text; the reverb steps of ctest_path_steps written
+|;            and sent; partial 0: CTRL = 88C7H, PITCH = 5000H, WAVE = 9C9CH, ramp 0 = FFFFH (to level FFH at
+|;            the fastest speed) [F]. What the LA32 makes of CTRL 88C7H (a PCM wave, looped, by la32_registers.md's
+|;            CTRL bits [D]) WAVE 9C9CH is start and loop start 9CH,
+|;            wave 48 "Drawbr" (pcm_start_tab; wave 93 "Loop17" starts there too, with the CTRL code 0AH), and 88C7H
+|;            is wave 48's own CTRL: its code 08H from pcm_length_tab in b15-12, 8 in b11-8 [F: the tables]
+|;   Changes  A, C, DE, HL (RP2 / RP3 saved); P1.3, P1.4; the LA32's partial 0; rev_word2, the reverb chip; the display
+|;   Calls    ctest_partial_off, ctest_lines, ctest_reverb_steps
+|;   Callers  E:0187 (ctest_loop, bit 0 of X)
+|;   Runs     none. In no run [F only]: E:0270-02BA (unreachable: no key sets bit 0, chip_test's Notes)
+|;   Notes    P1.3 / P1.4 drive IC21a, whose outputs are not connected on the D-550 [S: system.md 2, IC21]: the
+|;            two lines select nothing on this board. On the D-50, which has the same routine, they are its mixer's
+|;            [O: board: the D-50's schematic is not in the project]. The reverb words (ctest_path_steps) are those of
+|;            ctest_rev_image again: the routine restores the path ctest_da_adjust changes.
+|ctest_audio_path:
+code E:0270 2
+code E:0272 2
+code E:0274 2
+code E:0276 2
+code E:0278 3 op1={ctest_partial_off}
+code E:027B 3 op2={ctest_text_path}
+code E:027E 3 op1={ctest_lines}
+code E:0281 3 op2={ctest_path_steps}
+code E:0284 3 op1={ctest_reverb_steps}
+code E:0287 1
+code E:0288 3 op2={LA32_E000}	; partial 0
+code E:028B 2	; CTRL = 88C7H
+code E:028D 4
+code E:0291 2
+code E:0293 4
+code E:0297 2	; PITCH = 5000H
+code E:0299 4
+code E:029D 2
+code E:029F 4
+code E:02A3 2	; WAVE = 9C9CH
+code E:02A5 4
+code E:02A9 4
+code E:02AD 2	; ramp 0 = FFFFH
+code E:02AF 4
+code E:02B3 4
+code E:02B7 1
+code E:02B8 2
+code E:02BA 1
+|
+|ctest_path_steps:
+|; The reverb words of the Audio Signal Path Check, read by ctest_reverb_steps (E:0284): entries of three bytes
+|; (index, low byte, high byte), ended by 00H. Index i stores at DC00 + 2 i: 80H and up are word 2 (the coefficient)
+|; of step i - 80H [F]. Value = m x 4^(e-1) / 2048, e = bits 13-12, m = bits 11-0 [D: mb87126.md, "Register writes"].
+|; The steps' jobs by mb87126.md, "Checked against the parameter code" [D][F: the parameter code]: 35H / 75H the
+|; reverb's wet output, 21H / 61H the chorus return, 20H / 60H the dry level of the lower tone, 36H / 76H the dry
+|; gain behind the reverb.
+db E:02BB 3	; step 75H, word 2: the reverb's wet output
+db E:02BE 3	; step 35H, word 2: the reverb's wet output
+db E:02C1 3	; step 21H, word 2: the chorus return
+db E:02C4 3	; step 61H, word 2: the chorus return
+db E:02C7 3	; step 20H, word 2: the dry level of the lower tone
+db E:02CA 3	; step 60H, word 2: the dry level of the lower tone
+db E:02CD 3	; step 76H, word 2: the dry gain behind the reverb
+db E:02D0 3	; step 36H, word 2: the dry gain behind the reverb
+db E:02D3 1	; the end
+|
+|ctest_text_path:
+|; text of ctest_audio_path (E:027B), two lines and the end mark [F]
+text E:02D4 40
+text E:02FC 40
+db E:0324 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_da_adjust  (E:0325)  "D/A Adjustment": a quiet square wave on partial 0, dry, no effects; the service notes'
+|;            DAC adjustment
+|;   In       -
+|;   Out      P1.3 = 0, P1.4 = 1; the text; partial 0 silenced; the reverb steps of ctest_da_steps; partial 0:
+|;            CTRL = 0007H, WAVE = 8000H, PITCH = 9000H, SMOOTH (E500-E505) = 8000H, 8000H, F5FFH, ramp 2 =
+|;            A0FFH (to level A0H at the fastest speed) [F]
+|;   Changes  A, C, DE, HL (RP2 / RP3 saved); P1.3, P1.4; the LA32's partial 0; rev_word2, the reverb chip; the display
+|;   Calls    ctest_lines, ctest_partial_off, ctest_reverb_steps
+|;   Callers  E:018E (ctest_loop, COMPARE)
+|;   Runs     test-write, every instruction [E]
+|;   Notes    * The service notes: "Press COMPARE and the instrument will enter into adjustment mode. The unit will
+|;            show a test title while generating a low level test sound", then "Raise VOLUME to top. Adjust VR1
+|;            (Main board) for the minimum distortion" [S: PDF 10]; VR1 trims the PCM54's most significant bit
+|;            [S: PDF 9]. The low level is ramp 2's target A0H instead of FFH: 95 steps of 16 per octave of
+|;            amplitude, about 36 dB below full [F: the arithmetic; D: la32_registers.md, file 2]; why a low level
+|;            suits the adjustment [O: why].
+|;            * The reverb words take the effects out: the wet output (35H / 75H) and the chorus return (21H / 61H)
+|;            0, the dry paths (36H / 76H, 20H / 60H) x 0.375 [F: ctest_da_steps][D: mb87126.md].
+|;            * P1.3 / P1.4 drive nothing on the D-550 (ctest_audio_path's Notes).
+|ctest_da_adjust:
+code E:0325 2
+code E:0327 2
+code E:0329 2
+code E:032B 3 op2={ctest_text_da}
+code E:032E 3 op1={ctest_lines}
+code E:0331 2
+code E:0333 3 op1={ctest_partial_off}
+code E:0336 3 op2={ctest_da_steps}
+code E:0339 3 op1={ctest_reverb_steps}
+code E:033C 3 op2={LA32_E000}	; partial 0
+code E:033F 1
+code E:0340 2	; CTRL = 0007H
+code E:0342 4
+code E:0346 2
+code E:0348 4
+code E:034C 2	; WAVE = 8000H
+code E:034E 4
+code E:0352 2
+code E:0354 4
+code E:0358 2	; PITCH = 9000H
+code E:035A 4
+code E:035E 2
+code E:0360 4
+code E:0364 2	; SMOOTH E500 = 8000H
+code E:0366 4
+code E:036A 2
+code E:036C 4
+code E:0370 2	; E502 = 8000H
+code E:0372 4
+code E:0376 2
+code E:0378 4
+code E:037C 2	; E504 = F5FFH
+code E:037E 4
+code E:0382 2
+code E:0384 4
+code E:0388 2	; ramp 2 = A0FFH
+code E:038A 4
+code E:038E 2
+code E:0390 4
+code E:0394 1
+code E:0395 2
+code E:0397 1
+|
+|ctest_da_steps:
+|; The reverb words of the D/A adjustment, read by ctest_reverb_steps (E:0339); format and steps as ctest_path_steps
+|; [F][D: mb87126.md]
+db E:0398 3	; step 75H, word 2: the reverb's wet output
+db E:039B 3	; step 35H, word 2: the reverb's wet output
+db E:039E 3	; step 76H, word 2: the dry gain behind the reverb
+db E:03A1 3	; step 36H, word 2: the dry gain behind the reverb
+db E:03A4 3	; step 21H, word 2: the chorus return
+db E:03A7 3	; step 61H, word 2: the chorus return
+db E:03AA 3	; step 20H, word 2: the dry level of the lower tone
+db E:03AD 3	; step 60H, word 2: the dry level of the lower tone
+db E:03B0 1	; the end
+|
+|ctest_text_da:
+|; text of ctest_da_adjust (E:032B), two lines and the end mark; the service notes print it [S: PDF 10, step 2]
+text E:03B1 40
+text E:03D9 40
+db E:0401 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_muting  (E:0402)  "Muting": partial 0 silent, P1.3 = 1, P1.4 = 0
+|;   In       -
+|;   Out      P1.3 = 1, P1.4 = 0; partial 0 silenced (ramps 0 and 2 to 0 at the fastest speed); the text [F]
+|;   Changes  A, C, DE, HL (RP2 / RP3 saved); P1.3, P1.4; the LA32's partial 0; the display
+|;   Calls    ctest_partial_off, ctest_lines
+|;   Callers  E:0195 (ctest_loop, UNDO)
+|;   Runs     test-write, every instruction [E]
+|;   Notes    The reverb words stay as the last test left them. P1.3 / P1.4 drive nothing on the D-550
+|;            (ctest_audio_path's Notes): here the test is the silent partial alone.
+|ctest_muting:
+code E:0402 2
+code E:0404 2
+code E:0406 2
+code E:0408 2
+code E:040A 3 op1={ctest_partial_off}
+code E:040D 3 op2={ctest_text_muting}
+code E:0410 3 op1={ctest_lines}
+code E:0413 2
+code E:0415 1
+|
+|ctest_text_muting:
+|; text of ctest_muting (E:040D), two lines and the end mark [F]
+text E:0416 40
+text E:043E 40
+db E:0466 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_exit  (E:0467)  "Exit!": leaves the chip test, into a program on the memory card or into the firmware
+|;   In       -
+|;   Out      does not return. P1.3 = P1.4 = 0, partial 0 silenced, the text "Exit!"; bank 2 (P0.7: the card's
+|;            low half at 8000 [F: docs/firmware.md, "Bank switching"]); the 16 bytes at C2:8010 compared
+|;            with "D-50 Application" (ctest_app_id): equal -> the text ctest_text_welcome, 0.57 s, `br !8020H` into
+|;            the card; else 0.38 s and `br !L_2000` (power_on: the firmware starts again without a reset, with
+|;            interrupts on from the `ei` at E:0480 and /EA low until power_on's port set-up writes PM0 [F: ports_init];
+|;            what that allows: power_on's Notes)
+|;   Changes  everything (it does not return)
+|;   Calls    ctest_partial_off, ctest_delay10, ctest_lines, ctest_delay256
+|;   Callers  E:019C (ctest_loop, EXIT, a jump)
+|;   Runs     test-write [E]. In no run [F only]: E:0496-04A5 (no card with the name in any run)
+|;   Notes    * The card program is entered with /EA low, the stack of the chip test, interrupts on and the chip
+|;            test's vectors in RAM (INTE0 = ctest_la32_int, INTE1 = ga_int) [F]; what such a program is, whether
+|;            Roland made one, and what it expects [O: image]. The name says D-50: the chip test and its card exit are the
+|;            D-50's [F: the D-50's low image has the same exit and name].
+|;            * The compare is CMPBKE: it stops at the first unequal byte; Z is set only if all 16 are equal [M: 10.1].
+|ctest_exit:
+code E:0467 2
+code E:0469 2
+code E:046B 2
+code E:046D 3 op1={ctest_partial_off}
+code E:0470 3 op1={ctest_delay10}
+code E:0473 3 op2={ctest_text_exit}
+code E:0476 3 op1={ctest_lines}
+code E:0479 1
+code E:047A 3	; bank 2: 8000-BFFF = the card, low half
+code E:047D 3
+code E:0480 1
+code E:0481 3 op2={ctest_app_id}
+code E:0484 3 op2={C2_8010}
+code E:0487 2	; 16 bytes
+code E:0489 2
+code E:048B 2
+code E:048D 3 op1={ctest_delay256}
+code E:0490 3 op1={ctest_delay256}
+code E:0493 3	; the firmware, from power_on
+|
+|E_0496:
+code E:0496 3 op2={ctest_text_welcome}
+code E:0499 3 op1={ctest_lines}
+code E:049C 3 op1={ctest_delay256}
+code E:049F 3 op1={ctest_delay256}
+code E:04A2 3 op1={ctest_delay256}
+code E:04A5 3 op1=hex	; into the card's program
+|
+|ctest_app_id:
+|; the name a card program must have at C2:8010, compared by ctest_exit (E:0481) [F]
+text E:04A8 16
+|
+|ctest_text_exit:
+|; text of ctest_exit (E:0473), two lines and the end mark [F]
+text E:04B8 40
+text E:04E0 40
+db E:0508 1
+|
+|ctest_text_welcome:
+|; text of ctest_exit when the card has the name (E:0496), two lines and the end mark [F]
+text E:0509 40
+text E:0531 40
+db E:0559 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_card_id  (E:055A)  "Memory Card ID Display": the first 32 bytes of the card, or "Insert Memory Card."
+|;   In       -
+|;   Out      the text ctest_text_card_id; bank 3 (the card's high half), card_status (C3:BFFF) bit 1 read: set (a
+|;            card is ready) -> bank 2 and the 32 bytes at C2:8000 printed at address 46H (line 2,
+|;            behind "  ID: "), clear -> "Insert Memory Card." as the whole second line; then 1.9 s, the title
+|;            again, 191 ms [F]. P0 is left at bank 3 or 2
+|;   Changes  A, C, DE, HL (RP3 saved); P0 bits 5-7; the display
+|;   Calls    ctest_lines, ctest_delay10, ctest_print, ctest_delay2560, ctest_delay256
+|;   Callers  E:01A3 (ctest_loop, CARD)
+|;   Runs     test-write [E]. In no run [F only]: E:0574-0582 (no card in the run)
+|;   Notes    card_status is the same status byte the firmware's card code and test mode read (d550.inc,
+|;            card_status) [F]. The ID is the card's first 32 bytes as they are: on a card the firmware writes these
+|;            are patch data (docs/firmware.md, card layout); bytes that are not printable show as A5H (ctest_print).
+|ctest_card_id:
+code E:055A 2
+code E:055C 3 op2={ctest_text_card_id}
+code E:055F 3 op1={ctest_lines}
+code E:0562 3 op1={ctest_delay10}
+code E:0565 1
+code E:0566 3	; bank 3: 8000-BFFF = the card, high half (card_status at BFFF)
+code E:0569 3
+code E:056C 1
+code E:056D 4 op2={card_status}
+code E:0571 3	; no card ready
+code E:0574 1
+code E:0575 3	; bank 2: the card's low half
+code E:0578 3
+code E:057B 1
+code E:057C 3 op2={WR_8000}	; its first 32 bytes
+code E:057F 2	; at address 46H
+code E:0581 2
+|
+|E_0583:
+code E:0583 3 op1={ctest_print}
+code E:0586 3 op1={ctest_delay2560}
+code E:0589 3 op2={ctest_text_title}
+code E:058C 3 op1={ctest_lines}
+code E:058F 3 op1={ctest_delay256}
+code E:0592 2
+code E:0594 1
+|
+|E_0595:
+code E:0595 3 op2={ctest_text_insert}
+code E:0598 2	; line 2, all 40 characters
+code E:059A 2
+code E:059C 2
+|
+|ctest_text_card_id:
+|; text of ctest_card_id (E:055C), two lines and the end mark; the 32 dots are where the ID is printed [F]
+text E:059E 40
+text E:05C6 40
+db E:05EE 1
+|
+|ctest_text_insert:
+|; the second line when no card is ready, printed by ctest_print (E:0595: 40 characters at address 40H) [F]
+text E:05EF 40
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_chorus_load  (E:0617)  the chorus chip set to the chip test's image
+|;   In       -
+|;   Out      cho_word = ctest_cho_image (176 bytes, every mark clear and cho_sent = 00H: all 84 registers to send);
+|;            bank 4; chorus_update has sent them [F]
+|;   Changes  A, C, DE, HL and what chorus_update changes (RP2 / RP3 saved); cho_word, cho_sent; P0 bits 5-7
+|;   Calls    ctest_chorus_update (chorus_update, bank 4: B4:AF43)
+|;   Callers  E:00EB (chip_test)
+|;   Runs     test-write, every instruction [E]
+|;   Notes    Bank 4 must be in the window before the call: chorus_update lies there (B4:AF43), reached through the
+|;            stub ctest_chorus_update [F: docs/firmware.md, "Bank switching"]. The same steps as the firmware's
+|;            chorus_init with another image.
+|ctest_chorus_load:
+code E:0617 2
+code E:0619 3 op2={ctest_cho_image}
+code E:061C 3 op2={cho_word}
+code E:061F 2	; 176 bytes
+code E:0621 2
+code E:0623 1
+code E:0624 3	; bank 4: the EPROM's 8000-BFFF
+code E:0627 3
+code E:062A 1
+code E:062B 3 op1={ctest_chorus_update}
+code E:062E 2
+code E:0630 1
+|
+|ctest_cho_image:
+|; rigid: 176 bytes that are copied to RAM as one block (MOVBK at E:0621: 176 bytes from 0631 to DE00)
+|; The chorus work area for the chip test, copied to cho_word (DE00) by ctest_chorus_load: 84 words in the order of
+|; cho_work_image (B4:AD24: i = 00H-3FH registers 80H-BFH, 40H-4FH D0H-DFH, 50H-53H C0H, C1H, C4H, C5H), and the
+|; eight bytes behind them (cho_sent = 00H) [F]. Against the firmware's power-on image cho_work_image, 31 of the 84
+|; words differ [F: a comparison by a script]: the LFO rates and depths (82H, 83H, 86H, 87H, 92H, 93H, 96H, 97H:
+|; no modulation); the taps (+E / +F of all four blocks); the gains of blocks 80H, 90H, A0H (88H, 89H, 9AH, 9BH,
+|; A8H, A9H) and of block B0H (B8H, BAH, BBH); the feeds 8CH, 9CH, ACH, 8DH, 9DH; D4H, D5H, DBH, DCH, DDH, D6H. By
+|; mb87137.md's register layout [D] that is one fixed delay (the longest negative tap) per block with the blocks in
+|; a chain and the output of the last block only; why this setting for the test [O: why].
+db E:0631 16
+db E:0641 16
+db E:0651 16
+db E:0661 16
+db E:0671 16
+db E:0681 16
+db E:0691 16
+db E:06A1 16
+db E:06B1 16
+db E:06C1 16
+db E:06D1 16
+|; end rigid
+|
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_reverb_load  (E:06E1)  the reverb chip set to the chip test's image
+|;   In       -
+|;   Out      rev_word1 / rev_word2 = ctest_rev_image (512 bytes; every mark clear, rev_sent = 00H: all steps to
+|;            send); bank 4; reverb_update has sent them [F]
+|;   Changes  A, C, DE, HL and what reverb_update changes (RP2 / RP3 saved); rev_word1, rev_word2; P0 bits 5-7
+|;   Calls    ctest_reverb_update (reverb_update, B4:AE7A)
+|;   Callers  E:00EE (chip_test)
+|;   Runs     test-write, every instruction [E]
+|;   Notes    The chip is not set up again (reverb_init's configuration word): the firmware's power-on did that
+|;            before the jump into the chip test [F: power_on's Calls].
+|ctest_reverb_load:
+code E:06E1 2
+code E:06E3 3 op2={rev_word1}
+code E:06E6 3 op2={ctest_rev_image}
+code E:06E9 2	; 256 bytes, twice
+code E:06EB 2
+code E:06ED 2
+code E:06EF 1
+code E:06F0 3	; bank 4: the EPROM's 8000-BFFF
+code E:06F3 3
+code E:06F6 1
+code E:06F7 3 op1={ctest_reverb_update}
+code E:06FA 2
+code E:06FC 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_reverb_steps  (E:06FD)  writes a list of reverb words and sends them
+|;   In       HL = the list: entries (index, low byte, high byte), ended by an index 00H; index i stores the word at
+|;            DC00 + 2 i: i = 01H-7FH word 1 of step i, 80H-FFH word 2 of step i - 80H
+|;   Out      the words stored (high byte as given: its bit 7, the mark, clear = to send); rev_sent = 00H; bank 4;
+|;            reverb_update has sent them [F]
+|;   Changes  A, X, DE, HL and what reverb_update changes; rev_word1 / rev_word2; P0 bits 5-7
+|;   Calls    ctest_reverb_update
+|;   Callers  E:0284 (ctest_audio_path), E:0339 (ctest_da_adjust)
+|;   Runs     test-write, every instruction [E]
+|;   Notes    The lists are ctest_path_steps and ctest_da_steps. The firmware's writers mark their words the same way
+|;            (rev_sent behind the words, d550.inc) [F].
+|ctest_reverb_steps:
+code E:06FD 1	; the index
+code E:06FE 2
+code E:0700 2
+code E:0702 2	; AX = index (X = index, A = 0)
+code E:0704 2
+code E:0706 2
+code E:0708 3 op2={rev_word1}	; DE = DC00 + 2 index
+code E:070B 2
+code E:070D 1
+code E:070E 1
+code E:070F 1
+code E:0710 1
+code E:0711 2 op1={ctest_reverb_steps}
+|
+|E_0713:
+code E:0713 2
+code E:0715 4 op1={rev_sent}	; something is marked
+code E:0719 1
+code E:071A 3	; bank 4: the EPROM's 8000-BFFF
+code E:071D 3
+code E:0720 1
+code E:0721 3 op1={ctest_reverb_update}
+code E:0724 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_delay1  (E:0725)  a delay: 256 x DBNZ
+|;   In       -
+|;   Out      742 us {e:ctest_delay1.mean@test-write} at 6 MHz [E: test-write, --calls]
+|;   Changes  nothing (BC saved)
+|;   Calls    -
+|;   Callers  E:01A8 (ctest_loop), E:0223 (ctest_lines), E:0249 (ctest_print), E:0732 (ctest_delay256),
+|;            E:073E (ctest_delay10)
+|;   Runs     test-write, every instruction [E]
+|ctest_delay1:
+code E:0725 2
+code E:0727 2
+|
+|E_0729:
+code E:0729 2
+code E:072B 2
+code E:072D 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_delay256  (E:072E)  a delay: 256 x ctest_delay1
+|;   In       -
+|;   Out      191 ms {e:ctest_delay256.mean@test-write} [E: test-write, --calls]
+|;   Changes  nothing (BC saved)
+|;   Calls    ctest_delay1
+|;   Callers  E:008D, E:00F1, E:00F4 (chip_test), E:021C (ctest_lcd_init), E:048D, E:0490, E:049C, E:049F, E:04A2
+|;            (ctest_exit), E:058F (ctest_card_id), E:074A (ctest_delay2560)
+|;   Runs     test-write, every instruction [E]
+|ctest_delay256:
+code E:072E 2
+code E:0730 2
+|
+|E_0732:
+code E:0732 3 op1={ctest_delay1}
+code E:0735 2
+code E:0737 2
+code E:0739 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_delay10  (E:073A)  a delay: 10 x ctest_delay1
+|;   In       -
+|;   Out      7.5 ms {e:ctest_delay10.mean@test-write} [E: test-write, --calls]
+|;   Changes  nothing (BC saved)
+|;   Calls    ctest_delay1
+|;   Callers  E:00D4 (chip_test), E:0237, E:023A, E:0244 (ctest_lines), E:0265, E:0268 (ctest_print), E:0470
+|;            (ctest_exit), E:0562 (ctest_card_id)
+|;   Runs     test-write, every instruction [E]
+|ctest_delay10:
+code E:073A 2
+code E:073C 2
+|
+|E_073E:
+code E:073E 3 op1={ctest_delay1}
+code E:0741 2
+code E:0743 2
+code E:0745 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_delay2560  (E:0746)  a delay: 10 x ctest_delay256
+|;   In       -
+|;   Out      1.9 s {e:ctest_delay2560.mean@test-write} [E: test-write, --calls]
+|;   Changes  nothing (BC saved)
+|;   Calls    ctest_delay256
+|;   Callers  E:0586 (ctest_card_id)
+|;   Runs     test-write, every instruction [E]
+|ctest_delay2560:
+code E:0746 2
+code E:0748 2
+|
+|E_074A:
+code E:074A 3 op1={ctest_delay256}
+code E:074D 2
+code E:074F 2
+code E:0751 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_partial_off  (E:0752)  silences a partial: its ramps 0 and 2 to level 0 at the fastest speed
+|;   In       B (R3) = the partial, 0 ... 31
+|;   Out      the LA32's ramp 0 (E000 + 2 B) and ramp 2 (E200 + 2 B) = 00FFH each: target 0, speed FFH [F]
+|;            [D: la32_registers.md, the ramp word]; B as it was
+|;   Changes  A
+|;   Calls    -
+|;   Callers  E:00E2 (chip_test), E:0278 (ctest_audio_path), E:0333 (ctest_da_adjust), E:040A (ctest_muting),
+|;            E:046D (ctest_exit)
+|;   Runs     test-write, every instruction [E]
+|;   Notes    Low byte first under DI each: the LA32 takes a word with its high byte [D: la32_registers.md, "Bus
+|;            interface"]. The firmware's own silencing (voice_silence, irom.asm) uses other words.
+|ctest_partial_off:
+code E:0752 2
+code E:0754 2	; B = 2 x partial
+code E:0756 2
+code E:0758 3 op2={LA32_E000}
+code E:075B 1
+code E:075C 2	; ramp 0: low byte FFH
+code E:075E 1
+code E:075F 2
+code E:0761 2	; high byte 00H
+code E:0763 1
+code E:0764 1
+code E:0765 2
+code E:0767 3 op2={LA32_E200}
+code E:076A 1
+code E:076B 2	; ramp 2: low byte FFH
+code E:076D 2
+code E:076F 1
+code E:0770 2	; high byte 00H
+code E:0772 1
+code E:0773 1
+code E:0774 2
+code E:0776 2
+code E:0778 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_la32_int  (E:0779)  the chip test's handler of the LA32's interrupt (INTE0): holds a ramp that has arrived,
+|;            restarts a wave that has ended
+|;   In       entered through the RAM copy of the slot E:0046 (vector 0004 -> DEC6) [F]; the LA32's status byte
+|;            [D: la32_registers.md, "Interrupt status byte"]
+|;   Out      P2.1 high (no request) -> RETI at once. Else the status s from E000:
+|;              bit 7 set (a ramp of partial p = s AND 1FH has arrived; bit 5 = file 2): that ramp word = 0000H
+|;              (hold) [F]
+|;              bit 7 clear (a wave has ended): CTRL = 88C7H written to E400 + 2 s, s not masked [F]
+|;   Changes  register bank 3 (A, B, HL, RP2); PSW back by RETI [M: 5.4]
+|;   Calls    -
+|;   Callers  E:0046 (the slot of vector 0004, copied to DEC6)
+|;   Runs     test-write [E]. In no run [F only]: E:0783 (P2.1 high at entry), E:078B-079B (no wave ends in the
+|;            run)
+|;   Notes    * The two MULU are a delay before P2.1 is read, as la32_int's DIVUX (irom.asm) [F].
+|;            * The wave path writes the CTRL word of ctest_audio_path (88C7H) at E400 + 2 s with the status
+|;            unmasked: with the model's byte (p + 1) that is partial p + 1's CTRL; with the chip's byte, whose bit 6 is
+|;            set [D: la32_registers.md], E400 + 2 (40H + p + 1) lies beyond the 32 partials [F: the
+|;            arithmetic]. Which register the LA32 takes there [O: chip]. Unreachable in practice: the one wave the test
+|;            plays (ctest_audio_path) is unreachable itself, and the square of ctest_da_adjust is no wave of the ROM.
+|;            * The firmware's la32_int (L:0BAA) is not available here: it lies in the mask ROM, and /EA is low.
+|ctest_la32_int:
+code E:0779 2
+code E:077B 2
+code E:077D 2
+code E:077F 4	; P2.1 = the LA32's /INT, low while it requests
+code E:0783 1	; in no run: P2.1 is low at every entry of test-write
+|
+|E_0784:
+code E:0784 4 op2={LA32_E000}	; the status
+code E:0788 3
+code E:078B 2	; a wave has ended: B = 2 s (unmasked)
+code E:078D 2
+code E:078F 2	; CTRL = 88C7H
+code E:0791 4 op1={LA32_E400}
+code E:0795 2
+code E:0797 4 op1={LA32_E401}
+code E:079B 1
+|
+|E_079C:
+code E:079C 3 op2={LA32_E000}	; a ramp: file 0, or file 2 if bit 5
+code E:079F 3
+code E:07A2 3
+code E:07A5 2
+|
+|E_07A7:
+code E:07A7 2	; p
+code E:07A9 2
+code E:07AB 2	; B = 2 p
+code E:07AD 2
+code E:07AF 2	; the ramp word = 0000H: hold
+code E:07B1 1
+code E:07B2 2
+code E:07B4 1
+|
+|E_07B5:
+|; The low image's own reset entry, named by its vector table (E:0000) and by nothing else. It is the mask ROM's
+|; reset_entry (L:0351) again: MM = 07H (the external bus on P4 / P5) and a branch to the EPROM's first slot,
+|; i.e. power_on [F]. Nothing reaches it: a reset sets PM0 = FFH, so P0.4 is an input and R40 pulls /EA high, and the
+|; CPU reads the mask ROM's vector, not this one [M: Table 3-3, PDF 72: PM0 = FFH after reset][S: P0.4 and /EA one
+|; net]. Behind the BR a RET (56H), as behind other routines of both ROMs (L:0FF7, L:1A25) [F]; why [O: why].
+|; unreached: the vector E:0000 is never taken (above) [F]
+code E:07B5 3
+code E:07B8 3
+code E:07BB 1
+|; end unreached
+|
+|; E:07BC: one byte 40H, the second byte of the mask ROM's `sub A,#40H` in partial_wave_word (L:07BB); its first byte
+|; is where the RET above stands. From here on, for 4724 bytes (to the tenth FFH of the fill behind the copy), the low
+|; image equals the mask ROM byte for byte [F: a
+|; byte comparison of the two images]: the chip test was laid over the mask ROM's image from
+|; L:0000 to L:07BB, ending one byte into an instruction [F]. Read by nothing [F].
+db E:07BC 1
+|
+|; E:07BD-1A25: the mask ROM's code L:07BD-1A25 (the rest of partial_wave_word, the envelopes, la32_int, the pitch,
+|; smooth_write, the pitch envelope, the LFOs, portamento, the patches L:1949 / L:1971), byte for byte
+|; [F: make check-fw assembles these statements to the image]. Nothing reaches it with /EA low: no instruction of the
+|; chip test names an address in E:07BC-1CFF, its vector table and slots name none, and nothing jumps into the middle
+|; of the mask ROM's code with /EA low [F: the trace, make fw-routines]. The statements are irom.asm's (written by a
+|; script from its listing), without its comments: the explanation of every instruction is at the same
+|; address in irom.asm (L:xxxx = E:xxxx). Each label is E_ and the address; where the mask ROM's label has a name, the
+|; label's comment gives it. Operands that name the mask ROM in front of the copy (the tables dist_speed_tab, keyfollow_tab,
+|; lfo_rate_tab, walking_zero, pct_to_byte, and L:03FE, L:0592) are written as numbers: in view E those addresses
+|; hold the chip test's own bytes, not what the mask ROM's code means by them [F]. Operands that name places inside
+|; the copy are its own labels; RAM, SFRs and the LA32 keep their symbols.
+|; unreached: the mask ROM's code under the chip test (above) [F]
+code E:07BD 1
+code E:07BE 3 op2={PP_WG_PW_VELO_RANGE}
+code E:07C1 2
+code E:07C3 2
+code E:07C5 2
+code E:07C7 1
+code E:07C8 1
+code E:07C9 3
+code E:07CC 2
+code E:07CE 2
+code E:07D0 2
+|
+|E_07D2:
+code E:07D2 1
+code E:07D3 3
+code E:07D6 2
+code E:07D8 1
+code E:07D9 2
+code E:07DB 2
+code E:07DD 2
+|
+|E_07DF:
+code E:07DF 2
+code E:07E1 1
+|
+|E_07E2:
+code E:07E2 2
+code E:07E4 2
+|
+|E_07E6:
+code E:07E6 3 op2={PP_WG_PULSE_WIDTH}
+code E:07E9 4
+code E:07ED 1
+code E:07EE 2
+code E:07F0 2
+code E:07F2 2
+code E:07F4 3
+|
+|E_07F7:
+code E:07F7 3
+code E:07FA 2
+code E:07FC 3
+|
+|E_07FF:
+code E:07FF 2 op2={cur_partial}
+code E:0801 2
+code E:0803 1
+code E:0804 1
+code E:0805 4 op1={start_wave_lo}
+code E:0809 3
+code E:080C 3 op2={PP_TVF_BIAS_POINT}
+code E:080F 3
+code E:0812 2
+code E:0814 1
+code E:0815 2 op2={cur_key}
+code E:0817 2
+code E:0819 2
+|
+|E_081B:
+code E:081B 3 op2={PP_TVF_BIAS_LEVEL}
+code E:081E 2
+code E:0820 4 op2={ctest_tvf_bias_gain}
+code E:0824 2
+code E:0826 2
+code E:0828 2
+code E:082A 2
+|
+|E_082C:
+code E:082C 2
+code E:082E 2
+code E:0830 2
+|
+|E_0832:
+code E:0832 2
+code E:0834 1
+code E:0835 2 op2={cur_key}
+code E:0837 2
+code E:0839 1
+code E:083A 2
+|
+|E_083C:
+code E:083C 3 op2={PP_TVF_CUTOFF}
+code E:083F 2
+code E:0841 2
+code E:0843 2
+code E:0845 2
+code E:0847 3 op2={PP_TVF_KEYFOLLOW}
+code E:084A 2
+code E:084C 2
+code E:084E 4 op2=hex+1
+code E:0852 2
+code E:0854 1
+code E:0855 2
+code E:0857 3 op2={PP_WG_PITCH_KEYFOLLOW}
+code E:085A 2
+code E:085C 2
+code E:085E 4 op2=hex+1
+code E:0862 1
+code E:0863 2
+code E:0865 2
+code E:0867 2
+code E:0869 2
+|
+|E_086B:
+code E:086B 2
+code E:086D 2
+|
+|E_086F:
+code E:086F 3 op2={PP_WG_PITCH_KEYFOLLOW}
+code E:0872 2
+code E:0874 2
+code E:0876 4 op2=hex+1
+code E:087A 1
+code E:087B 2
+code E:087D 2
+code E:087F 2
+code E:0881 3
+code E:0884 2
+code E:0886 2
+|
+|E_0888:
+code E:0888 2
+code E:088A 2
+|
+|E_088C:
+code E:088C 2 op2={cur_key}
+code E:088E 2
+code E:0890 2
+code E:0892 3
+code E:0895 2
+code E:0897 2
+code E:0899 2
+|
+|E_089B:
+code E:089B 2
+code E:089D 1
+code E:089E 2
+code E:08A0 2
+code E:08A2 2
+|
+|E_08A4:
+code E:08A4 2
+code E:08A6 2
+code E:08A8 1
+code E:08A9 3
+code E:08AC 2
+code E:08AE 2
+code E:08B0 2
+|
+|E_08B2:
+code E:08B2 2
+code E:08B4 1
+code E:08B5 2
+code E:08B7 2
+|
+|E_08B9:
+code E:08B9 2
+code E:08BB 3
+code E:08BE 3
+code E:08C1 3
+code E:08C4 2
+|
+|E_08C6:
+code E:08C6 2
+code E:08C8 2
+code E:08CA 3
+|
+|E_08CD:
+code E:08CD 2
+code E:08CF 1
+code E:08D0 2 op2={cur_partial}
+code E:08D2 4 op2={start_pitch_hi}
+code E:08D6 2
+code E:08D8 2
+code E:08DA 2
+code E:08DC 2
+code E:08DE 2
+|
+|E_08E0:
+code E:08E0 2 op2={cur_partial}
+code E:08E2 2
+code E:08E4 2
+code E:08E6 1
+code E:08E7 4 op1={start_wave_hi}
+code E:08EB 1
+|
+|ctest_tvf_bias_gain:	; = tvf_bias_gain (L:08EC)
+|; the mask ROM's table at L:08EC (tvf_bias_gain), byte for byte; read by the copy's code only, which nothing reaches [F]
+db E:08EC 1
+db E:08ED 1
+db E:08EE 1
+db E:08EF 1
+db E:08F0 1
+db E:08F1 1
+db E:08F2 1
+db E:08F3 1
+db E:08F4 1
+db E:08F5 1
+db E:08F6 1
+db E:08F7 1
+db E:08F8 1
+db E:08F9 1
+db E:08FA 1
+|
+|ctest_tvf_env_start:	; = tvf_env_start (L:08FB)
+code E:08FB 3
+|
+|E_08FE:
+code E:08FE 2 op2={cur_velocity}
+code E:0900 1
+code E:0901 3 op2={PP_TVF_ENV_VELO_RANGE}
+code E:0904 2
+code E:0906 2
+code E:0908 1
+code E:0909 2
+code E:090B 3 op2={PP_TVF_ENV_VELO_RANGE}
+code E:090E 2
+code E:0910 1
+code E:0911 3 op2={PP_TVF_ENV_DEPTH_KF}
+code E:0914 2
+code E:0916 2
+code E:0918 2
+code E:091A 2
+code E:091C 2
+code E:091E 2 op2={cur_key}
+code E:0920 2
+code E:0922 1
+code E:0923 2
+code E:0925 2
+code E:0927 2
+|
+|E_0929:
+code E:0929 2
+code E:092B 2
+code E:092D 1
+|
+|E_092E:
+code E:092E 2
+code E:0930 3
+code E:0933 2
+code E:0935 2
+|
+|E_0937:
+code E:0937 1
+code E:0938 3 op2={PP_TVF_ENV_DEPTH}
+code E:093B 2
+code E:093D 2
+code E:093F 2
+code E:0941 2
+code E:0943 2
+|
+|E_0945:
+code E:0945 2
+|
+|E_0947:
+code E:0947 4 op1={tvf_env_scale}
+code E:094B 1
+code E:094C 3 op2={PP_TVF_ENV_LEVEL1}
+code E:094F 2
+code E:0951 1
+code E:0952 3 op2={PP_TVF_ENV_TIME_KF}
+code E:0955 2
+code E:0957 2
+code E:0959 2
+code E:095B 2
+code E:095D 2 op2={cur_key}
+code E:095F 1
+code E:0960 2
+code E:0962 2
+code E:0964 2
+|
+|E_0966:
+code E:0966 2
+code E:0968 2
+code E:096A 1
+|
+|E_096B:
+code E:096B 4 op1={tvf_time_ofs}
+code E:096F 1
+code E:0970 3 op2={PP_TVF_ENV_TIME1}
+code E:0973 2
+code E:0975 2
+code E:0977 1
+code E:0978 1
+code E:0979 4
+code E:097D 2
+code E:097F 2
+code E:0981 2
+code E:0983 2
+code E:0985 3
+code E:0988 2
+code E:098A 2
+|
+|E_098C:
+code E:098C 2
+code E:098E 2
+|
+|E_0990:
+code E:0990 2
+|
+|E_0992:
+code E:0992 2
+code E:0994 2
+code E:0996 1
+|
+|E_0997:
+code E:0997 2
+code E:0999 2
+|
+|E_099B:
+code E:099B 2
+code E:099D 1
+code E:099E 4 op1={ramp0_seg}
+code E:09A2 1
+code E:09A3 4
+code E:09A7 1
+code E:09A8 4
+code E:09AC 1
+code E:09AD 1
+|
+|ctest_tva_env_start:	; = tva_env_start (L:09AE)
+code E:09AE 2 op2={cur_partial}
+code E:09B0 2
+code E:09B2 2
+code E:09B4 2
+code E:09B6 4 op2={partial_ctrl_lo}
+code E:09BA 1
+code E:09BB 2
+code E:09BD 1
+code E:09BE 2 op2={cur_key}
+code E:09C0 1
+code E:09C1 3 op2={PP_TVA_BIAS_POINT}
+code E:09C4 3
+code E:09C7 2
+code E:09C9 2
+code E:09CB 1
+code E:09CC 2
+|
+|E_09CE:
+code E:09CE 3 op2={PP_TVA_BIAS_LEVEL}
+code E:09D1 4 op2={ctest_tva_bias_gain}
+code E:09D5 2
+code E:09D7 2
+code E:09D9 2
+code E:09DB 2
+code E:09DD 2
+|
+|E_09DF:
+code E:09DF 2
+code E:09E1 2
+code E:09E3 2
+|
+|E_09E5:
+code E:09E5 2
+|
+|E_09E7:
+code E:09E7 1
+code E:09E8 3 op2={PP_TVA_VELO_RANGE}
+code E:09EB 2
+code E:09ED 2
+code E:09EF 2
+code E:09F1 2
+code E:09F3 2
+code E:09F5 2
+code E:09F7 2 op2={cur_velocity}
+code E:09F9 2
+code E:09FB 2
+|
+|E_09FD:
+code E:09FD 1
+code E:09FE 2
+code E:0A00 2 op2={cur_velocity}
+code E:0A02 2
+|
+|E_0A04:
+code E:0A04 1
+code E:0A05 2 op2={cur_partial}
+code E:0A07 2
+code E:0A09 2
+code E:0A0B 4 op2={partial_tva_level}
+code E:0A0F 2
+code E:0A11 2
+code E:0A13 2
+|
+|E_0A15:
+code E:0A15 2
+|
+|E_0A17:
+code E:0A17 4 op1={tva_base}
+code E:0A1B 3 op2={PP_TVA_ENV_LEVEL1}
+code E:0A1E 1
+code E:0A1F 3 op2={PP_TVA_ENV_VELO_FOLLOW}
+code E:0A22 2
+code E:0A24 2
+code E:0A26 2 op2={cur_velocity}
+code E:0A28 1
+code E:0A29 2
+code E:0A2B 3
+|
+|E_0A2E:
+code E:0A2E 2
+code E:0A30 2
+code E:0A32 2
+code E:0A34 3 op2={PP_TVA_ENV_TIME_KF}
+code E:0A37 2
+code E:0A39 2
+code E:0A3B 2
+code E:0A3D 2
+code E:0A3F 2
+code E:0A41 2 op2={cur_key}
+code E:0A43 2
+code E:0A45 1
+code E:0A46 2
+code E:0A48 2
+code E:0A4A 2
+|
+|E_0A4C:
+code E:0A4C 2
+code E:0A4E 2
+|
+|E_0A50:
+code E:0A50 1
+|
+|E_0A51:
+code E:0A51 4 op1={tva_time_ofs}
+code E:0A55 2
+code E:0A57 3 op2={PP_TVA_ENV_LEVEL1}
+code E:0A5A 4
+code E:0A5E 1
+code E:0A5F 3 op2={PP_TVA_ENV_TIME1}
+code E:0A62 2
+code E:0A64 2
+code E:0A66 2
+code E:0A68 2
+code E:0A6A 2
+code E:0A6C 2
+code E:0A6E 3
+code E:0A71 2
+code E:0A73 2
+|
+|E_0A75:
+code E:0A75 2
+code E:0A77 2
+|
+|E_0A79:
+code E:0A79 2
+|
+|E_0A7B:
+code E:0A7B 2
+code E:0A7D 2
+|
+|E_0A7F:
+code E:0A7F 3 op2={PP_TVA_ENV_LEVEL1}
+code E:0A82 2
+code E:0A84 2
+code E:0A86 2
+|
+|E_0A88:
+code E:0A88 1
+code E:0A89 3
+code E:0A8C 2
+code E:0A8E 1
+code E:0A8F 4 op1={ramp2_seg}
+code E:0A93 1
+code E:0A94 4
+code E:0A98 1
+code E:0A99 4
+code E:0A9D 1
+code E:0A9E 1
+|
+|E_0A9F:
+code E:0A9F 2
+code E:0AA1 1
+code E:0AA2 4 op1={ramp0_seg}
+code E:0AA6 1
+code E:0AA7 4
+code E:0AAB 1
+code E:0AAC 4
+code E:0AB0 1
+code E:0AB1 1
+|
+|ctest_tva_bias_gain:	; = tva_bias_gain (L:0AB2)
+|; the mask ROM's table at L:0AB2 (tva_bias_gain), byte for byte; read by the copy's code only, which nothing reaches [F]
+db E:0AB2 1
+db E:0AB3 1
+db E:0AB4 1
+db E:0AB5 1
+db E:0AB6 1
+db E:0AB7 1
+db E:0AB8 1
+db E:0AB9 1
+db E:0ABA 1
+db E:0ABB 1
+db E:0ABC 1
+db E:0ABD 1
+db E:0ABE 1
+|
+|ctest_tvf_env_release:	; = tvf_env_release (L:0ABF)
+code E:0ABF 2
+code E:0AC1 1
+code E:0AC2 3 op2={PP_TVF_ENV_END}
+code E:0AC5 1
+code E:0AC6 2
+code E:0AC8 4 op2={tvf_env_scale}
+code E:0ACC 2
+code E:0ACE 2
+code E:0AD0 2
+code E:0AD2 1
+code E:0AD3 2
+code E:0AD5 3 op2={PP_TVF_ENV_SUSTAIN}
+code E:0AD8 2
+code E:0ADA 2
+|
+|E_0ADC:
+code E:0ADC 2
+code E:0ADE 4 op2={tvf_env_scale}
+code E:0AE2 1
+code E:0AE3 3 op2={PP_TVF_ENV_SUSTAIN}
+code E:0AE6 2
+|
+|E_0AE8:
+code E:0AE8 4
+code E:0AEC 1
+code E:0AED 3 op2={PP_TVF_ENV_TIME5}
+code E:0AF0 4 op2={tvf_time_ofs}
+code E:0AF4 2
+code E:0AF6 2
+|
+|E_0AF8:
+code E:0AF8 2
+code E:0AFA 2
+code E:0AFC 2
+code E:0AFE 2
+code E:0B00 1
+|
+|E_0B01:
+code E:0B01 2
+code E:0B03 2
+|
+|E_0B05:
+code E:0B05 2
+code E:0B07 2
+code E:0B09 3 op2={PP_TVF_ENV_END}
+code E:0B0C 1
+code E:0B0D 2
+code E:0B0F 2
+|
+|E_0B11:
+code E:0B11 2
+code E:0B13 2
+code E:0B15 2
+code E:0B17 2
+code E:0B19 1
+code E:0B1A 4 op1={ramp0_seg}
+code E:0B1E 1
+code E:0B1F 4
+code E:0B23 1
+code E:0B24 4
+code E:0B28 1
+code E:0B29 1
+|
+|ctest_tva_env_release:	; = tva_env_release (L:0B2A)
+code E:0B2A 2
+code E:0B2C 1
+code E:0B2D 3 op2={PP_TVA_ENV_END}
+code E:0B30 2
+code E:0B32 1
+code E:0B33 2
+code E:0B35 1
+code E:0B36 3
+code E:0B39 1
+code E:0B3A 2
+code E:0B3C 2
+|
+|E_0B3E:
+code E:0B3E 4 op2={tva_base}
+code E:0B42 2
+code E:0B44 1
+code E:0B45 2
+code E:0B47 3 op2={PP_TVA_ENV_SUSTAIN}
+code E:0B4A 2
+|
+|E_0B4C:
+code E:0B4C 2
+|
+|E_0B4E:
+code E:0B4E 2
+code E:0B50 3 op2={PP_TVA_ENV_SUSTAIN}
+|
+|E_0B53:
+code E:0B53 4
+code E:0B57 1
+code E:0B58 3 op2={PP_TVA_ENV_TIME5}
+code E:0B5B 4 op2={tva_time_ofs}
+code E:0B5F 2
+code E:0B61 2
+|
+|E_0B63:
+code E:0B63 2
+code E:0B65 2
+code E:0B67 2
+code E:0B69 2
+code E:0B6B 1
+|
+|E_0B6C:
+code E:0B6C 2
+code E:0B6E 2
+|
+|E_0B70:
+code E:0B70 2
+code E:0B72 2
+code E:0B74 1
+code E:0B75 1
+code E:0B76 2
+code E:0B78 2
+|
+|E_0B7A:
+code E:0B7A 2
+code E:0B7C 2
+code E:0B7E 2
+code E:0B80 2
+code E:0B82 2
+code E:0B84 2
+code E:0B86 1
+code E:0B87 4 op1={ramp2_seg}
+code E:0B8B 1
+code E:0B8C 4
+code E:0B90 1
+code E:0B91 4
+code E:0B95 1
+code E:0B96 1
+|
+|E_0B97:
+code E:0B97 2
+code E:0B99 1
+code E:0B9A 4 op1={ramp0_seg}
+code E:0B9E 1
+code E:0B9F 4
+code E:0BA3 1
+code E:0BA4 4
+code E:0BA8 1
+code E:0BA9 1
+|
+|ctest_la32_int_copy:	; = la32_int (L:0BAA)
+code E:0BAA 2
+code E:0BAC 2
+code E:0BAE 4
+code E:0BB2 1
+|
+|E_0BB3:
+code E:0BB3 4 op1={la32_int_ptr} op2={LA32_E000}
+code E:0BB7 4 op2={LA32_E000}
+code E:0BBB 3
+code E:0BBE 2
+code E:0BC0 2
+code E:0BC2 2
+code E:0BC4 2 op1={la32_int_ptr}
+code E:0BC6 3 op1={la32_int_ptr} op2={la32_int_ptr}
+code E:0BC9 1
+code E:0BCA 2
+code E:0BCC 3 op1={la32_int_ptr_h}
+code E:0BCF 1
+code E:0BD0 3
+|
+|E_0BD3:
+code E:0BD3 1
+code E:0BD4 2
+code E:0BD6 2
+code E:0BD8 2
+code E:0BDA 2
+code E:0BDC 2 op1={la32_int_ptr}
+code E:0BDE 2 op2={la32_int_ptr_h}
+code E:0BE0 2
+code E:0BE2 2
+code E:0BE4 2
+code E:0BE6 2
+code E:0BE8 1
+code E:0BE9 2 op1={la32_int_ptr}
+code E:0BEB 2
+code E:0BED 3 op1={la32_int_ptr}
+code E:0BF0 2 op1={la32_int_ptr}
+code E:0BF2 3 op1={la32_int_ptr}
+code E:0BF5 2 op2={la32_int_ptr}
+code E:0BF7 1
+code E:0BF8 4 op2={la32_ctrl_hi}
+code E:0BFC 2
+code E:0BFE 2
+code E:0C00 4 op2={la32_ctrl_lo}
+code E:0C04 1
+code E:0C05 1
+code E:0C06 1
+code E:0C07 4 op2={la32_ctrl_lo}
+code E:0C0B 4 op2={la32_ctrl_lo}
+code E:0C0F 4 op2={la32_ctrl_lo}
+code E:0C13 1
+code E:0C14 1
+code E:0C15 1
+code E:0C16 1
+code E:0C17 2
+code E:0C19 2
+code E:0C1B 2
+code E:0C1D 2
+|
+|E_0C1F:
+code E:0C1F 2
+code E:0C21 2
+code E:0C23 4 op2={ramp0_seg}
+|
+|E_0C27:
+code E:0C27 2
+code E:0C29 2
+code E:0C2B 2
+code E:0C2D 4 op2={partial_voice_ptr}
+code E:0C31 2
+code E:0C33 4 op2={partial_voice_ptr_h}
+code E:0C37 2
+code E:0C39 2
+code E:0C3B 2
+code E:0C3D 2
+code E:0C3F 1
+code E:0C40 1
+code E:0C41 2
+code E:0C43 4 op2={la32_ctrl_lo}
+code E:0C47 2
+code E:0C49 3 op2={tmp_upper_p1}
+code E:0C4C 3 op2={TONE_LOWER}
+code E:0C4F 1
+code E:0C50 3
+code E:0C53 4 op2={key_mode_now}
+code E:0C57 2
+code E:0C59 2
+code E:0C5B 2
+|
+|E_0C5D:
+code E:0C5D 1
+code E:0C5E 2
+code E:0C60 2 op2={PARTIAL_SIZE}
+code E:0C62 2
+code E:0C64 2
+code E:0C66 1
+code E:0C67 2
+code E:0C69 2
+code E:0C6B 1
+code E:0C6C 2
+code E:0C6E 2
+code E:0C70 2
+code E:0C72 2
+code E:0C74 2
+code E:0C76 4
+code E:0C7A 4 op1={voice_busy}
+code E:0C7E 2
+code E:0C80 1
+|
+|E_0C81:
+code E:0C81 1
+code E:0C82 1
+code E:0C83 4 op1={ramp0_seg}
+code E:0C87 2
+code E:0C89 2 op1={la32_int_ptr}
+code E:0C8B 3 op1={la32_int_ptr}
+code E:0C8E 2
+code E:0C90 2 op1={la32_int_ptr}
+code E:0C92 2
+code E:0C94 1
+|
+|E_0C95:
+code E:0C95 2
+code E:0C97 1
+code E:0C98 2
+code E:0C9A 2
+code E:0C9C 4 op1={ramp0_seg}
+code E:0CA0 1
+code E:0CA1 3
+code E:0CA4 1
+code E:0CA5 3
+code E:0CA8 2
+code E:0CAA 3 op2={PP_TVF_ENV_LEVEL1}
+code E:0CAD 2
+code E:0CAF 2
+code E:0CB1 2
+code E:0CB3 2
+code E:0CB5 2
+code E:0CB7 2
+code E:0CB9 2
+code E:0CBB 2
+code E:0CBD 3 op2={PP_TVF_ENV_LEVEL1}
+code E:0CC0 3 op2={PP_TVF_ENV_TIME1}
+code E:0CC3 2
+code E:0CC5 2
+code E:0CC7 1
+code E:0CC8 2 op2={la32_int_ptr}
+code E:0CCA 2
+code E:0CCC 1
+code E:0CCD 2
+code E:0CCF 3 op1={ctest_tvf_env_segment}
+code E:0CD2 1
+code E:0CD3 1
+code E:0CD4 2 op1={la32_int_ptr}
+code E:0CD6 1
+code E:0CD7 3 op1={la32_int_ptr}
+code E:0CDA 2 op1={la32_int_ptr}
+code E:0CDC 1
+|
+|E_0CDD:
+code E:0CDD 2
+code E:0CDF 3 op2={PP_TVA_ENV_LEVEL1}
+code E:0CE2 2
+code E:0CE4 2
+code E:0CE6 2
+code E:0CE8 1
+code E:0CE9 2
+code E:0CEB 2
+code E:0CED 1
+code E:0CEE 2
+code E:0CF0 3 op2={PP_TVA_ENV_LEVEL1}
+code E:0CF3 3 op2={PP_TVA_ENV_TIME1}
+code E:0CF6 2
+code E:0CF8 2
+code E:0CFA 1
+code E:0CFB 2 op2={la32_int_ptr}
+code E:0CFD 2
+code E:0CFF 2
+code E:0D01 4 op2={tva_base}
+code E:0D05 2
+code E:0D07 1
+code E:0D08 1
+code E:0D09 2
+code E:0D0B 2
+code E:0D0D 2
+code E:0D0F 2
+code E:0D11 2
+|
+|E_0D13:
+code E:0D13 1
+code E:0D14 2
+code E:0D16 2
+code E:0D18 2
+code E:0D1A 1
+|
+|E_0D1B:
+code E:0D1B 4
+code E:0D1F 1
+code E:0D20 1
+code E:0D21 1
+code E:0D22 2 op2={la32_int_ptr}
+code E:0D24 2
+code E:0D26 1
+code E:0D27 4 op2={tva_time_ofs}
+code E:0D2B 3
+code E:0D2E 2
+|
+|E_0D30:
+code E:0D30 2
+code E:0D32 2
+code E:0D34 2
+code E:0D36 2
+code E:0D38 2
+|
+|E_0D3A:
+code E:0D3A 2
+code E:0D3C 2
+code E:0D3E 2
+|
+|E_0D40:
+code E:0D40 2
+code E:0D42 1
+|
+|E_0D43:
+code E:0D43 2
+code E:0D45 2
+code E:0D47 2
+code E:0D49 1
+code E:0D4A 2
+code E:0D4C 1
+code E:0D4D 2 op1={la32_int_ptr}
+code E:0D4F 1
+code E:0D50 3 op1={la32_int_ptr}
+code E:0D53 2 op1={la32_int_ptr}
+code E:0D55 1
+|
+|ctest_tvf_env_segment:	; = tvf_env_segment (L:0D56)
+code E:0D56 4 op2={tvf_env_scale}
+code E:0D5A 2
+code E:0D5C 1
+code E:0D5D 4 op2={tvf_env_scale}
+code E:0D61 1
+code E:0D62 1
+code E:0D63 2
+code E:0D65 2
+code E:0D67 2
+code E:0D69 1
+|
+|E_0D6A:
+code E:0D6A 2
+code E:0D6C 4
+code E:0D70 1
+code E:0D71 1
+code E:0D72 4 op2={tvf_time_ofs}
+code E:0D76 3
+code E:0D79 2
+|
+|E_0D7B:
+code E:0D7B 2
+code E:0D7D 2
+code E:0D7F 2
+code E:0D81 2
+code E:0D83 2
+|
+|E_0D85:
+code E:0D85 2
+code E:0D87 2
+code E:0D89 1
+|
+|E_0D8A:
+code E:0D8A 2
+code E:0D8C 2
+|
+|E_0D8E:
+code E:0D8E 2
+code E:0D90 2
+code E:0D92 2
+code E:0D94 1
+code E:0D95 2
+code E:0D97 1
+code E:0D98 1
+|
+|ctest_partial_pitch:	; = partial_pitch (L:0D99)
+code E:0D99 2 op2={cur_partial}
+code E:0D9B 2
+code E:0D9D 2
+code E:0D9F 2
+code E:0DA1 4 op2={pitch_ofs_lo}
+code E:0DA5 1
+code E:0DA6 4 op2={pitch_ofs_hi}
+code E:0DAA 3
+code E:0DAD 3
+code E:0DB0 2
+code E:0DB2 3
+code E:0DB5 2
+code E:0DB7 2
+code E:0DB9 2
+code E:0DBB 3
+|
+|E_0DBE:
+code E:0DBE 2
+code E:0DC0 3
+code E:0DC3 2
+code E:0DC5 2
+code E:0DC7 2
+|
+|E_0DC9:
+code E:0DC9 3
+code E:0DCC 2
+code E:0DCE 2
+code E:0DD0 2
+code E:0DD2 3
+|
+|E_0DD5:
+code E:0DD5 2
+|
+|E_0DD7:
+code E:0DD7 2
+code E:0DD9 2
+code E:0DDB 3 op2={PP_WG_MOD_PENV_MODE}
+code E:0DDE 1
+code E:0DDF 2
+code E:0DE1 1
+code E:0DE2 2
+code E:0DE4 1
+code E:0DE5 4 op2={penv_pitch}
+code E:0DE9 1
+code E:0DEA 4 op2={penv_pitch_h}
+code E:0DEE 1
+code E:0DEF 2
+code E:0DF1 2
+|
+|E_0DF3:
+code E:0DF3 1
+code E:0DF4 4 op2={penv_pitch}
+code E:0DF8 1
+code E:0DF9 4 op2={penv_pitch_h}
+code E:0DFD 1
+code E:0DFE 2
+|
+|E_0E00:
+code E:0E00 3 op2={PP_WG_MOD_LFO_MODE}
+code E:0E03 1
+code E:0E04 2
+code E:0E06 1
+code E:0E07 2
+code E:0E09 2
+code E:0E0B 2
+code E:0E0D 2
+code E:0E0F 2
+code E:0E11 1
+code E:0E12 4 op2={pmod_lfo}
+code E:0E16 1
+code E:0E17 4 op2={pmod_lfo_h}
+code E:0E1B 1
+code E:0E1C 2
+|
+|E_0E1E:
+code E:0E1E 1
+code E:0E1F 2
+code E:0E21 2
+code E:0E23 2
+code E:0E25 2
+code E:0E27 2
+code E:0E29 1
+code E:0E2A 4 op2={pmod_lfo}
+code E:0E2E 1
+code E:0E2F 4 op2={pmod_lfo_h}
+code E:0E33 1
+code E:0E34 2
+code E:0E36 2
+|
+|E_0E38:
+code E:0E38 2
+code E:0E3A 2
+code E:0E3C 2
+code E:0E3E 2
+code E:0E40 1
+code E:0E41 4 op2={pmod_ctrl}
+code E:0E45 1
+code E:0E46 4 op2={pmod_ctrl_h}
+code E:0E4A 1
+|
+|E_0E4B:
+code E:0E4B 2
+|
+|E_0E4D:
+code E:0E4D 3 op2={PP_WG_MOD_BEND_MODE}
+code E:0E50 2
+code E:0E52 2
+code E:0E54 3
+code E:0E57 2 op2={bend_index}
+code E:0E59 2
+code E:0E5B 1
+code E:0E5C 4 op2={bend_word_lo}
+code E:0E60 1
+code E:0E61 4 op2={bend_word_hi}
+code E:0E65 1
+code E:0E66 3
+code E:0E69 3
+code E:0E6C 2
+code E:0E6E 3
+code E:0E71 2
+code E:0E73 2
+code E:0E75 2
+code E:0E77 3
+|
+|E_0E7A:
+code E:0E7A 2
+code E:0E7C 2
+|
+|E_0E7E:
+code E:0E7E 2
+|
+|E_0E80:
+code E:0E80 3
+code E:0E83 2
+code E:0E85 2
+code E:0E87 2
+code E:0E89 3
+|
+|E_0E8C:
+code E:0E8C 2
+code E:0E8E 2
+code E:0E90 2
+|
+|E_0E92:
+code E:0E92 3 op2={PP_WG_PITCH_KEYFOLLOW}
+code E:0E95 2
+code E:0E97 2
+code E:0E99 4
+code E:0E9D 2
+code E:0E9F 1
+code E:0EA0 4 op2=hex+1
+code E:0EA4 2
+code E:0EA6 2 op2={bend_index}
+code E:0EA8 2
+code E:0EAA 1
+code E:0EAB 4 op2={bend_word_lo}
+code E:0EAF 1
+code E:0EB0 4 op2={bend_word_hi}
+code E:0EB4 1
+code E:0EB5 3
+code E:0EB8 3
+code E:0EBB 2
+code E:0EBD 2
+code E:0EBF 2
+code E:0EC1 2
+code E:0EC3 2
+code E:0EC5 3
+|
+|E_0EC8:
+code E:0EC8 2
+code E:0ECA 2 op1={pitch_tmp}
+code E:0ECC 3 op2={PP_WG_PITCH_KEYFOLLOW}
+code E:0ECF 2
+code E:0ED1 2 op2={pitch_tmp}
+code E:0ED3 2
+code E:0ED5 2
+code E:0ED7 2
+|
+|E_0ED9:
+code E:0ED9 2
+code E:0EDB 2
+|
+|E_0EDD:
+code E:0EDD 2
+code E:0EDF 2
+code E:0EE1 2
+code E:0EE3 3
+|
+|E_0EE6:
+code E:0EE6 2
+code E:0EE8 2 op1={pitch_tmp}
+code E:0EEA 3 op2={PP_WG_PITCH_KEYFOLLOW}
+code E:0EED 2
+code E:0EEF 2 op2={pitch_tmp}
+code E:0EF1 2
+code E:0EF3 2
+|
+|E_0EF5:
+code E:0EF5 3 op2={PP_WG_PITCH_KEYFOLLOW}
+code E:0EF8 2
+code E:0EFA 2
+code E:0EFC 4
+code E:0F00 2
+code E:0F02 1
+code E:0F03 4 op2=hex+1
+code E:0F07 2
+code E:0F09 1
+code E:0F0A 4 op2={key_pitch}
+code E:0F0E 2
+code E:0F10 4 op2={key_pitch_h}
+code E:0F14 1
+code E:0F15 3
+code E:0F18 2
+code E:0F1A 2
+code E:0F1C 2
+code E:0F1E 3
+|
+|E_0F21:
+code E:0F21 2
+code E:0F23 2
+code E:0F25 2
+code E:0F27 2
+code E:0F29 2
+code E:0F2B 2 op1={pitch_tmp}
+code E:0F2D 3 op2={PP_WG_PITCH_KEYFOLLOW}
+code E:0F30 2
+code E:0F32 2 op2={pitch_tmp}
+code E:0F34 2
+code E:0F36 3
+code E:0F39 2
+code E:0F3B 2
+|
+|E_0F3D:
+code E:0F3D 2 op2={pitch_base}
+code E:0F3F 2
+code E:0F41 3
+|
+|E_0F44:
+code E:0F44 3 op1={pitch_ctrl} op2={pitch_ctrl}
+code E:0F47 2
+code E:0F49 3
+code E:0F4C 2
+code E:0F4E 3
+|
+|E_0F51:
+code E:0F51 2
+code E:0F53 2
+code E:0F55 2
+code E:0F57 3
+code E:0F5A 1
+|
+|E_0F5B:
+code E:0F5B 3
+code E:0F5E 3
+|
+|E_0F61:
+code E:0F61 3
+|
+|E_0F64:
+code E:0F64 1
+|
+|E_0F65:
+code E:0F65 2
+code E:0F67 1
+code E:0F68 2
+code E:0F6A 1
+code E:0F6B 3
+code E:0F6E 2
+code E:0F70 2
+code E:0F72 2
+code E:0F74 3
+|
+|E_0F77:
+code E:0F77 2
+code E:0F79 2
+code E:0F7B 2
+code E:0F7D 2
+code E:0F7F 2
+code E:0F81 2 op1={pitch_tmp}
+code E:0F83 3 op2={PP_WG_PITCH_KEYFOLLOW}
+code E:0F86 2
+code E:0F88 2 op2={pitch_tmp}
+code E:0F8A 2
+code E:0F8C 3
+code E:0F8F 2
+code E:0F91 2
+|
+|E_0F93:
+code E:0F93 2 op2={pitch_base}
+code E:0F95 2
+code E:0F97 3
+|
+|E_0F9A:
+code E:0F9A 3 op1={pitch_ctrl} op2={pitch_ctrl}
+code E:0F9D 2
+code E:0F9F 3
+code E:0FA2 2
+code E:0FA4 3
+|
+|E_0FA7:
+code E:0FA7 2
+code E:0FA9 2
+code E:0FAB 2
+code E:0FAD 3
+code E:0FB0 1
+|
+|E_0FB1:
+code E:0FB1 3
+code E:0FB4 3
+|
+|E_0FB7:
+code E:0FB7 3
+|
+|E_0FBA:
+code E:0FBA 1
+|
+|ctest_voice_silence:	; = voice_silence (L:0FBB)
+code E:0FBB 1
+code E:0FBC 2 op2={cur_voice}
+code E:0FBE 2
+code E:0FC0 2
+code E:0FC2 2
+code E:0FC4 4 op1={voice_busy}
+|
+|E_0FC8:
+code E:0FC8 3 op2={LA32_E000}
+code E:0FCB 2
+code E:0FCD 2
+code E:0FCF 2
+code E:0FD1 1
+code E:0FD2 4 op1={ramp0_seg}
+code E:0FD6 1
+code E:0FD7 2
+code E:0FD9 2
+code E:0FDB 1
+code E:0FDC 1
+code E:0FDD 2
+code E:0FDF 1
+code E:0FE0 1
+code E:0FE1 2
+code E:0FE3 2
+code E:0FE5 2
+code E:0FE7 2
+code E:0FE9 1
+code E:0FEA 4 op1={ramp2_seg}
+code E:0FEE 1
+code E:0FEF 1
+code E:0FF0 1
+code E:0FF1 1
+code E:0FF2 1
+code E:0FF3 1
+code E:0FF4 2
+code E:0FF6 1
+code E:0FF7 1
+|
+|ctest_smooth_write:	; = smooth_write (L:0FF8)
+code E:0FF8 4 op2={key_mode_now}
+code E:0FFC 2
+code E:0FFE 2
+code E:1000 3
+|
+|E_1003:
+code E:1003 3 op2={LA32_E500}
+code E:1006 4 op2={smooth_group_swap}
+code E:100A 2
+code E:100C 4 op2={tone_ring_bits}
+code E:1010 2
+code E:1012 2
+code E:1014 2
+code E:1016 3 op2={tmp_upper_p1}
+code E:1019 4 op2={aftertouch_upper}
+code E:101D 1
+code E:101E 2
+|
+|E_1020:
+code E:1020 3 op1={ctest_pw_mod_word}
+code E:1023 1
+code E:1024 1
+code E:1025 1
+code E:1026 1
+code E:1027 3
+code E:102A 1
+code E:102B 2
+code E:102D 3
+code E:1030 2
+code E:1032 2
+|
+|E_1034:
+code E:1034 3 op2={PARTIAL_SIZE}
+code E:1037 2
+code E:1039 3 op1={ctest_pw_mod_word}
+code E:103C 2
+code E:103E 3 op2={PARTIAL_SIZE}
+code E:1041 2
+|
+|E_1043:
+code E:1043 1
+code E:1044 1
+code E:1045 3
+code E:1048 1
+code E:1049 3
+code E:104C 1
+code E:104D 3 op1={ctest_tvf_mod_word}
+code E:1050 1
+code E:1051 1
+code E:1052 3
+code E:1055 1
+code E:1056 3
+code E:1059 1
+code E:105A 2
+code E:105C 3
+code E:105F 2
+code E:1061 2
+|
+|E_1063:
+code E:1063 3 op2={PARTIAL_SIZE}
+code E:1066 2
+code E:1068 3 op1={ctest_tvf_mod_word}
+code E:106B 2
+code E:106D 3 op2={PARTIAL_SIZE}
+code E:1070 2
+|
+|E_1072:
+code E:1072 1
+code E:1073 1
+code E:1074 3
+code E:1077 1
+code E:1078 3
+code E:107B 1
+code E:107C 3 op1={ctest_tva_mod_word}
+code E:107F 1
+code E:1080 1
+code E:1081 3
+code E:1084 1
+code E:1085 3
+code E:1088 1
+code E:1089 2
+code E:108B 3
+code E:108E 2
+code E:1090 2
+|
+|E_1092:
+code E:1092 3 op2={PARTIAL_SIZE}
+code E:1095 2
+code E:1097 3 op1={ctest_tva_mod_word}
+code E:109A 2
+code E:109C 3 op2={PARTIAL_SIZE}
+code E:109F 2
+|
+|E_10A1:
+code E:10A1 1
+code E:10A2 1
+code E:10A3 3
+code E:10A6 1
+code E:10A7 3
+code E:10AA 1
+code E:10AB 3 op2={tmp_lower_p1}
+code E:10AE 3 op2={LA32_E500+20H}
+code E:10B1 4 op2={smooth_group_swap}
+code E:10B5 2
+code E:10B7 4 op2={tone_ring_bits}
+code E:10BB 2
+code E:10BD 2
+code E:10BF 2
+code E:10C1 4 op2={aftertouch_lower}
+code E:10C5 1
+code E:10C6 2
+code E:10C8 2
+code E:10CA 1
+|
+|E_10CB:
+code E:10CB 3
+|
+|ctest_pw_mod_word:	; = pw_mod_word (L:10CE)
+code E:10CE 3 op2={PP_WG_PW_LFO_SELECT}
+code E:10D1 2
+code E:10D3 2
+code E:10D5 2
+code E:10D7 1
+code E:10D8 4 op2={lfo_out}
+code E:10DC 1
+code E:10DD 4 op2={lfo_out_h}
+code E:10E1 1
+code E:10E2 2
+code E:10E4 3 op2={PP_WG_PW_LFO_SELECT}
+code E:10E7 2
+code E:10E9 1
+code E:10EA 2
+code E:10EC 3
+code E:10EF 2
+|
+|E_10F1:
+code E:10F1 3
+code E:10F4 2
+code E:10F6 3 op2={PP_WG_PW_LFO_DEPTH}
+code E:10F9 2
+code E:10FB 2
+code E:10FD 2
+code E:10FF 2
+code E:1101 2
+code E:1103 2
+code E:1105 2
+code E:1107 3 op2={PP_WG_PW_AFTER_RANGE}
+code E:110A 2
+code E:110C 2
+code E:110E 2
+code E:1110 1
+code E:1111 2
+code E:1113 2
+code E:1115 2
+code E:1117 2
+code E:1119 2
+code E:111B 2
+code E:111D 3
+|
+|E_1120:
+code E:1120 2
+code E:1122 2
+code E:1124 2
+|
+|E_1126:
+code E:1126 2
+code E:1128 2
+code E:112A 2
+code E:112C 2
+code E:112E 2
+code E:1130 2
+code E:1132 2
+code E:1134 3
+|
+|E_1137:
+code E:1137 3
+code E:113A 1
+|
+|ctest_tvf_mod_word:	; = tvf_mod_word (L:113B)
+code E:113B 3 op2={PP_TVF_MOD_LFO_SELECT}
+code E:113E 2
+code E:1140 2
+code E:1142 2
+code E:1144 1
+code E:1145 4 op2={lfo_out}
+code E:1149 1
+code E:114A 4 op2={lfo_out_h}
+code E:114E 1
+code E:114F 2
+code E:1151 3 op2={PP_TVF_MOD_LFO_SELECT}
+code E:1154 2
+code E:1156 1
+code E:1157 2
+code E:1159 3
+code E:115C 2
+|
+|E_115E:
+code E:115E 2
+code E:1160 3 op2={PP_TVF_MOD_LFO_DEPTH}
+code E:1163 2
+code E:1165 2
+code E:1167 2
+code E:1169 2
+code E:116B 3
+code E:116E 2
+code E:1170 2
+code E:1172 3
+code E:1175 2
+code E:1177 2
+|
+|E_1179:
+code E:1179 2
+code E:117B 2
+|
+|E_117D:
+code E:117D 3 op2={PP_TVF_MOD_AFTER_RANGE}
+code E:1180 2
+code E:1182 2
+code E:1184 2
+code E:1186 1
+code E:1187 2
+code E:1189 2
+code E:118B 2
+code E:118D 2
+code E:118F 2
+code E:1191 2
+code E:1193 2
+code E:1195 3
+code E:1198 1
+|
+|E_1199:
+code E:1199 2
+code E:119B 2
+code E:119D 2
+code E:119F 2
+code E:11A1 2
+code E:11A3 2
+code E:11A5 3
+code E:11A8 1
+|
+|ctest_tva_mod_word:	; = tva_mod_word (L:11A9)
+code E:11A9 3 op2={PP_TVA_MOD_LFO_SELECT}
+code E:11AC 2
+code E:11AE 2
+code E:11B0 2
+code E:11B2 1
+code E:11B3 4 op2={lfo_out}
+code E:11B7 1
+code E:11B8 4 op2={lfo_out_h}
+code E:11BC 1
+code E:11BD 2
+code E:11BF 3 op2={PP_TVA_MOD_LFO_SELECT}
+code E:11C2 2
+code E:11C4 2
+code E:11C6 3
+code E:11C9 2
+code E:11CB 2
+|
+|E_11CD:
+code E:11CD 3
+code E:11D0 2
+code E:11D2 2
+|
+|E_11D4:
+code E:11D4 3 op2={PP_TVA_MOD_LFO_DEPTH}
+code E:11D7 2
+code E:11D9 2
+code E:11DB 2
+code E:11DD 3 op2={PP_TVA_MOD_AFTER_RANGE}
+code E:11E0 2
+code E:11E2 2
+code E:11E4 2
+code E:11E6 2
+code E:11E8 2
+code E:11EA 2
+code E:11EC 2
+|
+|E_11EE:
+code E:11EE 2
+code E:11F0 2
+code E:11F2 3
+code E:11F5 2
+code E:11F7 2
+code E:11F9 1
+|
+|E_11FA:
+code E:11FA 2
+code E:11FC 1
+code E:11FD 2
+code E:11FF 2
+code E:1201 2
+code E:1203 1
+code E:1204 2
+|
+|E_1206:
+code E:1206 2
+code E:1208 3 op2={LA32_E000}
+code E:120B 3 op2={tmp_upper_p1}
+|
+|E_120E:
+code E:120E 1
+code E:120F 2
+code E:1211 3
+code E:1214 2
+code E:1216 2
+code E:1218 2
+code E:121A 4 op2={aftertouch_upper}
+code E:121E 1
+code E:121F 3 op1={ctest_pw_mod_word}
+code E:1222 1
+code E:1223 1
+code E:1224 4
+code E:1228 1
+code E:1229 4
+code E:122D 1
+code E:122E 1
+code E:122F 1
+code E:1230 4
+code E:1234 1
+code E:1235 4
+code E:1239 1
+code E:123A 3 op1={ctest_tvf_mod_word}
+code E:123D 1
+code E:123E 1
+code E:123F 4
+code E:1243 1
+code E:1244 4
+code E:1248 1
+code E:1249 1
+code E:124A 1
+code E:124B 4
+code E:124F 1
+code E:1250 4
+code E:1254 1
+code E:1255 3 op1={ctest_tva_mod_word}
+code E:1258 1
+code E:1259 1
+code E:125A 4
+code E:125E 1
+code E:125F 4
+code E:1263 1
+code E:1264 1
+code E:1265 1
+code E:1266 4
+code E:126A 1
+code E:126B 4
+code E:126F 1
+code E:1270 4 op2={tone_ring_bits}
+code E:1274 3
+code E:1277 3 op2={tmp_upper_p2}
+|
+|E_127A:
+code E:127A 2
+code E:127C 1
+code E:127D 1
+|
+|ctest_penv_tick:	; = penv_tick (L:127E)
+code E:127E 2
+code E:1280 3 op2={tmp_upper_structure}
+|
+|E_1283:
+code E:1283 3 op1={ctest_penv_voice}
+code E:1286 1
+code E:1287 1
+code E:1288 2
+code E:128A 2
+code E:128C 4 op2={key_mode_now}
+code E:1290 2
+code E:1292 2
+code E:1294 3 op2={tmp_lower_structure}
+|
+|E_1297:
+code E:1297 3 op1={ctest_penv_voice}
+code E:129A 1
+code E:129B 1
+code E:129C 2
+code E:129E 2
+code E:12A0 1
+|
+|ctest_penv_voice:	; = penv_voice (L:12A1)
+code E:12A1 2
+code E:12A3 4 op2={penv_state}
+code E:12A7 3
+code E:12AA 1
+|
+|E_12AB:
+code E:12AB 3
+code E:12AE 1
+|
+|E_12AF:
+code E:12AF 1
+code E:12B0 2
+code E:12B2 4 op2={penv_value}
+code E:12B6 1
+code E:12B7 4 op2={penv_value_h}
+code E:12BB 1
+code E:12BC 4 op2={penv_step}
+code E:12C0 1
+code E:12C1 4 op2={penv_step_h}
+code E:12C5 1
+code E:12C6 4 op2={penv_target}
+code E:12CA 2
+code E:12CC 4 op2={penv_target_h}
+code E:12D0 2
+code E:12D2 1
+code E:12D3 3
+code E:12D6 2
+code E:12D8 2
+code E:12DA 2
+code E:12DC 2
+code E:12DE 2
+code E:12E0 3
+code E:12E3 2
+|
+|E_12E5:
+code E:12E5 2
+code E:12E7 3
+|
+|E_12EA:
+code E:12EA 2
+|
+|E_12EC:
+code E:12EC 1
+code E:12ED 2
+code E:12EF 2
+code E:12F1 2
+code E:12F3 2
+|
+|E_12F5:
+code E:12F5 2
+|
+|E_12F7:
+code E:12F7 2
+code E:12F9 2
+code E:12FB 4 op1={penv_state}
+code E:12FF 2
+|
+|E_1301:
+code E:1301 1
+code E:1302 4 op1={penv_value}
+code E:1306 1
+code E:1307 4 op1={penv_value_h}
+code E:130B 2
+code E:130D 2
+code E:130F 2
+code E:1311 2
+code E:1313 2
+code E:1315 4 op1={penv_pitch_h}
+code E:1319 1
+code E:131A 4 op1={penv_pitch}
+code E:131E 1
+|
+|E_131F:
+code E:131F 2
+code E:1321 2
+code E:1323 3
+code E:1326 2
+code E:1328 4 op1={penv_state}
+code E:132C 1
+|
+|E_132D:
+code E:132D 2
+code E:132F 2
+code E:1331 2
+code E:1333 2
+code E:1335 3 op1={ctest_penv_note_setup}
+|
+|E_1338:
+code E:1338 2
+code E:133A 2
+code E:133C 2
+code E:133E 2
+code E:1340 3
+|
+|E_1343:
+code E:1343 2
+code E:1345 2
+code E:1347 2
+code E:1349 2
+code E:134B 2
+code E:134D 2
+code E:134F 4 op2={ctest_penv_level_tab}
+code E:1353 1
+code E:1354 1
+code E:1355 4 op2={penv_velo_factor}
+code E:1359 2
+code E:135B 2
+code E:135D 2
+|
+|E_135F:
+code E:135F 2
+code E:1361 1
+code E:1362 4 op2={ctest_penv_level_tab}
+code E:1366 1
+code E:1367 1
+code E:1368 4 op2={penv_velo_factor}
+code E:136C 2
+code E:136E 3
+code E:1371 2
+code E:1373 2
+|
+|E_1375:
+code E:1375 4 op1={penv_target_h}
+code E:1379 1
+code E:137A 4 op1={penv_target}
+code E:137E 2
+code E:1380 2
+code E:1382 2
+code E:1384 2
+code E:1386 2
+code E:1388 4 op2={penv_time_ofs}
+code E:138C 2
+code E:138E 3
+code E:1391 2
+|
+|E_1393:
+code E:1393 2
+code E:1395 2
+code E:1397 2
+|
+|E_1399:
+code E:1399 2
+code E:139B 2
+code E:139D 2
+code E:139F 2
+code E:13A1 2
+code E:13A3 2
+code E:13A5 4 op2={ctest_penv_time_tab}
+code E:13A9 1
+code E:13AA 2
+code E:13AC 3
+code E:13AF 2
+|
+|E_13B1:
+code E:13B1 2
+code E:13B3 2
+code E:13B5 2
+code E:13B7 3
+code E:13BA 2
+|
+|E_13BC:
+code E:13BC 3
+code E:13BF 2
+code E:13C1 2
+code E:13C3 3
+|
+|E_13C6:
+code E:13C6 3
+code E:13C9 2
+code E:13CB 1
+code E:13CC 4 op1={penv_step}
+code E:13D0 1
+code E:13D1 4 op1={penv_step_h}
+code E:13D5 2
+code E:13D7 2
+code E:13D9 4 op1={penv_state}
+code E:13DD 2
+code E:13DF 3
+|
+|E_13E2:
+code E:13E2 2
+code E:13E4 2
+code E:13E6 2
+code E:13E8 3
+code E:13EB 2
+|
+|E_13ED:
+code E:13ED 3
+code E:13F0 2
+code E:13F2 2
+code E:13F4 3
+|
+|E_13F7:
+code E:13F7 2
+code E:13F9 1
+code E:13FA 4 op1={penv_step}
+code E:13FE 1
+code E:13FF 4 op1={penv_step_h}
+code E:1403 2
+code E:1405 2
+code E:1407 4 op1={penv_state}
+code E:140B 2
+code E:140D 3
+|
+|E_1410:
+code E:1410 2
+code E:1412 2
+code E:1414 1
+code E:1415 1
+code E:1416 4 op2={penv_velo_factor}
+code E:141A 1
+code E:141B 1
+code E:141C 2
+code E:141E 2
+code E:1420 2
+code E:1422 2
+code E:1424 4 op2={ctest_penv_level_tab}
+code E:1428 2
+code E:142A 2
+code E:142C 2
+code E:142E 3
+|
+|E_1431:
+code E:1431 2
+code E:1433 1
+code E:1434 4 op2={ctest_penv_level_tab}
+code E:1438 2
+code E:143A 3
+code E:143D 2
+code E:143F 2
+code E:1441 3
+|
+|ctest_penv_note_setup:	; = penv_note_setup (L:1444)
+code E:1444 2
+code E:1446 2
+code E:1448 2
+code E:144A 1
+code E:144B 2
+code E:144D 2
+code E:144F 4 op1={penv_velo_factor}
+code E:1453 2
+|
+|E_1455:
+code E:1455 1
+code E:1456 2
+code E:1458 4 op2={voice_velocity}
+code E:145C 2
+code E:145E 2
+code E:1460 4 op1={penv_velo_factor}
+code E:1464 2
+|
+|E_1466:
+code E:1466 4 op2={voice_velocity}
+code E:146A 2
+code E:146C 4 op1={penv_velo_factor}
+|
+|E_1470:
+code E:1470 2
+code E:1472 4 op2={voice_key}
+code E:1476 1
+code E:1477 3
+code E:147A 1
+code E:147B 2
+code E:147D 2
+code E:147F 4 op1={penv_time_ofs}
+code E:1483 2
+|
+|E_1485:
+code E:1485 1
+code E:1486 2
+code E:1488 2
+code E:148A 2
+code E:148C 2
+code E:148E 2
+|
+|E_1490:
+code E:1490 2
+code E:1492 2
+code E:1494 2
+code E:1496 1
+code E:1497 4 op1={penv_time_ofs}
+|
+|E_149B:
+code E:149B 2
+code E:149D 2
+code E:149F 2
+code E:14A1 1
+|
+|ctest_penv_time_tab:	; = penv_time_tab (L:14A2)
+|; the mask ROM's table at L:14A2 (penv_time_tab), byte for byte; read by the copy's code only, which nothing reaches [F]
+db E:14A2 16
+db E:14B2 16
+db E:14C2 16
+db E:14D2 3
+|
+|ctest_penv_level_tab:	; = penv_level_tab (L:14D5)
+|; the mask ROM's table at L:14D5 (penv_level_tab), byte for byte; read by the copy's code only, which nothing reaches [F]
+db E:14D5 16
+db E:14E5 16
+db E:14F5 16
+db E:1505 3
+|
+|ctest_lfo_tick:	; = lfo_tick (L:1508)
+code E:1508 2
+code E:150A 3 op2={tmp_upper_lfo1}
+code E:150D 3 op2={lfo1_raw}
+code E:1510 3 op2={lfo_phase}
+|
+|E_1513:
+code E:1513 1
+code E:1514 1
+code E:1515 3
+code E:1518 2
+code E:151A 2
+code E:151C 3
+code E:151F 2
+code E:1521 2
+code E:1523 4
+code E:1527 1
+code E:1528 4
+code E:152C 2
+code E:152E 1
+code E:152F 3
+code E:1532 1
+code E:1533 1
+code E:1534 3 op1={ctest_lfo_wave}
+code E:1537 1
+code E:1538 2
+code E:153A 2
+code E:153C 2
+code E:153E 3 op2={modulation_upper}
+code E:1541 3 op2={tmp_upper_pmod_lever}
+code E:1544 2
+|
+|E_1546:
+code E:1546 2
+code E:1548 2
+code E:154A 2
+code E:154C 3 op2={modulation_lower}
+code E:154F 3 op2={tmp_lower_pmod_lever}
+|
+|E_1552:
+code E:1552 1
+code E:1553 1
+code E:1554 1
+code E:1555 3
+code E:1558 2
+code E:155A 4 op2={ctest_pmod_depth_tab}
+code E:155E 1
+code E:155F 2
+code E:1561 2
+code E:1563 2
+code E:1565 2
+code E:1567 2
+code E:1569 2
+code E:156B 3
+code E:156E 4 op2={ctest_pmod_depth_tab}
+code E:1572 1
+code E:1573 3
+code E:1576 2
+code E:1578 2
+code E:157A 2
+code E:157C 2
+code E:157E 2
+code E:1580 3
+code E:1583 2
+code E:1585 3
+|
+|E_1588:
+code E:1588 2
+code E:158A 3
+code E:158D 1
+code E:158E 3
+code E:1591 3 op1={ctest_pmod_ctrl_word}
+code E:1594 2
+|
+|E_1596:
+code E:1596 3
+code E:1599 1
+code E:159A 3
+code E:159D 2
+code E:159F 3
+code E:15A2 3
+code E:15A5 3
+code E:15A8 2
+code E:15AA 1
+code E:15AB 2
+code E:15AD 2
+code E:15AF 2
+code E:15B1 4
+code E:15B5 1
+code E:15B6 4
+code E:15BA 2
+code E:15BC 2
+code E:15BE 1
+code E:15BF 2
+code E:15C1 2
+code E:15C3 3
+|
+|E_15C6:
+code E:15C6 3
+code E:15C9 2
+code E:15CB 4 op2={ctest_lfo_fade_tab}
+code E:15CF 2
+code E:15D1 2
+code E:15D3 3
+|
+|E_15D6:
+code E:15D6 2
+code E:15D8 1
+|
+|E_15D9:
+code E:15D9 3
+code E:15DC 1
+code E:15DD 3
+code E:15E0 3 op1={ctest_lfo_fade_apply}
+code E:15E3 1
+code E:15E4 2
+code E:15E6 2
+code E:15E8 4 op2={tmp_upper_pmod_depth}
+code E:15EC 2
+|
+|E_15EE:
+code E:15EE 2
+code E:15F0 2
+code E:15F2 4 op2={tmp_lower_pmod_depth}
+|
+|E_15F6:
+code E:15F6 3 op1={ctest_pmod_depth_set}
+code E:15F9 1
+code E:15FA 1
+|
+|E_15FB:
+code E:15FB 1
+code E:15FC 1
+code E:15FD 3
+code E:1600 2
+code E:1602 1
+code E:1603 2
+code E:1605 2
+code E:1607 3 op2={tmp_lower_lfo1}
+|
+|E_160A:
+code E:160A 2
+code E:160C 1
+|
+|E_160D:
+code E:160D 3
+|
+|ctest_lfo1_key_sync_upper:	; = lfo1_key_sync_upper (L:1610)
+code E:1610 3 op2={lfo_phase}
+code E:1613 3 op2={lfo1_raw}
+code E:1616 3 op2={tmp_upper_lfo1}
+code E:1619 3 op1={ctest_lfo1_phase_reset}
+code E:161C 3 op1={ctest_lfo_fade_load}
+code E:161F 4 op2={tmp_upper_pmod_depth}
+|
+|E_1623:
+code E:1623 3 op1={ctest_pmod_depth_set}
+code E:1626 1
+code E:1627 3
+code E:162A 1
+code E:162B 1
+|
+|ctest_lfo1_key_sync_lower:	; = lfo1_key_sync_lower (L:162C)
+code E:162C 3 op2={lfo_phase_lower}
+code E:162F 3 op2={lfo1_raw_lower}
+code E:1632 3 op2={tmp_lower_lfo1}
+code E:1635 3 op1={ctest_lfo1_phase_reset}
+code E:1638 3 op1={ctest_lfo_fade_load}
+code E:163B 4 op2={tmp_lower_pmod_depth}
+code E:163F 2
+|
+|ctest_lfo_restart_lower:	; = lfo_restart_lower (L:1641)
+code E:1641 3 op2={lfo_phase_lower}
+code E:1644 3 op2={lfo1_raw_lower}
+code E:1647 3 op2={tmp_lower_lfo1}
+code E:164A 2
+|
+|ctest_lfo_restart_upper:	; = lfo_restart_upper (L:164C)
+code E:164C 3 op2={lfo_phase}
+code E:164F 3 op2={lfo1_raw}
+code E:1652 3 op2={tmp_upper_lfo1}
+|
+|E_1655:
+code E:1655 2
+|
+|E_1657:
+code E:1657 3
+code E:165A 2
+code E:165C 2
+code E:165E 2
+code E:1660 1
+code E:1661 3
+code E:1664 3
+code E:1667 3
+code E:166A 2
+code E:166C 3
+code E:166F 2
+code E:1671 3
+code E:1674 1
+code E:1675 2
+code E:1677 2
+code E:1679 3
+code E:167C 2
+code E:167E 3 op1={ctest_lfo1_raw_store}
+|
+|E_1681:
+code E:1681 3
+code E:1684 2
+code E:1686 2
+code E:1688 2
+code E:168A 3
+code E:168D 3
+code E:1690 3
+code E:1693 3
+code E:1696 1
+code E:1697 2
+code E:1699 2
+code E:169B 3
+code E:169E 2
+|
+|E_16A0:
+code E:16A0 1
+code E:16A1 2
+code E:16A3 2
+code E:16A5 3
+code E:16A8 1
+code E:16A9 3
+|
+|E_16AC:
+code E:16AC 3 op1={ctest_pmod_lfo_word}
+|
+|E_16AF:
+code E:16AF 3
+code E:16B2 2
+code E:16B4 1
+code E:16B5 1
+code E:16B6 2
+code E:16B8 1
+code E:16B9 3
+code E:16BC 1
+code E:16BD 1
+|
+|E_16BE:
+code E:16BE 3
+|
+|ctest_lfo_wave:	; = lfo_wave (L:16C1)
+code E:16C1 2
+code E:16C3 2
+code E:16C5 2
+code E:16C7 1
+code E:16C8 2
+code E:16CA 1
+code E:16CB 2
+code E:16CD 1
+code E:16CE 2
+code E:16D0 3
+code E:16D3 3
+code E:16D6 1
+code E:16D7 3
+code E:16DA 2
+|
+|E_16DC:
+code E:16DC 2
+code E:16DE 3 op2=hex+2
+code E:16E1 2
+code E:16E3 2
+code E:16E5 2
+code E:16E7 3
+code E:16EA 1
+code E:16EB 3
+code E:16EE 3
+code E:16F1 2
+|
+|E_16F3:
+code E:16F3 2
+code E:16F5 3
+code E:16F8 3
+code E:16FB 2
+code E:16FD 2
+|
+|E_16FF:
+code E:16FF 3
+code E:1702 2
+code E:1704 3
+code E:1707 2
+code E:1709 2
+|
+|E_170B:
+code E:170B 2
+code E:170D 3
+code E:1710 2
+|
+|E_1712:
+code E:1712 1
+code E:1713 3
+code E:1716 3
+code E:1719 2
+|
+|E_171B:
+code E:171B 3
+|
+|E_171E:
+code E:171E 2
+code E:1720 1
+code E:1721 3
+code E:1724 1
+code E:1725 3
+code E:1728 1
+|
+|ctest_lfo1_phase_reset:	; = lfo1_phase_reset (L:1729)
+code E:1729 2
+code E:172B 2
+code E:172D 1
+code E:172E 3
+code E:1731 3
+code E:1734 3
+code E:1737 2
+code E:1739 3
+code E:173C 3
+code E:173F 2
+|
+|ctest_lfo1_raw_store:	; = lfo1_raw_store (L:1741)
+code E:1741 3
+code E:1744 1
+code E:1745 1
+code E:1746 3
+code E:1749 1
+code E:174A 3
+code E:174D 2
+|
+|ctest_pmod_ctrl_word:	; = pmod_ctrl_word (L:174F)
+code E:174F 2
+code E:1751 2
+code E:1753 2
+code E:1755 3
+code E:1758 3 op1={ctest_ax_invert}
+|
+|E_175B:
+code E:175B 2
+code E:175D 3
+code E:1760 3 op1={ctest_ax_invert}
+|
+|E_1763:
+code E:1763 1
+code E:1764 3
+code E:1767 1
+code E:1768 3
+code E:176B 1
+|
+|ctest_lfo_fade_load:	; = lfo_fade_load (L:176C)
+code E:176C 3
+code E:176F 1
+code E:1770 3
+code E:1773 3 op2={ctest_lfo_fade_apply}
+code E:1776 3 op2={ctest_lfo_fade_apply}
+code E:1779 2
+|
+|ctest_lfo_fade_apply:	; = lfo_fade_apply (L:177B)
+code E:177B 1
+code E:177C 2
+code E:177E 2
+code E:1780 2
+code E:1782 3
+code E:1785 1
+code E:1786 3
+code E:1789 2
+code E:178B 2
+code E:178D 3
+code E:1790 3 op1={ctest_ax_invert}
+|
+|E_1793:
+code E:1793 2
+code E:1795 3
+code E:1798 3 op1={ctest_ax_invert}
+|
+|E_179B:
+code E:179B 3
+code E:179E 1
+code E:179F 3
+code E:17A2 1
+|
+|ctest_pmod_depth_set:	; = pmod_depth_set (L:17A3)
+code E:17A3 4 op2={ctest_pmod_depth_tab}
+code E:17A7 2
+code E:17A9 2
+code E:17AB 2
+code E:17AD 2
+code E:17AF 2
+code E:17B1 1
+code E:17B2 3
+code E:17B5 1
+code E:17B6 3
+|
+|ctest_pmod_lfo_word:	; = pmod_lfo_word (L:17B9)
+code E:17B9 2
+code E:17BB 1
+code E:17BC 1
+code E:17BD 3
+code E:17C0 2
+code E:17C2 2
+code E:17C4 3
+code E:17C7 3 op1={ctest_ax_invert}
+|
+|E_17CA:
+code E:17CA 2
+code E:17CC 3
+code E:17CF 1
+code E:17D0 3
+code E:17D3 2
+code E:17D5 3
+code E:17D8 2
+code E:17DA 3
+|
+|E_17DD:
+code E:17DD 2
+code E:17DF 3
+code E:17E2 3 op1={ctest_ax_invert}
+|
+|E_17E5:
+code E:17E5 3
+code E:17E8 1
+code E:17E9 3
+code E:17EC 1
+|
+|ctest_ax_invert:	; = ax_invert (L:17ED)
+code E:17ED 2
+code E:17EF 1
+code E:17F0 2
+code E:17F2 1
+code E:17F3 1
+|
+|ctest_pmod_depth_tab:	; = pmod_depth_tab (L:17F4)
+|; the mask ROM's table at L:17F4 (pmod_depth_tab), byte for byte; read by the copy's code only, which nothing reaches [F]
+db E:17F4 16
+db E:1804 16
+db E:1814 16
+db E:1824 16
+db E:1834 16
+db E:1844 16
+db E:1854 5
+|
+|ctest_lfo_fade_tab:	; = lfo_fade_tab (L:1859)
+|; the mask ROM's table at L:1859 (lfo_fade_tab), byte for byte; read by the copy's code only, which nothing reaches [F]
+db E:1859 13
+|
+|ctest_portamento_tick:	; = portamento_tick (L:1866)
+code E:1866 2 op2={hold_porta}
+code E:1868 2
+code E:186A 3
+code E:186D 2
+code E:186F 2
+code E:1871 2
+|
+|E_1873:
+code E:1873 2
+code E:1875 2
+code E:1877 2
+|
+|E_1879:
+code E:1879 2
+code E:187B 2
+|
+|E_187D:
+code E:187D 1
+code E:187E 4 op2={key_pitch_target}
+code E:1882 2
+code E:1884 4 op2={key_pitch_target_h}
+code E:1888 2
+code E:188A 4 op2={key_pitch}
+code E:188E 2
+code E:1890 4 op2={key_pitch_h}
+code E:1894 1
+code E:1895 2
+code E:1897 2
+code E:1899 2
+code E:189B 1
+code E:189C 2
+code E:189E 2
+code E:18A0 4 op2={porta_time_upper}
+code E:18A4 2
+code E:18A6 2
+code E:18A8 2
+code E:18AA 2
+code E:18AC 4 op2={ctest_porta_rate_tab}
+code E:18B0 1
+code E:18B1 2
+code E:18B3 2
+code E:18B5 2
+code E:18B7 2
+code E:18B9 3
+code E:18BC 2
+|
+|E_18BE:
+code E:18BE 4 op2={ctest_porta_rate_tab}
+code E:18C2 1
+code E:18C3 2
+code E:18C5 2
+code E:18C7 2
+code E:18C9 2
+code E:18CB 3
+|
+|E_18CE:
+code E:18CE 2
+|
+|E_18D0:
+code E:18D0 1
+code E:18D1 1
+code E:18D2 4 op1={key_pitch}
+code E:18D6 1
+code E:18D7 4 op1={key_pitch_h}
+code E:18DB 1
+code E:18DC 1
+code E:18DD 1
+code E:18DE 1
+code E:18DF 3
+code E:18E2 1
+|
+|ctest_porta_rate_tab:	; = porta_rate_tab (L:18E3)
+|; the mask ROM's table at L:18E3 (porta_rate_tab), byte for byte; read by the copy's code only, which nothing reaches [F]
+db E:18E3 16
+db E:18F3 16
+db E:1903 16
+db E:1913 16
+db E:1923 16
+db E:1933 16
+db E:1943 5
+code E:1948 1
+|
+|E_1949:
+code E:1949 3
+code E:194C 4 op2={tmp_upper_key_shift}
+code E:1950 2
+code E:1952 2
+|
+|E_1954:
+code E:1954 4 op2={tmp_lower_key_shift}
+code E:1958 2
+|
+|E_195A:
+code E:195A 2
+|
+|E_195C:
+code E:195C 2
+code E:195E 3
+code E:1961 2
+code E:1963 2
+|
+|E_1965:
+code E:1965 2
+code E:1967 3
+code E:196A 2
+code E:196C 2
+|
+|E_196E:
+code E:196E 3 op1=hex
+|
+|E_1971:
+code E:1971 2
+code E:1973 1
+code E:1974 2 op2={cur_velocity}
+code E:1976 1
+code E:1977 3 op2={PP_TVF_ENV_VELO_RANGE}
+code E:197A 2
+code E:197C 2
+code E:197E 1
+code E:197F 2
+code E:1981 3 op2={PP_TVF_ENV_VELO_RANGE}
+code E:1984 2
+code E:1986 1
+code E:1987 3 op2={PP_TVF_ENV_DEPTH_KF}
+code E:198A 2
+code E:198C 2
+code E:198E 2
+code E:1990 2
+code E:1992 2
+code E:1994 2 op2={cur_key}
+code E:1996 2
+code E:1998 1
+code E:1999 2
+code E:199B 2
+code E:199D 2
+|
+|E_199F:
+code E:199F 2
+code E:19A1 2
+code E:19A3 1
+|
+|E_19A4:
+code E:19A4 1
+code E:19A5 2
+code E:19A7 3
+code E:19AA 2
+code E:19AC 2
+|
+|E_19AE:
+code E:19AE 1
+code E:19AF 3 op2={PP_TVF_ENV_DEPTH}
+code E:19B2 2
+code E:19B4 2
+code E:19B6 2
+code E:19B8 2
+code E:19BA 2
+|
+|E_19BC:
+code E:19BC 2
+|
+|E_19BE:
+code E:19BE 4 op1={tvf_env_scale}
+code E:19C2 1
+code E:19C3 3 op2={PP_TVF_ENV_LEVEL1}
+code E:19C6 2
+code E:19C8 1
+code E:19C9 3 op2={PP_TVF_ENV_TIME_KF}
+code E:19CC 2
+code E:19CE 2
+code E:19D0 2
+code E:19D2 2
+code E:19D4 2 op2={cur_key}
+code E:19D6 1
+code E:19D7 2
+code E:19D9 2
+code E:19DB 2
+|
+|E_19DD:
+code E:19DD 2
+code E:19DF 2
+code E:19E1 1
+|
+|E_19E2:
+code E:19E2 4 op1={tvf_time_ofs}
+code E:19E6 1
+code E:19E7 3 op2={PP_TVF_ENV_TIME1}
+code E:19EA 2
+code E:19EC 2
+code E:19EE 1
+code E:19EF 1
+code E:19F0 4
+code E:19F4 2
+code E:19F6 2
+code E:19F8 2
+code E:19FA 2
+code E:19FC 3
+code E:19FF 2
+code E:1A01 2
+|
+|E_1A03:
+code E:1A03 2
+code E:1A05 2
+|
+|E_1A07:
+code E:1A07 2
+|
+|E_1A09:
+code E:1A09 2
+code E:1A0B 2
+code E:1A0D 1
+|
+|E_1A0E:
+code E:1A0E 2
+code E:1A10 2
+|
+|E_1A12:
+code E:1A12 2
+code E:1A14 1
+code E:1A15 4 op1={ramp0_seg}
+code E:1A19 1
+code E:1A1A 4
+code E:1A1E 1
+code E:1A1F 4
+code E:1A23 1
+code E:1A24 1
+code E:1A25 1
+|; end unreached
+|
+|; fill: FF, 730 bytes E:1A26-1CFF. Its first ten bytes are the mask ROM's too (its fill behind L:1A25); behind them
+|; the mask ROM has its rows of 00H / FFH and from L:1C00 its message lines, the low image FFH [F: the comparison]. No operand or word of the chip test names an address in it [F].
+fill E:1A26 730
+|
+|ctest_rev_image:
+|; rigid: 512 bytes that are copied to RAM as one block (the two MOVBK at E:06EB and E:06ED: 256 bytes each, from 1D00 to DC00)
+|; The reverb work area for the chip test, copied by ctest_reverb_load to rev_word1 / rev_word2 (DC00-DDFF): 128
+|; first words, then 128 second words, low byte first, index 2 x step, in the form of rev_work_image (B4:AB24): word 1
+|; the step's 14-bit address, word 2 the coefficient, bit 15 of the high byte the mark (clear in all 256: every step
+|; to send); step 00H's first byte = rev_sent = 00H [F]. Against the firmware's power-on image rev_work_image
+|; [F: a comparison by a script]:
+|;   - first words: 38 of 128 differ (steps 01H-0EH, 10H, 15H, 17H, 26H, 28H, 36H-3DH, 41H-4EH, 51H-54H, 59H, 60H,
+|;     77H, 78H, of which 30 are 0000H here); the other 90 are equal, among them the cells of the dry path;
+|;   - second words: 15 differ: 35H / 75H (the reverb's wet output, closed at power-on, open here), 21H / 61H (the
+|;     chorus return, likewise), 02H, 09H / 3AH, 7EH / 7FH, 37H / 77H, and 20H / 60H, 36H / 76H, 5FH (the dry paths,
+|;     open at power-on, closed here) [D: the steps' jobs, mb87126.md, "Checked against the parameter code"]. Steps
+|;     01H / 41H (volume) and 39H / 79H hold the power-on image's words.
+|; So the test's program sends the input through the chorus return and the reverb to the outputs, with the dry paths
+|; closed: ctest_path_steps writes the same eight words again, ctest_da_steps turns it round (dry open, wet closed)
+|; [F]. Which reverb (or delay) the first words make of it [O: chip: the program is not decoded in mb87126.md].
+db E:1D00 16
+db E:1D10 16
+db E:1D20 16
+db E:1D30 16
+db E:1D40 16
+db E:1D50 16
+db E:1D60 16
+db E:1D70 16
+db E:1D80 16
+db E:1D90 16
+db E:1DA0 16
+db E:1DB0 16
+db E:1DC0 16
+db E:1DD0 16
+db E:1DE0 16
+db E:1DF0 16
+db E:1E00 16
+db E:1E10 16
+db E:1E20 16
+db E:1E30 16
+db E:1E40 16
+db E:1E50 16
+db E:1E60 16
+db E:1E70 16
+db E:1E80 16
+db E:1E90 16
+db E:1EA0 16
+db E:1EB0 16
+db E:1EC0 16
+db E:1ED0 16
+db E:1EE0 16
+db E:1EF0 16
+|; end rigid
+|
+|; fill: FF, 250 bytes E:1F00-1FF9; the mask ROM has its last message lines in the first 32 of them and FF in the
+|; rest [F: the comparison]. Named by nothing [F].
+fill E:1F00 250
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_chorus_update  (E:1FFA)  a stub: `br !chorus_update` (B4:AF43), at the address where the mask ROM has its
+|;            own stub
+|;   In       bank 4 in the window (the callers select it); as chorus_update
+|;   Out      as chorus_update (bank4.asm): the marked words of cho_word sent
+|;   Changes  as chorus_update
+|;   Calls    chorus_update (a jump)
+|;   Callers  E:062B (ctest_chorus_load)
+|;   Runs     test-write, every instruction [E]
+|;   Notes    The mask ROM has `br !0ACD8H` / `br !0AC0FH` at the same two addresses, the EPROM's low image
+|;            `br !0AF43H` / `br !0AE7AH`: the targets differ, the stubs' place does not [F: the bytes]. Whether the
+|;            mask ROM's targets were these routines in an older bank 4 [O: image: no image has them; not the D-50's
+|;            v2.22, whose low image has these two stubs with these targets and whose bank 4 has data at ACD8H /
+|;            AC0FH, as here].
+|ctest_chorus_update:
+code E:1FFA 3 op1={chorus_update}
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; ctest_reverb_update  (E:1FFD)  a stub: `br !reverb_update` (B4:AE7A)
+|;   In       bank 4 in the window (the callers select it); as reverb_update
+|;   Out      as reverb_update (bank4.asm): the marked words of rev_word1 / rev_word2 sent
+|;   Changes  as reverb_update
+|;   Calls    reverb_update (a jump)
+|;   Callers  E:06F7 (ctest_reverb_load), E:0721 (ctest_reverb_steps)
+|;   Runs     test-write, every instruction [E]
+|;   Notes    The pair of stubs: ctest_chorus_update.
+|ctest_reverb_update:
+code E:1FFD 3 op1={reverb_update}

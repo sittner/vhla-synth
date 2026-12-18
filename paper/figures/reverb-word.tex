@@ -1,0 +1,17 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The reverb chip's program word as the CPU writes it through the gate array (F800-F804).
+% Drawn by hand from docs/mb87126.md "Register writes" and "Checked against the firmware's code" (the format only,
+% no word of the firmware's tables).
+\begin{bytefield}[bitwidth=1.55em, bitheight=1.1\baselineskip]{16}
+  \bitheader[endianness=big]{0-15} \\
+  \begin{rightwordgroup}{F800}
+    \bitbox[]{8}{\footnotesize\itshape one byte} & \bitbox{1}{0} & \bitbox{7}{step $s$ (00--7F)}
+  \end{rightwordgroup} \\
+  \begin{rightwordgroup}{F802:F801}
+    \bitbox{2}{0} & \bitbox{14}{address $a$ (14 bits, relative to the moving pointer)}
+  \end{rightwordgroup} \\
+  \begin{rightwordgroup}{F804:F803}
+    \bitbox{1}{\scriptsize par} & \bitbox{1}{1} & \bitbox{2}{$e$} & \bitbox{12}{mantissa $m$ (two's complement)}
+  \end{rightwordgroup}
+\end{bytefield}

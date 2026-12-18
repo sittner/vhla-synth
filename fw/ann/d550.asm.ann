@@ -1,0 +1,170 @@
+# fwann 1 d550.asm (text)
+|; Roland D-550 firmware v1.02: mask ROM (uPD78312G-022, IC25) and program EPROM (IC22) in one assembly.
+|; Written by model/tools/fwsrc.py from the trace of the images, then kept by hand. make check-fw: it assembles to
+|; the original images. No byte may change: what
+|; is wrong in Roland's code is described in docs/firmware-findings.md, not fixed here.
+|;
+|; Conventions (keep them when editing)
+|;   Labels    L_xxxx mask ROM and EPROM 2000-7FFF, E_xxxx the EPROM's own 0000-1FFF, B4_xxxx / B6_xxxx the two banks.
+|;             xxxx is the address in the original v1.02 images and stays when code moves: a label is a name, not an
+|;             address. `L_03FE+2` names a byte inside an instruction or a table. A routine or a variable gets a real
+|;             name when its job is understood (model/tools/fwsrc.py rename OLD NEW; names.map keeps old -> new),
+|;             not before; its header or its comment in d550.inc then carries the original address.
+|;   Addresses in comments: VIEW:xxxx (L:045E, E:0493, B4:AAB4, B6:8078) is an address of the original images, good
+|;             for the listing (build/fw/d550.lst) and the emulator; it is not a symbol and does not move.
+|;   Cells     a RAM cell or device address is described in one place: the comment of its symbol in d550.inc (what
+|;             it holds, unit, who owns it, with evidence marks). docs/firmware-ram.md repeats it with the writers
+|;             and readers by routine; make check-fw-ram fails while a cell that a finished range touches
+|;             (sessions.map) has no description. Name a cell when its whole content is read, not before: a byte of
+|;             flags of which three are known keeps its address name and says which three.
+|;   Symbols   d550.inc: IR_ internal RAM, RBn_ a register of bank n through its short direct address, W_ work RAM,
+|;             T0_ / T1_ tone RAM and C2_ / C3_ card in the window (WR_: either), LA32_, CHO_, REV_, LCD_, KEY_, GA_
+|;             the devices; PP_ / CP_ / PT_ offsets in a partial / common / patch block, tmp_ the temporary area.
+|;             SFRs have NEC's names (reg78310.inc).
+|;   Registers A is R1, X is R0, C is R2, B is R3, AX is RP0, BC is RP1; R4-R7 and RP2 / RP3 have numbers only.
+|;             `A` and `R1` are two encodings of one register (the short forms exist for A only): the source keeps
+|;             the one the original has, so `mov R1,#0` and `mov A,#0` are both there. Do not "tidy" them.
+|;   Numbers   an operand written as a number is meant as one, or is not decided. A number that means something
+|;             gets a comment with the meaning and the unit.
+|;   Forms     `!sym` is the 16-bit direct form, a bare symbol the short direct form (saddr, FE20-FF1F): keep what
+|;             is there, the original has `!` forms on internal RAM.
+|;   Evidence  every statement of a comment ends in how it is known: [F] read from the code, [E] seen in the
+|;             emulator (the coverage runs of fw/cov, or the run named), [D] seen on the chip (bench; the document
+|;             is named), [S] schematic or service notes, [M] a manufacturer's document with the page (NEC's
+|;             manual, Roland's MIDI implementation and owner's manual), `[O: class ...]` open: a guess, with what
+|;             would decide it; the class, its first word, is a bench item (`[O: bench K1]`) or why it stays open
+|;             (why, image, chip, board, audible); make check-fw-open lists them.
+|;             A guess is never written as a fact. Times marked [E] are the emulator's: its cycle mode (the default)
+|;             is the chip's within 1 % on main code [D: 90.5 ms on the instrument against 91.5 ms, the RQ1 stretch]
+|;             and on the mask ROM's code 1.3 % fast to 4.4 % slow (partial_ctrl_set) [D: q59 / q59b]; a time marked
+|;             "emulator time" is a fast-mode time, about 5 % short (the same stretch: 86.2 ms). "[F only]" = read, and executed in no coverage run.
+|;   Headers   every routine (every entry `make fw-routines` lists) has this block directly above its label:
+|;               ; ----- (a rule)
+|;               ; name  (VIEW:ADDR)  what it does, in one line
+|;               ;   In       registers, flags, cells and device state it expects, each with its meaning
+|;               ;   Out      what it leaves: registers, cells, device registers written
+|;               ;   Changes  what else it destroys
+|;               ;   Calls    the routines it calls and what for
+|;               ;   Callers  every call site, VIEW:ADDR (checked against the trace by make fw-routines)
+|;               ;   Runs     which coverage runs execute it, and the instructions no run takes
+|;               ;   Notes    what a change must respect: fixed addresses, bytes that are also read as data,
+|;               ;            the order of device writes, what the other ROM expects
+|;             In / Out / Changes / Callers are required; a header says `[O: ...]` where the job is not known rather than
+|;             restating the label. A routine whose job is not understood keeps its address name and still gets
+|;             the header.
+|;   Blocks    a routine that goes on at another place (mask -022 jumps to its own patches at L_1949 and L_1971)
+|;             has, directly above the label where it goes on, a comment that begins
+|;               ; continues NAME  (VIEW:ADDR)  from VIEW:ADDR ...
+|;             naming every jump into the block. make fw-routines lists the block with NAME's routine; it needs no
+|;             header of its own. An interrupt handler is a routine: its header's Callers names the slot (L:2006).
+|;             A block that nothing calls but that is a routine by its job (main_loop, entered by a jump and never
+|;             left; engine_init, which a call target jumps to) gets a full header like any other: the header
+|;             makes it an entry of the list, and its Callers names the jumps into it.
+|;             A slot of the vector table (three bytes of `br`) needs no header.
+|;   Line comments say why, not what (`inc B ; B = B + 1` is noise). Worth a comment: an instruction that only
+|;             sets a flag for a later branch, a value that is a hardware bit pattern, a unit, a limit, the place
+|;             where a register changes its meaning. A comment that continues over several instructions ends
+|;             in `...` and is taken up by `...`.
+|;   Tables    one line per entry where the entries differ in kind; where they are one function, the formula and
+|;             the statement that every entry was checked against it. "data, not yet read" marks a block whose
+|;             content is not explained yet (it says who reads it if that is known).
+|;   Unreached code that nothing reaches is written as instructions between `; unreached:` (with the reason) and
+|;             `; end unreached`, never as bytes.
+|;   Fill      `db N dup (0ffh)` is unused space (why the code ends there: `[O: why]`). The last fill block of each file is the region's free space:
+|;             code that grows takes its bytes from there (the `size` check below fails until it fits).
+|;   Rigid     between `; rigid:` and `; end rigid` the layout must stay: the CPU's tables, code that is copied
+|;             to RAM as one block. The shift test puts no padding there.
+|;   Checks    make check-fw (bytes); make fw-routines FW_RANGE=VIEW:LO-HI (headers, call sites, unreached code);
+|;             fw-routines also checks every VIEW:ADDR of a comment against the listing (a single
+|;             address and the start of a range must be the start of a statement, the end of a range a start or a
+|;             last byte; an address behind `,` `/` `and` goes on with the view in front) and every statement about
+|;             runs against the coverage files: the Runs field's run list, "every instruction", the addresses after
+|;             "In no run" (in the header or above a `; continues` label), "... in the run NAME only", and the
+|;             inline marks "[F only: in no run]" and "[E: run NAME]". So write a no-run address with its view.
+|;             make check-fw-interface (what mask ROM and EPROM name of each other against docs/firmware.md);
+|;             make check-fw-ram (the RAM map docs/firmware-ram.md against the source, the coverage runs and
+|;             sessions.map); make check-fw-docs (every VIEW:ADDR of the living documents against the listing);
+|;             make fw-scan (code or address tables inside blocks "data, not yet read": look before classing a
+|;             block as data); a header's Notes can quote what the runs measured for the routine: make
+|;             fw-routines prints calls, stack and time per entry (emulator --calls).
+|;             make check-fw-names (no stale name in comments or documents); make check-fw-shift (the code can be
+|;             moved: model/tools/fwshift.py, shift.cfg); make check-fw-tools (rename and the shift test agree).
+|;             make fw-la32who FW_SCRIPT=fw/cov/extra/note.txt FW_FROM=9.99 FW_TO=15.5: which instruction writes
+|;             each LA32 word of a run (model/tools/la32who.py), for checking a comment about the LA32 by a note.
+|;             FW_WHO_OPT="--pitch --smooth --watch 0DEA:BC=00" adds the PITCH / SMOOTH words and the registers
+|;             after an instruction (here: what partial_pitch loaded from penv_pitch for voice 0).
+|;
+|; Load addresses: 00000-0FFFF the EPROM as it is programmed, 10000-11FFF the mask ROM. The CPU sees
+|;   0000-1FFF  the mask ROM (irom.asm); the EPROM's own 0000-1FFF (eprom_low.asm) only while /EA is low
+|;   2000-7FFF  main.asm
+|;   8000-BFFF  bank4.asm with P0 = 2xH, bank6.asm (EPROM C000-FFFF) with P0 = AxH
+|; so both low images and bank 6 are assembled with PHASE. (The vendored ASL allows load addresses above FFFFH for
+|; that; the address the CPU sees stays checked against 64 KiB.)
+|
+|	cpu	78310
+|	page	0
+|	include	"reg78310.inc"
+|	include	"d550.inc"
+|
+|size	macro	limit
+|	if	PC <> limit
+|	 error	"the region does not end at its last address + 1: take the difference out of (or add it to) its last fill block"
+|	endif
+|	endm
+|
+|	org	0000h
+|	include	"eprom_low.asm"
+|	size	2000h
+|	org	2000h
+|	include	"main.asm"
+|	size	8000h
+|	org	8000h
+|	include	"bank4.asm"
+|	size	0c000h
+|	org	0c000h
+|	phase	8000h
+|	include	"bank6.asm"
+|	size	0c000h
+|	dephase
+|	org	10000h
+|	phase	0000h
+|	include	"irom.asm"
+|	size	2000h
+|	dephase
+|
+|; What the mask ROM names in the EPROM. The mask ROM is a chip: on the real machine these addresses are fixed, and an
+|; EPROM built from a source in which one of them moved does not run. FREE_IROM (asl -D FREE_IROM) drops the check
+|; for builds that only an emulator runs, with the mask ROM image from this assembly (make check-fw-shift).
+|; The slots (irom.asm L_0000, reset_entry), the table of voice numbers L_2049, and the two tables of PCM waves in
+|; bank 6 (partial_ctrl_set). The list of the whole interface is in docs/firmware.md, "Power-on and the mask ROM's
+|; fixed interface".
+|fixed	macro	lbl,adr
+|	if	lbl <> adr
+|	 error	"an address the mask ROM names has moved"
+|	endif
+|	endm
+|	ifndef	FREE_IROM
+|	 fixed	L_2000,02000h	; L:0354
+|	 fixed	L_2003,02003h	; L:0002
+|	 fixed	L_2006,02006h	; L:0004
+|	 fixed	L_2009,02009h	; L:0006
+|	 fixed	L_200C,0200ch	; L:0008
+|	 fixed	L_200F,0200fh	; L:000A
+|	 fixed	L_2012,02012h	; L:000C
+|	 fixed	L_2015,02015h	; L:000E
+|	 fixed	L_2018,02018h	; L:0010
+|	 fixed	L_201B,0201bh	; L:0012
+|	 fixed	L_201E,0201eh	; L:001A
+|	 fixed	L_2021,02021h	; L:001C
+|	 fixed	L_2024,02024h	; L:001E
+|	 fixed	L_2027,02027h	; L:0020
+|	 fixed	L_202A,0202ah	; L:0022
+|	 fixed	L_202D,0202dh	; L:0024
+|	 fixed	L_2030,02030h	; L:0026
+|	 fixed	L_2033,02033h	; L:0028
+|	 fixed	L_2036,02036h	; L:003E
+|	 fixed	L_2049,02049h	; L:0509, L:054F
+|	 fixed	pcm_length_tab,0bf00h	; L:04B3 (bank 6 selected: L:287E)
+|	 fixed	pcm_start_tab,0bf80h	; L:04C7
+|	endif
+|	end

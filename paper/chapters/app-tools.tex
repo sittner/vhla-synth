@@ -1,0 +1,69 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{Tools and data}
+\label{app:tools}
+
+Every measured or generated figure in this document comes from a script in \texttt{paper/tools} that reads a stored
+capture, a model's output or a repository file and writes its extract to \texttt{paper/data}; \texttt{make paper-data}
+runs them all, one shell script per chapter (\texttt{paper/tools/data-<chapter>.sh}), stops at the first script that
+fails, and on unchanged inputs writes the same extracts again. The extracts are kept with the document, so it builds without the captures. Most
+captures are private (they hold the instrument's audio or bus traffic); each extract's first line names its inputs.
+\Cref{tab:app-figures} lists the generated figures and tables; the other figures are drawn by hand in TikZ and name
+their sources in a comment.
+
+\begingroup\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}lp{0.27\linewidth}p{0.52\linewidth}@{}}
+  \caption{The generated figures and tables, their scripts and their inputs.}\label{tab:app-figures}\\
+  \toprule
+  figure & script & input \\
+  \midrule
+  \endfirsthead
+  \toprule
+  figure & script & input \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  \multicolumn{3}{@{}l}{\emph{The instrument (\cref{ch:system})}} \\
+  \cref{fig:frame-d550} & \texttt{fig\_frame.py} & the frame specification \texttt{figures/frame-d550.txt} \\
+  \cref{fig:sys-loop} & \texttt{fig\_system\_loop.py} & the emulator's routine times, cycle mode, 42 coverage runs (a fit) \\
+  \multicolumn{3}{@{}l}{\emph{The firmware (\cref{ch:firmware})}} \\
+  \cref{fig:fw-classes} & \texttt{fig\_firmware\_classes.py} & the source's statistics: bytes per class and region \\
+  \cref{fig:fw-penv} & \texttt{fig\_firmware\_penv.py} & firmware bench takes recorded 2026-11-27 (instrument) and the emulator on the same scripts \\
+  \cref{fig:fw-placed} & \texttt{fig\_firmware\_placed.py} & the D-50 v2.22 comparison's region sizes \\
+  \multicolumn{3}{@{}l}{\emph{The CPU (\cref{ch:cpu})}} \\
+  \cref{fig:cpu-counts} & \texttt{fig\_cpu\_counts.py} & the core's state-count table against the manual's \\
+  \cref{fig:cpubus-q18r} & \texttt{fig\_cpubus.py} & bench set q18r (captured 2026-11-26), test 0 \\
+  \cref{fig:cpu-phases} & \texttt{fig\_cpu\_phases.py} & six records of bench set q18r (captured 2026-11-26), medians \\
+  \cref{fig:cpu-nmi} & \texttt{fig\_cpu\_nmi.py} & the NMI captures of 2026-11-28 (halt and run) \\
+  \multicolumn{3}{@{}l}{\emph{The \lathirtytwo{} (\cref{ch:la32})}} \\
+  \cref{fig:la32-words} & \texttt{fig\_la32\_words.py} & the output-word captures of 2026-11-15 and their fitted start states \\
+  \cref{fig:la32-resfit} & \texttt{fig\_la32\_resfit.py} & the resonance takes recorded 2026-12-02 and their constant fits \\
+  \cref{fig:la32-slot} & \texttt{fig\_la32\_slot.py} & the cycle table of the scheduled reference (101 entries) \\
+  \multicolumn{3}{@{}l}{\emph{The reverb chip (\cref{ch:reverb})}} \\
+  \cref{fig:reverb-ir} & \texttt{fig\_reverb\_ir.py} & impulse response of type 1 (recorded 2026-11-10) against the dry click and the model \\
+  \cref{fig:reverb-steps} & \texttt{fig\_reverb\_steps.py}, \texttt{fig\_frame.py} & DRAM step captures of 2026-11-11 and the tone-input map captured 2026-11-15 \\
+  \cref{fig:reverb-rule} & \texttt{fig\_reverb\_rule.py} & DRAM data captures of 2026-11-12 and the write formulas \\
+  \multicolumn{3}{@{}l}{\emph{The chorus chip (\cref{ch:chorus})}} \\
+  \cref{fig:chorus-sram} & \texttt{fig\_chorus\_sram.py}, \texttt{fig\_frame.py} & SRAM slot captures of 2026-11-11 \\
+  \cref{fig:chorus-arith} & \texttt{fig\_chorus\_arith.py} & RAM and DAC bus captures of 2026-11-12 (three chorus types) \\
+  \multicolumn{3}{@{}l}{\emph{Gate arrays and the board (\cref{ch:gatearray})}} \\
+  \cref{fig:ga-int2} & \texttt{fig\_gatearray\_int2.py} & the software-only gate-array round's runs of 2026-11-29 (G1, G6, L2) \\
+  \cref{fig:ga-lcd} & \texttt{fig\_gatearray\_int2.py} & the same logs' display sends (L1--L3 and repeats) \\
+  \multicolumn{3}{@{}l}{\emph{The clone (\cref{ch:clone})}} \\
+  \cref{fig:clone-util} & \texttt{fig\_clone\_util.py} & the stage-5 build's hierarchical utilisation report \texttt{util\_hier6.rpt} (build \cloneutilbuild; a report of \texttt{make stage5-build}, not committed) \\
+  \cref{fig:clone-audio} & \texttt{fig\_clone\_audio.py} & the output filter's coefficient sets, old and refitted, and the refit's target \\
+  \cref{fig:clone-boot-timeline} & \texttt{fig\_clone\_boot\_}\allowbreak\texttt{timeline.py} & the figure and the boot times in the text of \cref{sec:clone-boot}: one power-on's debug-port capture on the board (build dce8bc9f, captured 2026-12-11): the times of the boot ROM's display texts and of the firmware's first writes; private (the capture holds the firmware's display writes, of which only two times are taken) \\
+  \cref{sec:clone-boot} & \texttt{fig\_clone\_boot\_}\allowbreak\texttt{romcheck.py} & the proof of absence's counts in the text: romcheck's log and the build identity of build 5dd779d8 (counts only); private (the logs lie outside the repository) \\
+  \multicolumn{3}{@{}l}{\emph{The battery RAM in flash (\cref{ch:nvram})}} \\
+  \cref{tab:nvram-cuts} & \texttt{fig\_nvram\_cuts.py} & the board's power-cut campaign on the final program (bitstream 2d3464fd): 314 cuts read back and judged, one with its readback broken off named apart (counts and class names only); private (the readbacks hold the flash's patch data) \\
+  \multicolumn{3}{@{}l}{\emph{Validation (\cref{ch:validation})}} \\
+  \cref{tab:val-gate} & \texttt{fig\_validation\_gate.py} & the board gate's 20 checks on build 5dd779d8, as two runs printed them: with the bitstream loaded into the RAM, and after a reboot from the flash (results only: no display text, no MIDI bytes); private (the run logs lie outside the repository) \\
+  \cref{fig:val-cal} & \texttt{fig\_validation\_cal.py} & the calibration take of the A/B of 2026-12-07 \\
+  \cref{fig:val-bank} & \texttt{fig\_validation\_cmp.py} & the factory-bank walk of the A/B of 2026-12-07: levels, onsets and lines of both takes \\
+  \cref{fig:treble} & \texttt{fig\_treble.py}, \texttt{fig\_validation\_cal.py} & the treble measured 2026-12-07, the hold and boost stages computed from the schematic, and the calibration take after the refit \\
+\end{longtable}
+\endgroup
+\src{paper/tools/data-*.sh, paper/tools/inputs.sh and paper/tools/README.md (the inputs outside the public tree);
+the first line of each file in paper/data}

@@ -1,0 +1,3325 @@
+# fwann 1 bank4.asm view B4 8000-C000
+|; EPROM 8000-BFFF: bank at 8000-BFFF with P0 = 2xH
+|
+|eq_high_tab:
+|; The high EQ's coefficients: 22 frequencies x 12 records of ten words (240 bytes per frequency, 20 per record).
+|; eq_high_upper / eq_high_lower take the record at 240 * frequency + 20 * Q and store its ten words, unchanged,
+|; into the steps of eq_hi_upper_steps / eq_hi_lower_steps [F: B4:B134-B166] [E: make check-fw-fxparam]. The Q byte
+|; is 0-8 (0.3 ... 6.0 [M: D-50 MIDI impl. p. 10]): **the records 9, 10 and 11 of each frequency are reached by no
+|; value a DT1 can store** (param_max_tab: 8); they continue the series of the nine in front (three narrower bands
+|; [O: chip: what Q; mb87126.md]). A word is a coefficient of the reverb chip in the 14-bit form (bits 13-12 exponent,
+|; 11-0 mantissa [D: mb87126.md, "Register writes"]); what the ten are as a filter is that document's subject.
+|; All 2640 words are below 4000H [F: counted].
+|; frequency 0 (250 Hz): Q 0-8 (0.3 0.5 0.7 1.0 1.4 2.0 3.0 4.2 6.0), then the three records no Q value reaches
+dw B4:8000 20
+dw B4:8014 20
+dw B4:8028 20
+dw B4:803C 20
+dw B4:8050 20
+dw B4:8064 20
+dw B4:8078 20
+dw B4:808C 20
+dw B4:80A0 20
+dw B4:80B4 20
+dw B4:80C8 20
+dw B4:80DC 20
+|; frequency 1 (300 Hz)
+dw B4:80F0 20
+dw B4:8104 20
+dw B4:8118 20
+dw B4:812C 20
+dw B4:8140 20
+dw B4:8154 20
+dw B4:8168 20
+dw B4:817C 20
+dw B4:8190 20
+dw B4:81A4 20
+dw B4:81B8 20
+dw B4:81CC 20
+|; frequency 2 (350 Hz)
+dw B4:81E0 20
+dw B4:81F4 20
+dw B4:8208 20
+dw B4:821C 20
+dw B4:8230 20
+dw B4:8244 20
+dw B4:8258 20
+dw B4:826C 20
+dw B4:8280 20
+dw B4:8294 20
+dw B4:82A8 20
+dw B4:82BC 20
+|; frequency 3 (420 Hz)
+dw B4:82D0 20
+dw B4:82E4 20
+dw B4:82F8 20
+dw B4:830C 20
+dw B4:8320 20
+dw B4:8334 20
+dw B4:8348 20
+dw B4:835C 20
+dw B4:8370 20
+dw B4:8384 20
+dw B4:8398 20
+dw B4:83AC 20
+|; frequency 4 (500 Hz)
+dw B4:83C0 20
+dw B4:83D4 20
+dw B4:83E8 20
+dw B4:83FC 20
+dw B4:8410 20
+dw B4:8424 20
+dw B4:8438 20
+dw B4:844C 20
+dw B4:8460 20
+dw B4:8474 20
+dw B4:8488 20
+dw B4:849C 20
+|; frequency 5 (600 Hz)
+dw B4:84B0 20
+dw B4:84C4 20
+dw B4:84D8 20
+dw B4:84EC 20
+dw B4:8500 20
+dw B4:8514 20
+dw B4:8528 20
+dw B4:853C 20
+dw B4:8550 20
+dw B4:8564 20
+dw B4:8578 20
+dw B4:858C 20
+|; frequency 6 (700 Hz)
+dw B4:85A0 20
+dw B4:85B4 20
+dw B4:85C8 20
+dw B4:85DC 20
+dw B4:85F0 20
+dw B4:8604 20
+dw B4:8618 20
+dw B4:862C 20
+dw B4:8640 20
+dw B4:8654 20
+dw B4:8668 20
+dw B4:867C 20
+|; frequency 7 (840 Hz)
+dw B4:8690 20
+dw B4:86A4 20
+dw B4:86B8 20
+dw B4:86CC 20
+dw B4:86E0 20
+dw B4:86F4 20
+dw B4:8708 20
+dw B4:871C 20
+dw B4:8730 20
+dw B4:8744 20
+dw B4:8758 20
+dw B4:876C 20
+|; frequency 8 (1.0 k Hz)
+dw B4:8780 20
+dw B4:8794 20
+dw B4:87A8 20
+dw B4:87BC 20
+dw B4:87D0 20
+dw B4:87E4 20
+dw B4:87F8 20
+dw B4:880C 20
+dw B4:8820 20
+dw B4:8834 20
+dw B4:8848 20
+dw B4:885C 20
+|; frequency 9 (1.2 k Hz)
+dw B4:8870 20
+dw B4:8884 20
+dw B4:8898 20
+dw B4:88AC 20
+dw B4:88C0 20
+dw B4:88D4 20
+dw B4:88E8 20
+dw B4:88FC 20
+dw B4:8910 20
+dw B4:8924 20
+dw B4:8938 20
+dw B4:894C 20
+|; frequency 10 (1.4 k Hz)
+dw B4:8960 20
+dw B4:8974 20
+dw B4:8988 20
+dw B4:899C 20
+dw B4:89B0 20
+dw B4:89C4 20
+dw B4:89D8 20
+dw B4:89EC 20
+dw B4:8A00 20
+dw B4:8A14 20
+dw B4:8A28 20
+dw B4:8A3C 20
+|; frequency 11 (1.7 k Hz)
+dw B4:8A50 20
+dw B4:8A64 20
+dw B4:8A78 20
+dw B4:8A8C 20
+dw B4:8AA0 20
+dw B4:8AB4 20
+dw B4:8AC8 20
+dw B4:8ADC 20
+dw B4:8AF0 20
+dw B4:8B04 20
+dw B4:8B18 20
+dw B4:8B2C 20
+|; frequency 12 (2.0 k Hz)
+dw B4:8B40 20
+dw B4:8B54 20
+dw B4:8B68 20
+dw B4:8B7C 20
+dw B4:8B90 20
+dw B4:8BA4 20
+dw B4:8BB8 20
+dw B4:8BCC 20
+dw B4:8BE0 20
+dw B4:8BF4 20
+dw B4:8C08 20
+dw B4:8C1C 20
+|; frequency 13 (2.4 k Hz)
+dw B4:8C30 20
+dw B4:8C44 20
+dw B4:8C58 20
+dw B4:8C6C 20
+dw B4:8C80 20
+dw B4:8C94 20
+dw B4:8CA8 20
+dw B4:8CBC 20
+dw B4:8CD0 20
+dw B4:8CE4 20
+dw B4:8CF8 20
+dw B4:8D0C 20
+|; frequency 14 (2.8 k Hz)
+dw B4:8D20 20
+dw B4:8D34 20
+dw B4:8D48 20
+dw B4:8D5C 20
+dw B4:8D70 20
+dw B4:8D84 20
+dw B4:8D98 20
+dw B4:8DAC 20
+dw B4:8DC0 20
+dw B4:8DD4 20
+dw B4:8DE8 20
+dw B4:8DFC 20
+|; frequency 15 (3.4 k Hz)
+dw B4:8E10 20
+dw B4:8E24 20
+dw B4:8E38 20
+dw B4:8E4C 20
+dw B4:8E60 20
+dw B4:8E74 20
+dw B4:8E88 20
+dw B4:8E9C 20
+dw B4:8EB0 20
+dw B4:8EC4 20
+dw B4:8ED8 20
+dw B4:8EEC 20
+|; frequency 16 (4.0 k Hz)
+dw B4:8F00 20
+dw B4:8F14 20
+dw B4:8F28 20
+dw B4:8F3C 20
+dw B4:8F50 20
+dw B4:8F64 20
+dw B4:8F78 20
+dw B4:8F8C 20
+dw B4:8FA0 20
+dw B4:8FB4 20
+dw B4:8FC8 20
+dw B4:8FDC 20
+|; frequency 17 (4.8 k Hz)
+dw B4:8FF0 20
+dw B4:9004 20
+dw B4:9018 20
+dw B4:902C 20
+dw B4:9040 20
+dw B4:9054 20
+dw B4:9068 20
+dw B4:907C 20
+dw B4:9090 20
+dw B4:90A4 20
+dw B4:90B8 20
+dw B4:90CC 20
+|; frequency 18 (5.7 k Hz)
+dw B4:90E0 20
+dw B4:90F4 20
+dw B4:9108 20
+dw B4:911C 20
+dw B4:9130 20
+dw B4:9144 20
+dw B4:9158 20
+dw B4:916C 20
+dw B4:9180 20
+dw B4:9194 20
+dw B4:91A8 20
+dw B4:91BC 20
+|; frequency 19 (6.7 k Hz)
+dw B4:91D0 20
+dw B4:91E4 20
+dw B4:91F8 20
+dw B4:920C 20
+dw B4:9220 20
+dw B4:9234 20
+dw B4:9248 20
+dw B4:925C 20
+dw B4:9270 20
+dw B4:9284 20
+dw B4:9298 20
+dw B4:92AC 20
+|; frequency 20 (8.0 k Hz)
+dw B4:92C0 20
+dw B4:92D4 20
+dw B4:92E8 20
+dw B4:92FC 20
+dw B4:9310 20
+dw B4:9324 20
+dw B4:9338 20
+dw B4:934C 20
+dw B4:9360 20
+dw B4:9374 20
+dw B4:9388 20
+dw B4:939C 20
+|; frequency 21 (9.5 k Hz)
+dw B4:93B0 20
+dw B4:93C4 20
+dw B4:93D8 20
+dw B4:93EC 20
+dw B4:9400 20
+dw B4:9414 20
+dw B4:9428 20
+dw B4:943C 20
+dw B4:9450 20
+dw B4:9464 20
+dw B4:9478 20
+dw B4:948C 20
+|
+|eq_low_tab:
+|; The low EQ's coefficients: 16 frequencies (63 Hz ... 840 Hz [M]) x eight words. eq_low_upper / eq_low_lower store
+|; the record at 16 * frequency into the steps of eq_lo_upper_steps / eq_lo_lower_steps, unchanged [F: B4:B294-B2BC]
+|; [E: make check-fw-fxparam]. One line per frequency.
+dw B4:94A0 16
+dw B4:94B0 16
+dw B4:94C0 16
+dw B4:94D0 16
+dw B4:94E0 16
+dw B4:94F0 16
+dw B4:9500 16
+dw B4:9510 16
+dw B4:9520 16
+dw B4:9530 16
+dw B4:9540 16
+dw B4:9550 16
+dw B4:9560 16
+dw B4:9570 16
+dw B4:9580 16
+dw B4:9590 16
+|
+|eq_high_gain_tab:
+|; The high EQ's gain: 25 records of two words, gain 0-24 = -12 ... +12 dB [M]; record 12 is 0 dB. The first word goes to the gain's first step (32H / 7BH: the one zeroed while a frequency is put in), the second to
+|; the second (33H / 7CH) [F: B4:B17E, B4:B171] [E: make check-fw-fxparam].
+dw B4:95A0 4	; -12 dB
+dw B4:95A4 4	; -11 dB
+dw B4:95A8 4	; -10 dB
+dw B4:95AC 4	; -9 dB
+dw B4:95B0 4	; -8 dB
+dw B4:95B4 4	; -7 dB
+dw B4:95B8 4	; -6 dB
+dw B4:95BC 4	; -5 dB
+dw B4:95C0 4	; -4 dB
+dw B4:95C4 4	; -3 dB
+dw B4:95C8 4	; -2 dB
+dw B4:95CC 4	; -1 dB
+dw B4:95D0 4	; +0 dB
+dw B4:95D4 4	; +1 dB
+dw B4:95D8 4	; +2 dB
+dw B4:95DC 4	; +3 dB
+dw B4:95E0 4	; +4 dB
+dw B4:95E4 4	; +5 dB
+dw B4:95E8 4	; +6 dB
+dw B4:95EC 4	; +7 dB
+dw B4:95F0 4	; +8 dB
+dw B4:95F4 4	; +9 dB
+dw B4:95F8 4	; +10 dB
+dw B4:95FC 4	; +11 dB
+dw B4:9600 4	; +12 dB
+|
+|eq_low_gain_tab:
+|; The low EQ's gain: 25 records of two words, gain 0-24 = -12 ... +12 dB [M]; record 12 is 0 dB. The first word goes to step 23H / 68H, the second to step 22H / 69H (the one zeroed first) [F: B4:B2CF, B4:B2C5]
+|; [E: make check-fw-fxparam]. The records 12-16 are the high EQ's 20-24 [F: the bytes].
+dw B4:9604 4	; -12 dB
+dw B4:9608 4	; -11 dB
+dw B4:960C 4	; -10 dB
+dw B4:9610 4	; -9 dB
+dw B4:9614 4	; -8 dB
+dw B4:9618 4	; -7 dB
+dw B4:961C 4	; -6 dB
+dw B4:9620 4	; -5 dB
+dw B4:9624 4	; -4 dB
+dw B4:9628 4	; -3 dB
+dw B4:962C 4	; -2 dB
+dw B4:9630 4	; -1 dB
+dw B4:9634 4	; +0 dB
+dw B4:9638 4	; +1 dB
+dw B4:963C 4	; +2 dB
+dw B4:9640 4	; +3 dB
+dw B4:9644 4	; +4 dB
+dw B4:9648 4	; +5 dB
+dw B4:964C 4	; +6 dB
+dw B4:9650 4	; +7 dB
+dw B4:9654 4	; +8 dB
+dw B4:9658 4	; +9 dB
+dw B4:965C 4	; +10 dB
+dw B4:9660 4	; +11 dB
+dw B4:9664 4	; +12 dB
+|
+|rev_type_tab:
+|; The reverb types of the EPROM: seventeen records of 188 bytes = 94 words: 39 first words (a step's 14-bit address)
+|; for the steps of rev_record_steps1, then 55 second words (coefficients) for the steps of rev_record_steps2
+|; (reverb_record_load). Records 0-15 are the types 1-16 [M: owner's manual PDF 47: Small Hall ... Long Gate];
+|; **record 16 (B4:A228) is a silent program**: the first words of a type, all 55 coefficients 0. reverb_type_step
+|; loads it between two types, and the power-on image rev_work_image holds its words [F]. What the words do in the
+|; chip: mb87126.md, "Reverb programs". The types 17-32 have the same form in the tone RAM or on a card.
+|; reverb_source (L:3A35) names this table + 0300H, a place inside record 4: findings B10.
+|; record 0: type 1, "Small Hall" [M]
+dw B4:9668 26
+dw B4:9682 26
+dw B4:969C 26
+dw B4:96B6 22
+dw B4:96CC 22
+dw B4:96E2 22
+dw B4:96F8 22
+dw B4:970E 22
+|; record 1: type 2, "Medium Hall" [M]
+dw B4:9724 26
+dw B4:973E 26
+dw B4:9758 26
+dw B4:9772 22
+dw B4:9788 22
+dw B4:979E 22
+dw B4:97B4 22
+dw B4:97CA 22
+|; record 2: type 3, "Large Hall" [M]
+dw B4:97E0 26
+dw B4:97FA 26
+dw B4:9814 26
+dw B4:982E 22
+dw B4:9844 22
+dw B4:985A 22
+dw B4:9870 22
+dw B4:9886 22
+|; record 3: type 4, "Chapel" [M]
+dw B4:989C 26
+dw B4:98B6 26
+dw B4:98D0 26
+dw B4:98EA 22
+dw B4:9900 22
+dw B4:9916 22
+dw B4:992C 22
+dw B4:9942 22
+|; record 4: type 5, "Box" [M]
+dw B4:9958 16
+|; here, at B4:9968 = rev_type_tab + 0300H (sixteen bytes into record 4), reverb_source (L:3A2E) begins to read for
+|; "type 1": its operand is the table's address with a wrong digit (findings B10) [F]
+dw B4:9968 26
+dw B4:9982 26
+dw B4:999C 10
+dw B4:99A6 22
+dw B4:99BC 22
+dw B4:99D2 22
+dw B4:99E8 22
+dw B4:99FE 22
+|; record 5: type 6, "Small Metal Room" [M]
+dw B4:9A14 26
+dw B4:9A2E 26
+dw B4:9A48 26
+dw B4:9A62 22
+dw B4:9A78 22
+dw B4:9A8E 22
+dw B4:9AA4 22
+dw B4:9ABA 22
+|; record 6: type 7, "Small Room" [M]
+dw B4:9AD0 26
+dw B4:9AEA 26
+dw B4:9B04 26
+dw B4:9B1E 22
+dw B4:9B34 22
+dw B4:9B4A 22
+dw B4:9B60 22
+dw B4:9B76 22
+|; record 7: type 8, "Medium Room" [M]
+dw B4:9B8C 26
+dw B4:9BA6 26
+dw B4:9BC0 26
+dw B4:9BDA 22
+dw B4:9BF0 22
+dw B4:9C06 22
+dw B4:9C1C 22
+dw B4:9C32 22
+|; record 8: type 9, "Medium Large Room" [M]
+dw B4:9C48 26
+dw B4:9C62 26
+dw B4:9C7C 26
+dw B4:9C96 22
+dw B4:9CAC 22
+dw B4:9CC2 22
+dw B4:9CD8 22
+dw B4:9CEE 22
+|; record 9: type 10, "Large Room" [M]
+dw B4:9D04 26
+dw B4:9D1E 26
+dw B4:9D38 26
+dw B4:9D52 22
+dw B4:9D68 22
+dw B4:9D7E 22
+dw B4:9D94 22
+dw B4:9DAA 22
+|; record 10: type 11, "Single Delay (102ms)" [M]
+dw B4:9DC0 26
+dw B4:9DDA 26
+dw B4:9DF4 26
+dw B4:9E0E 22
+dw B4:9E24 22
+dw B4:9E3A 22
+dw B4:9E50 22
+dw B4:9E66 22
+|; record 11: type 12, "Cross Delay (180ms)" [M]
+dw B4:9E7C 26
+dw B4:9E96 26
+dw B4:9EB0 26
+dw B4:9ECA 22
+dw B4:9EE0 22
+dw B4:9EF6 22
+dw B4:9F0C 22
+dw B4:9F22 22
+|; record 12: type 13, "Cross Delay (224ms)" [M]
+dw B4:9F38 26
+dw B4:9F52 26
+dw B4:9F6C 26
+dw B4:9F86 22
+dw B4:9F9C 22
+dw B4:9FB2 22
+dw B4:9FC8 22
+dw B4:9FDE 22
+|; record 13: type 14, "Cross Delay (148-296ms)" [M]
+dw B4:9FF4 26
+dw B4:A00E 26
+dw B4:A028 26
+dw B4:A042 22
+dw B4:A058 22
+dw B4:A06E 22
+dw B4:A084 22
+dw B4:A09A 22
+|; record 14: type 15, "Short Gate (200ms)" [M]
+dw B4:A0B0 26
+dw B4:A0CA 26
+dw B4:A0E4 26
+dw B4:A0FE 22
+dw B4:A114 22
+dw B4:A12A 22
+dw B4:A140 22
+dw B4:A156 22
+|; record 15: type 16, "Long Gate (480ms)" [M]
+dw B4:A16C 26
+dw B4:A186 26
+dw B4:A1A0 26
+dw B4:A1BA 22
+dw B4:A1D0 22
+dw B4:A1E6 22
+dw B4:A1FC 22
+dw B4:A212 22
+|; record 16: the silent program
+dw B4:A228 26
+dw B4:A242 26
+dw B4:A25C 26
+dw B4:A276 22
+dw B4:A28C 22
+dw B4:A2A2 22
+dw B4:A2B8 22
+dw B4:A2CE 22
+|
+|level_tab_100:
+|; 101 words, [i] = i / 100 as a coefficient (exponent 1: mantissa 20.48 * i; [100] = 2200H = 1.0). Read by level_word_100
+|; with i = (a factor * a level 0-100) >> 8, so [100] is never reached [F] [E: make check-fw-fxparam]: the reverb's
+|; input words (7EH, 7FH) and the chorus return (21H, 61H).
+dw B4:A2E4 20
+dw B4:A2F8 20
+dw B4:A30C 20
+dw B4:A320 20
+dw B4:A334 20
+dw B4:A348 20
+dw B4:A35C 20
+dw B4:A370 20
+dw B4:A384 20
+dw B4:A398 20
+dw B4:A3AC 2
+|
+|partial_level_tab:
+|; 101 words, [i] = i * 0.004 (exponent 1: mantissa 8.19 * i): a partial's level in the reverb chip's input, read by
+|; partial_levels with i = (the partial's factor 0-100 * the tone's factor 0-255) >> 8, at most 99 [F] [E].
+dw B4:A3AE 20
+dw B4:A3C2 20
+dw B4:A3D6 20
+dw B4:A3EA 20
+dw B4:A3FE 20
+dw B4:A412 20
+dw B4:A426 20
+dw B4:A43A 20
+dw B4:A44E 20
+dw B4:A462 20
+dw B4:A476 2
+|; B4:A478: a fourth table of 101 words, [i] = i * 0.16 as a floating word (exponents 1, 2, 3; [100] = 37FFH), **which no
+|; instruction names** [F: no operand has its address; no data read in any run]. 37FFH is the word the power-on image
+|; has in the steps 39H and 79H, the 16-fold volume, which volume_words computes instead of looking up [O: why: the
+|; table of an earlier volume_words].
+dw B4:A478 20
+dw B4:A48C 20
+dw B4:A4A0 20
+dw B4:A4B4 20
+dw B4:A4C8 20
+dw B4:A4DC 20
+dw B4:A4F0 20
+dw B4:A504 20
+dw B4:A518 20
+dw B4:A52C 20
+dw B4:A540 2
+|
+|cho_type_tab:
+|; The chorus types: eight records of 32 bytes [M: owner's manual PDF 73: Chorus 1, Chorus 2, Flanger 1, Flanger 2,
+|; Feedback Chorus, Tremolo, Chorus Tremolo, Dimension]. A record is two blocks of twelve bytes (the tone's first
+|; block of registers, 80H / 90H, and its second, A0H / B0H) and four bytes for the D-registers; the last four bytes
+|; (FFH 00H FFH 00H in all eight) are read by nothing [F]. A block [F: chorus_upper, B4:B767-B7DC]:
+|;   byte 0     the amplitude LFO's rate, to +0 and +1                    (cho_rate_word: + rate - 50)
+|;   byte 1, 2  the two delay LFOs' rates, to +2 and +3                   (the same)
+|;   byte 3     the amplitude LFO's depth, to +4 and +5                   (cho_depth_word: + depth - 50, << 4; 0 = off)
+|;   byte 4, 5  the two delay LFOs' depths, to +6 and +7                  (the same)
+|;   byte 6, 7  the two output gains g1, g2, bit 7 = negative             (chorus_gains_upper / _lower: which of +8 ... +B)
+|;   byte 8-11  +C, +D (the feed into the second block), +E, +F (the two taps' delays), each << 4
+|; Bytes 24-27: D6H, DAH, DDH, DFH of the upper tone / D4H, D8H, DCH, DEH of the lower voices, each << 4 (DAH / D8H the
+|; feedback gain [D: mb87137.md, "Register layout"]). chorus_gains_upper / _lower address the gains as cho_type_tab + 6.
+|; type 1, Chorus 1
+db B4:A542 12
+db B4:A54E 12
+db B4:A55A 8
+|; type 2, Chorus 2
+db B4:A562 12
+db B4:A56E 12
+db B4:A57A 8
+|; type 3, Flanger 1
+db B4:A582 12
+db B4:A58E 12
+db B4:A59A 8
+|; type 4, Flanger 2
+db B4:A5A2 12
+db B4:A5AE 12
+db B4:A5BA 8
+|; type 5, Feedback Chorus
+db B4:A5C2 12
+db B4:A5CE 12
+db B4:A5DA 8
+|; type 6, Tremolo
+db B4:A5E2 12
+db B4:A5EE 12
+db B4:A5FA 8
+|; type 7, Chorus Tremolo
+db B4:A602 12
+db B4:A60E 12
+db B4:A61A 8
+|; type 8, Dimension
+db B4:A622 12
+db B4:A62E 12
+db B4:A63A 8
+|
+|level_tab_265:
+|; 101 words, [i] = i * 0.0265 (0 ... 2.65; exponent 1 up to [37], exponent 2 from [38]). Read by level_word_265 and by
+|; rev_output_levels: the dry levels behind the chorus (1FH, 20H, 5FH, 60H), the reverb's output words (34H, 35H, 74H,
+|; 75H) and the dry gains behind the reverb balance (36H, 76H: index = the gain 0-100 itself) [F] [E]. Once, at
+|; power-on, two readers run past its end into the fill behind it, with the FFH balances engine_init leaves: the fill's
+|; comment [F] [E].
+dw B4:A642 20
+dw B4:A656 20
+dw B4:A66A 20
+dw B4:A67E 20
+dw B4:A692 20
+dw B4:A6A6 20
+dw B4:A6BA 20
+dw B4:A6CE 20
+dw B4:A6E2 20
+dw B4:A6F6 20
+dw B4:A70A 2
+|
+|; fill: FF, 756 bytes B4:A70C-A9FF: behind level_tab_265 (its last word B4:A70A) and in front of structure_setup at
+|; B4:AA00; no operand or table word names an address in it [F]. **But level_tab_265's readers reach it at power-on:**
+|; level_word_265 (B4:B610 / B61A) and rev_output_levels (B4:B68E / B698) index the table with 2 x ((factor x level)
+|; >> 8) doubled by `shl R1,1` in eight bits; with the balances still FFH from engine_init (B6:8323 fills the copies)
+|; the first pass of effects_update computes the index 253 and 255, whose doubled byte wraps to FAH and FEH: they read
+|; the words at A73CH and A740H of bank 4 (level_tab_265 + FAH / + FEH) = FFFFH [F] [E: in all 42 coverage runs (the .wsum); one boot run
+|; with --watch A642-A9FF:r and the three balances: the reads at 0.343 s, balances FFH; the words are computed again
+|; with the patch's balances within 6 ms (cho_bal_upper_now 0.3445 s, cho_bal_lower_now 0.3473 s, rev_bal_now 0.3490
+|; s), and the same run's --fx-log has no word FFFFH sent to the reverb chip]. So this space is read, as FFH, and the
+|; result is discarded: findings O-row "level_tab_265 read beyond its end". Erased space otherwise [O: why:
+|; why the code begins at a round address].
+fill B4:A70C 756
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; structure_setup  (B4:AA00)  a new key mode or structure: every voice silenced, then the LA32's pairing of partials and what follows from it
+|;   In       tmp_key_mode, tmp_upper_structure, tmp_lower_structure (the temporary area); voice_partials_ptr = the
+|;            row of voice_partials in force until now; bank 4 selected (the caller's: L:2800)
+|;   Out      all 16 voices silent and their ramps arrived (voice_busy = 0 for all); voices_sounding = 0000H; key_mode_now = the
+|;            key mode; structure_upper_now / structure_lower_now = the structure of the upper / the lower voices (in the modes Whole and
+|;            Whole-S both are the upper tone's); tone_ring_bits = the row number: bit 0 / 1 = the upper / lower
+|;            structure has ring modulation; voice_partials_ptr, partial_voice_ptr -> that row; the LA32's control
+|;            registers 1C0, 1C1 = la32_pair_tab[row]; smooth_group_swap = smooth_swap_tab[row]; la32_ctrl_lo[2 * n]
+|;            preset for all 32 partial numbers n; interrupts on
+|;   Changes  AX, BC, DE, R4-R7, VP, UP, UF, cur_voice (= 16), cur_partial (= 1); what partial_ctrl_set stores
+|;            (partial_ctrl_lo / _hi, pcm_wave_lo / _hi of the four partials: the last three wrong for a PCM
+|;            partial, findings O7)
+|;   Calls    voice_silence (16 times), partial_ctrl_set (four times)
+|;   Callers  L:6294, L:62AC, L:62C9
+|;   Runs     all 42, every instruction [E]
+|;   Notes    The callers pass nothing and take nothing back: effects_update calls it when tmp_key_mode differs
+|;            from key_mode_now, tmp_upper_structure from structure_upper_now, or the lower voices' structure from structure_lower_now [F].
+|;            The order is the point: first every voice down (voice_silence with R5 = 00H, R4 = FFH: both ramps of
+|;            both partials to 0 at speed 127) and the wait for the LA32 to report all 64 arrivals (la32_int clears
+|;            the bits of voice_busy), and only then the control registers: the pairing of partial slots (which
+|;            slot takes its reset from which, la32_registers.md "Bus interface") changes while nothing sounds.
+|;            **The wait has no limit:** it needs la32_int, i.e. interrupts on (the `ei` at the entry) and an LA32
+|;            that answers. [E: cycle mode, four calls of the run in docs/firmware.md "The effect chips"] 1.74-1.86 ms without the interrupts served inside, 8.9-9.6 ms with them: the wait is
+|;            the larger part.
+|;            la32_pair_tab against the bench [D: la32_registers.md, the table of 1C0 / 1C1 by structures]: row 0
+|;            55H / E1H (no ring), rows 1 and 2 75H / F1H (one tone with ring), row 3 55H / C1H (both): equal.
+|;            The CTRL low byte of each of the four partials comes from partial_ctrl_set (R4), is kept in R6 / R7
+|;            (upper) and UPL / UPH (lower) and stored per partial number through VP. Two slips, neither audible:
+|;            (1) B4:AAF1 takes R5 where R4 is meant (findings O10); (2) **VP is not loaded again behind the 16
+|;            calls of voice_silence**, each of which advances it by 2: the two loops walk the 32 bytes *behind*
+|;            the old row, i.e. the next row of voice_partials, or the first row of partial_voice when the old row
+|;            was 3 (findings O29). Every row of both tables is a permutation of 0-31, so all 32 cells are written
+|;            either way, some with another partial's byte; voice_start writes the right byte before a note
+|;            reads it (the argument of O10).
+|structure_setup:
+code B4:AA00 1	; the wait below needs la32_int [F]
+code B4:AA01 4 op1={voices_sounding}	; no voice sounds
+code B4:AA05 3 op1={cur_voice}
+code B4:AA08 4 op2={voice_partials_ptr}	; VP -> the row in force until now: the partial numbers voice_silence must take ...
+code B4:AA0C 2
+code B4:AA0E 4 op2={voice_partials_ptr_h}
+code B4:AA12 2
+|
+|B4_AA14:
+code B4:AA14 3	; ... R5 = 00H: file 2 down to 0; R4 = FFH: fastest
+code B4:AA17 3 op1={voice_silence}	; advances VP by 2
+code B4:AA1A 2 op1={cur_voice}
+code B4:AA1C 4 op1={cur_voice}	; 16 voices: VP now stands 32 bytes behind the row (findings O29)
+|
+|B4_AA20:
+code B4:AA20 2
+code B4:AA22 2
+|
+|B4_AA24:
+code B4:AA24 4 op2={W_CCFF}	; voice_busy[15 ... 0] ...
+code B4:AA28 2
+code B4:AA2A 2
+code B4:AA2C 2	; ... until every ramp has arrived: la32_int clears the bits. No limit [F]
+code B4:AA2E 4 op2={tmp_key_mode}
+code B4:AA32 4 op1={key_mode_now}
+code B4:AA36 4 op2={tmp_upper_structure}
+code B4:AA3A 4 op1={structure_upper_now}
+code B4:AA3E 1	; B = the upper structure
+code B4:AA3F 4 op2={key_mode_now}
+code B4:AA43 2	; key mode 0 or 4 (Whole, Whole-S): all 16 voices play the upper tone ...
+code B4:AA45 2
+code B4:AA47 4 op2={tmp_lower_structure}
+code B4:AA4B 2	; ... else the lower voices have the lower structure
+|
+|B4_AA4D:
+code B4:AA4D 4 op2={tmp_upper_structure}
+|
+|B4_AA51:
+code B4:AA51 4 op1={structure_lower_now}
+code B4:AA55 4 op2={structure_bits}	; bit 2 = the structure has ring modulation (partial 2 is the ring slot) [F: irom.asm, structure_bits]
+code B4:AA59 2
+code B4:AA5B 4 op2={structure_bits}
+code B4:AA5F 2	; bit 1 = the lower voices' structure has it
+code B4:AA61 2
+code B4:AA63 2	; bit 0 = the upper one
+code B4:AA65 2
+code B4:AA67 4 op1={tone_ring_bits}	; the row of voice_partials / partial_voice, 0-3
+code B4:AA6B 2
+code B4:AA6D 2
+code B4:AA6F 1
+code B4:AA70 2	; 32 bytes per row
+code B4:AA72 2
+code B4:AA74 3 op2={voice_partials}
+code B4:AA77 2
+code B4:AA79 2
+code B4:AA7B 4 op1={voice_partials_ptr_h}
+code B4:AA7F 1
+code B4:AA80 4 op1={voice_partials_ptr}
+code B4:AA84 3 op2={partial_voice}
+code B4:AA87 2
+code B4:AA89 4 op1={partial_voice_ptr_h}
+code B4:AA8D 1
+code B4:AA8E 4 op1={partial_voice_ptr}
+code B4:AA92 4 op2={la32_pair_tab}	; B = 2 * row
+code B4:AA96 4 op1={LA32_E700}	; LA32 control 1C0 [D: la32_registers.md]
+code B4:AA9A 4 op2={la32_pair_tab+1}
+code B4:AA9E 4 op1={LA32_E701}	; 1C1
+code B4:AAA2 2
+code B4:AAA4 4 op2={smooth_swap_tab}
+code B4:AAA8 4 op1={smooth_group_swap}
+code B4:AAAC 3 op2={tmp_upper_p1}
+code B4:AAAF 3 op1={cur_partial}
+code B4:AAB2 2	; the upper tone
+code B4:AAB4 3 op1={partial_ctrl_set}
+code B4:AAB7 2	; R6 / R7 = the CTRL low byte of upper partial 1 / 2
+code B4:AAB9 2 op1={cur_partial}
+code B4:AABB 3 op2={tmp_upper_p2}
+code B4:AABE 3 op1={partial_ctrl_set}
+code B4:AAC1 2
+code B4:AAC3 2
+|
+|B4_AAC5:
+code B4:AAC5 2	; a partial number: from the bytes behind the old row, not from the new row (O29) ...
+code B4:AAC7 1
+code B4:AAC8 2
+code B4:AACA 1
+code B4:AACB 4 op1={la32_ctrl_lo}	; ... la32_ctrl_lo[2 * number] = partial 1's byte, the next number partial 2's; eight voices
+code B4:AACF 1
+code B4:AAD0 2
+code B4:AAD2 1
+code B4:AAD3 2
+code B4:AAD5 1
+code B4:AAD6 4 op1={la32_ctrl_lo}
+code B4:AADA 1
+code B4:AADB 2
+code B4:AADD 2	; the lower tone
+code B4:AADF 3 op2={tmp_lower_p1}
+code B4:AAE2 2 op1={cur_partial}
+code B4:AAE4 3 op1={partial_ctrl_set}
+code B4:AAE7 2
+code B4:AAE9 3 op2={tmp_lower_p2}
+code B4:AAEC 2 op1={cur_partial}
+code B4:AAEE 3 op1={partial_ctrl_set}
+code B4:AAF1 2	; R5 where R4 is meant: findings O10
+code B4:AAF3 4 op2={key_mode_now}
+code B4:AAF7 2
+code B4:AAF9 2	; Whole modes: voices 8-15 get the upper tone's bytes again
+code B4:AAFB 2
+|
+|B4_AAFD:
+code B4:AAFD 2
+|
+|B4_AAFF:
+code B4:AAFF 2
+code B4:AB01 1
+code B4:AB02 2
+code B4:AB04 1
+code B4:AB05 4 op1={la32_ctrl_lo}
+code B4:AB09 1
+code B4:AB0A 2
+code B4:AB0C 1
+code B4:AB0D 2
+code B4:AB0F 1
+code B4:AB10 4 op1={la32_ctrl_lo}
+code B4:AB14 1
+code B4:AB15 2
+code B4:AB17 1
+|
+|la32_pair_tab:
+|; The LA32's control registers 1C0 and 1C1 per row of voice_partials (row = tone_ring_bits: bit 0 the upper
+|; structure has ring modulation, bit 1 the lower): la32_pair_tab[2 * row] -> E700 (B4:AA92, AA96), la32_pair_tab+1[2 * row]
+|; -> E701 (B4:AA9A, AA9E) [F] [E: all runs]. The three settings are the ones measured on the chip [D: la32_registers.md,
+|; "Bus interface": 55 / E1 slot v + 8 takes its reset from slot v; 75 / F1 the two halves of the 32 slots differ;
+|; 55 / C1 slot v + 1 takes it]. The mask ROM has these twelve bytes (with smooth_swap_tab) at L:0080, read by
+|; nothing (irom.asm).
+db B4:AB18 2	; row 0: no ring modulation
+db B4:AB1A 2	; row 1: the upper tone
+db B4:AB1C 2	; row 2: the lower tone
+db B4:AB1E 2	; row 3: both
+|
+|smooth_swap_tab:
+|; smooth_group_swap per row (B4:AAA4): 20H in row 2, the one row that puts the upper voices into the LA32's partial
+|; numbers 16-31 [F: irom.asm, voice_partials; d550.inc, smooth_group_swap]
+db B4:AB20 4
+|
+|rev_work_image:
+|; rigid: 512 bytes that are copied to RAM as one block (the two MOVBK at B4:ADE8 and B4:ADEA: 256 bytes each, from AB24 to DC00)
+|; The reverb work area as reverb_init fills it: 128 first words (B4:AB24, -> rev_word1) and 128 second words
+|; (B4:AC24, -> rev_word2), low byte first, index 2 * step. Format: the word as it goes to the port without bit 14
+|; and the parity, i.e. word 1 = the step's 14-bit address, word 2 = bits 13-12 exponent, 11-0 mantissa [D:
+|; mb87126.md, "Register writes"]; bit 15 = the mark, clear in all 256 (checked by a script): reverb_init sends every
+|; step. Content [F: a comparison of the bytes by a script]:
+|;   - on the steps a reverb type's record owns (the step lists L:6078 and L:609F: 39 first words, 55 second words):
+|;     the silent record B4:A228 (the 17th of the table B4:9668, loaded between two types by L:6171), but for one
+|;     first word (step 01H);
+|;   - the first words of the other 89 steps: zero (24) or a small number (65): the cells of the dry path, which no
+|;     code of the EPROM ever writes again [E: the runs' writers of rev_word1: L:60FB / L:6100 only];
+|;   - the second words of the EQ's 44 steps (eq_hi_upper_steps ... below): zero but the four gain words (steps 23H,
+|;     33H, 68H, 7CH);
+|;   - fourteen second words on steps that neither list names (01H, 10H, 20H, 30H, 36H, 37H, 39H, 41H, 50H, 5FH, 70H,
+|;     76H, 77H, 79H): levels and volume, which the parameter code (bank 4 from B4:B0F9) replaces at the first patch
+|;     [F: first level].
+|; Step 00H's four bytes (the first two of B4:AB24 and of B4:AC24) are 0: the first becomes rev_sent = 00H, "something is
+|; marked".
+db B4:AB24 16
+db B4:AB34 16
+db B4:AB44 16
+db B4:AB54 16
+db B4:AB64 16
+db B4:AB74 16
+db B4:AB84 16
+db B4:AB94 16
+db B4:ABA4 16
+db B4:ABB4 16
+db B4:ABC4 16
+db B4:ABD4 16
+db B4:ABE4 16
+db B4:ABF4 16
+db B4:AC04 16
+db B4:AC14 16
+db B4:AC24 16
+db B4:AC34 16
+db B4:AC44 16
+db B4:AC54 16
+db B4:AC64 16
+db B4:AC74 16
+db B4:AC84 16
+db B4:AC94 16
+db B4:ACA4 16
+db B4:ACB4 16
+db B4:ACC4 16
+db B4:ACD4 16
+db B4:ACE4 16
+db B4:ACF4 16
+db B4:AD04 16
+db B4:AD14 16
+|; end rigid
+|
+|cho_work_image:
+|; rigid: 176 bytes that are copied to RAM as one block (MOVBK at B4:AF3D: 176 bytes from AD24 to DE00)
+|; The chorus work area as chorus_init fills it: 84 words, low byte first, index 2 * i (i = 00H-3FH: registers
+|; 80H-BFH, 40H-4FH: D0H-DFH, 50H / 51H: C0H / C1H, 52H / 53H: C4H / C5H), twelve bits each, bit 15 = the mark, clear
+|; in all: every register is written at power-on. Behind them eight bytes of 0: DEA8-DEAE unused, the last is
+|; cho_sent = 00H. By mb87137.md's "Register layout" [D]: blocks 80H and 90H: the delay LFO rates (+2 / +3), depths
+|; (+6 / +7), wet gains (80H: +8 / +9; 90H: +A / +B), feeds (+C / +D) and taps (+E / +F); blocks A0H and B0H: the
+|; gains (A0H: +8 / +9; B0H: +A / +B) and taps; D4H, D6H, DCH, DDH; every other register 0. The patch restored at
+|; power-on replaces them 0.1 s later.
+db B4:AD24 16
+db B4:AD34 16
+db B4:AD44 16
+db B4:AD54 16
+db B4:AD64 16
+db B4:AD74 16
+db B4:AD84 16
+db B4:AD94 16
+db B4:ADA4 16
+db B4:ADB4 16
+db B4:ADC4 16
+|; end rigid
+|
+|; One byte, 56H (`ret`), behind the tables: no instruction and no data read reaches it [E: no run] [F: make
+|; fw-scan]. The same byte stands behind parity_count (B4:AF34) and behind chorus_write (B4:B06C): the last byte of
+|; what look like three pieces of the source (tables, reverb, chorus) [O: why: an assembler or linker habit of the time].
+db B4:ADD4 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; reverb_init  (B4:ADD5)  power-on: the reverb chip's work area filled, its configuration word sent with INCK low, then its whole program
+|;   In       interrupts off or on (it begins with `di`); fCLK = 1.5 MHz at its only call; P0.3 = 1 (ports_init);
+|;            the gate array and the reverb chip out of reset
+|;   Out      A = 00H: done; FFH: the configuration word was answered with "again" 256 times (devices_init keeps it
+|;            in reverb_error). rev_word1 / rev_word2 = rev_work_image (512 bytes). On the good way: every step
+|;            01H-7FH sent, rev_sent = FFH, **interrupts on** (reverb_update enables them). On the error way:
+|;            nothing but the configuration word sent, rev_sent = 00H, interrupts still off, the request of INTE1
+|;            dropped. LA32 control 1C2 = 1C3 = 00H. ga_status = what ga_int has collected since B4:AE07
+|;   Changes  AX, BC, DE, HL, R4-R7 (reverb_update)
+|;   Calls    reverb_null_word (three times), reverb_update
+|;   Callers  L:27F9
+|;   Runs     all 42 [E]. B4:AE4F-AE5E (the 256th "again") in the run fxrev only: the board model answers so only when
+|;            told to (--ga-fx-resend); the same run takes the way back from B4:AE35 to B4:AE09 255 times
+|;   Notes    The sequence, with the times of one start in cycle mode from reset [E: docs/firmware.md, "The effect
+|;            chips", has the list]: 73.5 ms the LA32's 1C2 and 1C3 = 0 [O: why: the place: the LA32 feeds the reverb
+|;            chip, and engine_init writes both again 121 ms later]; the image; three words of zeros without an
+|;            answer (reverb_null_word); 256 turns of delay; the status read and F800 written (below); **P0.3
+|;            low = the reverb chip's INCK** [S: service notes p. 13, the line followed; p. 6 "Data latch clock
+|;            input for initialization"]; the word 00H, 80H, FEH, FFH, 7FH = step 00H, word 1 = FE80H, word 2 =
+|;            7FFFH (23 ones: odd, as every word, parity_count); 256 turns; **the wait for P2.2 low without a
+|;            limit** (the pin is the gate array's INT2; interrupts are off, so the edge only sets EXIF1); the
+|;            status: bit 0 = "again" -> the word once more, at most 255 times; then the wait for bit 1 = 0
+|;            without a limit; F800 written; P0.3 high; 64 turns; the program (reverb_update: 127 words).
+|;            What the chip does with the configuration word [D: mb87126.md, "Configuration word": without it the
+|;            frame is 129 / 128 of the normal one and the output buses are dead; with P0.3 high the same five
+|;            writes do nothing].
+|;            **The writes of F800 with a value that means nothing** (B4:ADFD, AE3F, AE53: the status byte just
+|;            read) stand behind every read of the status here and behind every answer in reverb_update: the
+|;            write itself does something in the gate array [D: docs/firmware.md row R7: a write of F800 clears the status bits and leaves INT2 low; the
+|;            reverb chip's pin 23 ERCL, "Busy reset
+|;            input" by the service notes p. 6; a bench test, docs/firmware.md row R7].
+|;            **The status is read 2.9 ms after the word** (256 turns at 1.5 MHz [E: cycle mode]): an answer
+|;            that is a pulse or a level shorter than that would never be seen here. The gate array holds it until
+|;            F9BF is read [D: docs/system.md 4.1], and so does the emulator: the read at
+|;            B4:AE31 gets 02H and takes the report, the read at B4:AE38 gets 00H
+|;            [E: run boot, cycle mode]; the loop for "again" works without any further option [E: run fxrev,
+|;            --ga-fx-resend 4-259: 256 configuration words].
+|;            `mov ga_status,A` at B4:AE07 clears bit 2 (the end of an LCD send, an event flag [D]) with the two
+|;            reverb bits. The first ga_int after reverb_update's `ei` (the configuration word's request, still
+|;            waiting in EXIF1) reads 00H: the set-up's own read took that report [E: run boot, cycle mode, 35 us
+|;            after the `ei`]; bit 2 comes back with the first LCD send after it (lcd_init's, whose report waits
+|;            with interrupts off until the `ei` at L:2109) [E: run boot]. On the error way that request is cleared
+|;            (`clr1 EXIC1.7`) and bit 2 stays 0 until the next report of the gate array.
+|reverb_init:
+code B4:ADD5 1	; until reverb_update's `ei`: the answers are polled
+code B4:ADD6 2
+code B4:ADD8 4 op1={LA32_E702}	; LA32 control 1C2 = 00H, 1C3 = 00H
+code B4:ADDC 4 op1={LA32_E703}
+code B4:ADE0 3 op2={rev_word1}
+code B4:ADE3 3 op2={rev_work_image}
+code B4:ADE6 2	; C = 0 = 256 bytes, and C = 0 again behind the MOVBK ...
+code B4:ADE8 2
+code B4:ADEA 2	; ... so the second moves 256 more: 512 bytes, rev_word1 and rev_word2 [F]
+code B4:ADEC 3 op1={reverb_null_word}
+code B4:ADEF 3 op1={reverb_null_word}
+code B4:ADF2 3 op1={reverb_null_word}
+code B4:ADF5 2
+|
+|B4_ADF7:
+code B4:ADF7 2	; 256 turns: 2.9 ms at 1.5 MHz [E: cycle mode]
+code B4:ADF9 4 op2={GA_F9BF}	; the status read and dropped ...
+code B4:ADFD 4 op1={REV_F800}	; ... into F800: the write counts, not the value [D: header]
+code B4:AE01 2	; the reverb chip's INCK low [S]
+code B4:AE03 2	; the count of tries
+code B4:AE05 2
+code B4:AE07 2 op1={ga_status}	; A = 0: bit 2 (the end of an LCD send) goes with the reverb's bits
+|
+|B4_AE09:
+code B4:AE09 2
+code B4:AE0B 4 op1={REV_F800}	; the configuration word: step 00H ...
+code B4:AE0F 2
+code B4:AE11 4 op1={REV_F801}	; ... word 1 = FE80H ...
+code B4:AE15 2
+code B4:AE17 4 op1={REV_F802}
+code B4:AE1B 2
+code B4:AE1D 4 op1={REV_F803}
+code B4:AE21 2
+code B4:AE23 4 op1={REV_F804}	; ... word 2 = 7FFFH; this write starts the transfer
+code B4:AE27 2
+|
+|B4_AE29:
+code B4:AE29 2
+|
+|B4_AE2B:
+code B4:AE2B 3	; the INTE1 pin = the gate array's INT2, as a port bit [M: NEC manual PDF 46]: wait for low. No limit [F]
+code B4:AE2E 1
+code B4:AE2F 2	; the 256th try: give up
+code B4:AE31 4 op2={GA_F9BF}
+code B4:AE35 3	; "again": the reverb chip's parity error [S: service notes p. 6, BUSY]
+|
+|B4_AE38:
+code B4:AE38 4 op2={GA_F9BF}
+code B4:AE3C 3	; wait while bit 1 is set. No limit [F]
+code B4:AE3F 4 op1={REV_F800}
+code B4:AE43 2	; INCK high: 3.1 ms after it fell [E: cycle mode]
+code B4:AE45 2
+|
+|B4_AE47:
+code B4:AE47 2
+code B4:AE49 3 op1={reverb_update}	; rev_sent = 00H from the image: all 127 steps; interrupts on from here
+code B4:AE4C 2
+code B4:AE4E 1
+|
+|B4_AE4F:
+code B4:AE4F 4 op2={GA_F9BF}
+code B4:AE53 4 op1={REV_F800}
+code B4:AE57 2
+code B4:AE59 3	; the request the word left in EXIF1 dropped: no ga_int for it
+code B4:AE5C 2
+code B4:AE5E 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; reverb_null_word  (B4:AE5F)  a word of five zeros to the reverb port, without waiting for its answer
+|;   In       -
+|;   Out      F800-F804 = 00H; C = 0, A = 00H; about 0.8 ms have passed (64 turns of `dbnz` at 1.5 MHz)
+|;   Changes  A, C
+|;   Callers  B4:ADEC, B4:ADEF, B4:ADF2
+|;   Runs     all 42, every instruction [E]
+|;   Notes    Step 00H, word 1 = 0000H, word 2 = 0000H: bit 14 of word 2 clear and an even number of ones, where
+|;            every other word has bit 14 set and an odd number (parity_count). On the instrument each of the
+|;            three gets the answer "again" [D: mb87126.md, "Configuration word": "Three program words of the
+|;            replay get a resend request (F9BF bit 0) each time: the three all-zero words"], which nobody reads:
+|;            the status is read once behind the three and dropped (B4:ADF9). What the three are for [O: why: three
+|;            words with wrong parity to bring the port's receiver and the chip's error output into a known state
+|;            before the configuration word; a bench test would be the set-up without them]. The spacing, 834 us
+|;            from word to word [E: cycle mode], is the only place where the firmware writes a word without having
+|;            seen the answer to the one before: **the port must take a word 0.83 ms after the last one's F804,
+|;            answered or not.**
+|reverb_null_word:
+code B4:AE5F 2
+code B4:AE61 4 op1={REV_F800}
+code B4:AE65 4 op1={REV_F801}
+code B4:AE69 4 op1={REV_F802}
+code B4:AE6D 4 op1={REV_F803}
+code B4:AE71 4 op1={REV_F804}
+code B4:AE75 2	; 64 turns: 0.78 ms at 1.5 MHz
+|
+|B4_AE77:
+code B4:AE77 2
+code B4:AE79 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; reverb_update  (B4:AE7A)  send every word of the reverb work area that is marked "to send", one step after the other, waiting for the port's answer to each
+|;   In       rev_sent = 00H: something is marked (else nothing is done but `set1 P0.3`); rev_word1[2 * step],
+|;            rev_word2[2 * step] for the steps 01H-7FH: bit 7 of the high byte clear = to send; interrupts as
+|;            the caller has them (they are enabled inside); ga_int in place
+|;   Out      for every step with a mark clear: both marks set, then F800 = step, F801 / F802 = word 1 (14 bits),
+|;            F803 / F804 = word 2 (bits 13-0, bit 14 = 1, bit 15 = the parity), in this order, and the answer
+|;            waited for; rev_sent = FFH; A = FFH; P0.3 = 1; ga_status.0 / .1 clear; interrupts on (if it sent)
+|;   Changes  AX, BC, R4-R7
+|;   Calls    parity_count (five times per word)
+|;   Callers  B4:AE49, L:6591
+|;   Runs     all 42 [E]. B4:AF0D-AF11 (the answer "again") in the run fxagain only: the board model gives it only when
+|;            told to (--ga-fx-resend)
+|;   Notes    The work area is the truth and the chip a copy: the parameter code (bank 4 from B4:B0F9, L:60D6-6276)
+|;            stores a word with bit 7 of its high byte clear and then clears rev_sent; this routine, the main
+|;            loop's call L:6591 in every pass, sends what is marked. So a word changed twice between two passes is
+|;            sent once, **and the whole of what is marked goes out inside one call: the main loop stands in
+|;            B4:AF03 for every word** (71 steps for a reverb type's record, 127 at power-on).
+|;            Per word [F]: (1) ga_status.0 / .1 cleared under `di` (ga_int ORs into the same byte; bit 2, the
+|;            LCD's, must survive); (2) F800 = step, **for every step, marked or not: a call that scans writes all 127 step
+|;            numbers, with data only behind those it sends**; (3) under `di`: both marks read, and set if either is clear, the four bytes copied to
+|;            R4-R7; (4) F801, F802, F803, F804; (5) B4:AF03: wait for ga_status.1 ("go on") or ga_status.0
+|;            ("again"), bit 1 first, **without a limit**: no answer, no return, with interrupts on and every
+|;            handler running; (6) F800 written with the byte just sent (as reverb_init: the write, not the value).
+|;            The parity: C counts the bytes with an odd number of ones over the step and the four data bytes
+|;            (bit 7 of the last still 0); bit 0 of the count, inverted, becomes bit 15: **the five bytes together
+|;            always have an odd number of ones** [F] [D: mb87126.md "Register writes": 737 of 740 words of a log;
+|;            the other three are reverb_null_word's].
+|;            **The answer "again" does not send the word again** (findings B8): B4:AF0D jumps back to B4:AE87
+|;            with the same step, whose two marks were set in (3) before the first try; the scan finds nothing
+|;            to send and goes on with the next step [F] [E: run fxagain: the effect log has the same words as
+|;            without the answer]. The word the chip refused stays unsent until a parameter change stores it anew.
+|;            (reverb_init's own loop for the configuration word does repeat it.)
+|;            Who can meet whom: every writer of the work area and of rev_sent is main code, as this routine is
+|;            [E: no access from a handler in any run, build/fw-cov/*.wsum]; the `di` around (3) and around the
+|;            store of FFH guards nothing that exists [O: why: a send from the handler in an earlier design]. The one
+|;            `di` that is needed is (1). A word stored by a writer between two calls is safe: the writer runs to
+|;            its end before the next call.
+|;            Times [E: cycle mode, docs/firmware.md "The effect chips"]: 15 us when nothing is marked; a scan 8.3 ms
+|;            (127 steps of 55 us, the interrupts of that time included); per word sent 123 us more of the
+|;            firmware's own at 6 MHz plus the port's answer (the next frame start + 25.5 us: 29-60 us after F804,
+|;            measured [D]; the board model has it); 127 words at power-on in 104 ms (1.5 MHz,
+|;            0.76 ms per word); the 71 words of a reverb type in a pass of 33-35 ms [E].
+|;            The entry B4:AE7A is named by the stub E:1FFD of the EPROM's low image (the chip test; O16).
+|reverb_update:
+code B4:AE7A 2	; INCK high: it is anyway; at every call
+code B4:AE7C 4 op2={rev_sent}
+code B4:AE80 2
+code B4:AE82 2	; 00H: something is marked
+code B4:AE84 1
+|
+|B4_AE85:
+code B4:AE85 2	; B = the step, 01H-7FH: step 00H has no word (its four bytes are rev_sent and three unused ones)
+|
+|B4_AE87:
+code B4:AE87 2	; C = the count of bytes with an odd number of ones
+code B4:AE89 2
+code B4:AE8B 1	; ga_int ORs into ga_status: read, AND and store must not be split
+code B4:AE8C 2 op2={ga_status}	; both answers cleared, bit 2 (the LCD's) kept
+code B4:AE8E 2 op1={ga_status}
+code B4:AE90 1
+code B4:AE91 1
+code B4:AE92 4 op1={REV_F800}	; the step number: written for every step, with data behind it only if a mark is clear
+code B4:AE96 3 op1={parity_count}
+code B4:AE99 2	; B = 2 * step: the index of the two words
+code B4:AE9B 1
+code B4:AE9C 4 op2={rev_word1_h}
+code B4:AEA0 2
+code B4:AEA2 2	; word 1 is marked "to send"
+code B4:AEA4 1
+code B4:AEA5 4 op2={rev_word2_h}
+code B4:AEA9 2
+code B4:AEAB 2	; word 2 is
+code B4:AEAD 1
+code B4:AEAE 2
+code B4:AEB0 2	; neither: next step
+|
+|B4_AEB2:
+code B4:AEB2 2
+code B4:AEB4 2
+code B4:AEB6 4 op1={rev_word1_h}	; the mark set: "sent", before it is sent (findings B8)
+code B4:AEBA 4 op2={rev_word2_h}
+|
+|B4_AEBE:
+code B4:AEBE 2
+code B4:AEC0 2
+code B4:AEC2 4 op1={rev_word2_h}	; the same for word 2
+code B4:AEC6 4 op2={rev_word1}
+code B4:AECA 2
+code B4:AECC 4 op2={rev_word2}
+code B4:AED0 2
+code B4:AED2 1
+code B4:AED3 1
+code B4:AED4 4 op1={REV_F801}
+code B4:AED8 3 op1={parity_count}
+code B4:AEDB 1
+code B4:AEDC 2	; word 1 has 14 bits; the mark goes
+code B4:AEDE 4 op1={REV_F802}
+code B4:AEE2 3 op1={parity_count}
+code B4:AEE5 1
+code B4:AEE6 4 op1={REV_F803}
+code B4:AEEA 3 op1={parity_count}
+code B4:AEED 1
+code B4:AEEE 2
+code B4:AEF0 2	; bit 14 of word 2 is always 1 ...
+code B4:AEF2 2	; ... bit 15 is the parity, made below
+code B4:AEF4 2
+code B4:AEF6 3 op1={parity_count}
+code B4:AEF9 2	; CY = the count is odd ...
+code B4:AEFB 1
+code B4:AEFC 1	; ... bit 15 = 1 if it is even: the five bytes have an odd number of ones
+code B4:AEFD 2
+code B4:AEFF 4 op1={REV_F804}	; the write that starts the transfer
+|
+|B4_AF03:
+code B4:AF03 4 op1={ga_status}	; "go on", as ga_int collected it. The wait has no limit [F]
+code B4:AF07 4 op1={ga_status}	; "again"
+code B4:AF0B 2
+|
+|B4_AF0D:
+code B4:AF0D 4 op1={REV_F800}	; the write behind an answer (A = the byte just sent) ...
+code B4:AF11 3	; ... and the same step again: **its marks are set, so nothing is sent** (findings B8)
+|
+|B4_AF14:
+code B4:AF14 4 op1={REV_F800}	; the write behind an answer
+|
+|B4_AF18:
+code B4:AF18 1
+code B4:AF19 1
+code B4:AF1A 2
+code B4:AF1C 2
+code B4:AF1E 3
+|
+|B4_AF21:
+code B4:AF21 1
+code B4:AF22 2
+code B4:AF24 4 op1={rev_sent}	; FFH: nothing is marked
+code B4:AF28 1
+code B4:AF29 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; parity_count  (B4:AF2A)  C = C + 1 if A has an odd number of ones
+|;   In       A = a byte about to be written to the reverb port; C = the count so far
+|;   Out      C; CY
+|;   Changes  flags
+|;   Callers  B4:AE96, B4:AED8, B4:AEE2, B4:AEEA, B4:AEF6
+|;   Runs     all 42, every instruction [E]
+|;   Notes    `or A,A` sets P/V = 1 for an even number of ones [M: NEC manual PDF 65: "When the number of 1 bits of
+|;            the operation result is even during logical operation instruction execution, the parity/overflow
+|;            flag (P/V) is set to (1); when odd, the flag is reset to (0)"]; the flag is copied to CY through PSWL.2, inverted and added. The caller takes bit 0
+|;            of the count over five bytes. `xch A,C` twice because ADDC works on A only.
+|parity_count:
+code B4:AF2A 2
+code B4:AF2C 2	; P/V: 1 = an even number of ones
+code B4:AF2E 1
+code B4:AF2F 1
+code B4:AF30 2
+code B4:AF32 1
+code B4:AF33 1
+|
+|; One byte, 56H (`ret`), that nothing reaches: see behind cho_work_image [E: no run]
+db B4:AF34 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; chorus_init  (B4:AF35)  power-on: the chorus chip's work area filled and all 84 registers written
+|;   In       fCLK = 6 MHz, interrupts on at its only call (devices_init, behind engine_init)
+|;   Out      cho_word = cho_work_image (176 bytes); A = 00H: all written, cho_sent = FFH; A = FFH: the chip stayed
+|;            busy (chorus_write gave up), cho_sent = 00H (devices_init keeps A in chorus_error)
+|;   Changes  AX, BC, DE, HL, R4-R6
+|;   Calls    chorus_update
+|;   Callers  L:27EC
+|;   Runs     all 42, every instruction [E]
+|;   Notes    [E: cycle mode] 9.9 ms, 200.4-210.3 ms after reset: 84 registers of three
+|;            writes each. The `ret`
+|;            behind the call could have been a jump [F].
+|chorus_init:
+code B4:AF35 3 op2={cho_word}
+code B4:AF38 3 op2={cho_work_image}
+code B4:AF3B 2	; 176 bytes
+code B4:AF3D 2
+code B4:AF3F 3 op1={chorus_update}
+code B4:AF42 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; chorus_update  (B4:AF43)  send every word of the chorus work area that is marked "to send": register number, high byte, low byte
+|;   In       cho_sent = 00H: something is marked (else nothing is done); cho_word[2 * i], i = 0-83: bit 7 of the
+|;            high byte clear = to send
+|;   Out      A = 00H: every marked word written (chorus_write), its mark set, cho_sent = FFH; A = FFH: chorus_write
+|;            gave up on one word; **that word's mark is set all the same**, the words behind it stay marked,
+|;            cho_sent stays 00H
+|;   Changes  AX, BC, R4-R6
+|;   Calls    chorus_write
+|;   Callers  B4:AF3F, L:6594
+|;   Runs     all 42 [E]. The four returns with FFH, B4:AF7B, B4:AFB2, B4:AFE9 and B4:B020, in the run fxcho only: the
+|;            board model's chorus is busy only when told to be (--chorus-busy)
+|;   Notes    Four loops of one form over the work area, in this order [F]:
+|;              i = 00H-3FH  registers 80H-BFH  (`or B,#80H`): the four blocks of sixteen of the two tones
+|;              i = 40H-4FH  registers D0H-DFH  (`add B,#90H`)
+|;              i = 50H, 51H registers C0H, C1H (`add B,#70H`)
+|;              i = 52H, 53H registers C4H, C5H (`add B,#72H`)
+|;            so the 84 registers the firmware ever writes are 80H-C1H, C4H, C5H, D0H-DFH [D: mb87137.md, "CPU
+|;            interface": "A patch load writes 80-C1, C4/C5 and D0-DF"]; C2H, C3H, C6H-CFH have no word in the work
+|;            area. Per word: under `di` the high byte read, the mark set, the low byte read; the value goes out
+|;            as it was before the mark (bit 7 = 0, the value's bits 11-8 in the low half).
+|;            **The mark is set before the word is sent**, so a word chorus_write gives up on is never sent by
+|;            a later call (findings S7; the same order as reverb_update's, findings B8). The main loop's caller
+|;            drops A; only the set-up's FFH is kept.
+|;            The `di` / `ei` pairs guard nothing: writers and this routine are main code [E: build/fw-cov/*.wsum].
+|;            [E: cycle mode] 13 us when nothing is marked; 7.2 ms without the interrupts served inside for all 84.
+|;            The entry B4:AF43 is named by the stub E:1FFA of the EPROM's low image (the chip test; O16).
+|chorus_update:
+code B4:AF43 4 op2={cho_sent}
+code B4:AF47 2
+code B4:AF49 2	; 00H: something is marked
+code B4:AF4B 1
+|
+|B4_AF4C:
+code B4:AF4C 2	; 64 words from index 00H: registers 80H-BFH
+code B4:AF4E 2
+|
+|B4_AF50:
+code B4:AF50 2
+code B4:AF52 4 op2={cho_word_h}
+code B4:AF56 2
+code B4:AF58 2	; marked "to send"
+code B4:AF5A 2
+code B4:AF5C 2
+|
+|B4_AF5E:
+code B4:AF5E 2
+code B4:AF60 1
+code B4:AF61 2
+code B4:AF63 4 op1={cho_word_h}	; the mark set before the word is sent (findings S7)
+code B4:AF67 4 op2={cho_word}
+code B4:AF6B 1
+code B4:AF6C 2
+code B4:AF6E 2
+code B4:AF70 2	; the register number = index + 80H
+code B4:AF72 2
+code B4:AF74 3 op1={chorus_write}
+code B4:AF77 2
+code B4:AF79 2
+code B4:AF7B 1	; given up: A = FFH; the word stays marked "sent"
+|
+|B4_AF7C:
+code B4:AF7C 2
+code B4:AF7E 2
+|
+|B4_AF80:
+code B4:AF80 1
+code B4:AF81 2
+code B4:AF83 2	; 16 words from index 40H: registers D0H-DFH
+code B4:AF85 2
+|
+|B4_AF87:
+code B4:AF87 2
+code B4:AF89 4 op2={cho_word_h}
+code B4:AF8D 2
+code B4:AF8F 2
+code B4:AF91 2
+code B4:AF93 2
+|
+|B4_AF95:
+code B4:AF95 2
+code B4:AF97 1
+code B4:AF98 2
+code B4:AF9A 4 op1={cho_word_h}
+code B4:AF9E 4 op2={cho_word}
+code B4:AFA2 1
+code B4:AFA3 2
+code B4:AFA5 2
+code B4:AFA7 2
+code B4:AFA9 2
+code B4:AFAB 3 op1={chorus_write}
+code B4:AFAE 2
+code B4:AFB0 2
+code B4:AFB2 1
+|
+|B4_AFB3:
+code B4:AFB3 2
+code B4:AFB5 2
+|
+|B4_AFB7:
+code B4:AFB7 1
+code B4:AFB8 2
+code B4:AFBA 2	; two words from index 50H: registers C0H, C1H
+code B4:AFBC 2
+|
+|B4_AFBE:
+code B4:AFBE 2
+code B4:AFC0 4 op2={cho_word_h}
+code B4:AFC4 2
+code B4:AFC6 2
+code B4:AFC8 2
+code B4:AFCA 2
+|
+|B4_AFCC:
+code B4:AFCC 2
+code B4:AFCE 1
+code B4:AFCF 2
+code B4:AFD1 4 op1={cho_word_h}
+code B4:AFD5 4 op2={cho_word}
+code B4:AFD9 1
+code B4:AFDA 2
+code B4:AFDC 2
+code B4:AFDE 2
+code B4:AFE0 2
+code B4:AFE2 3 op1={chorus_write}
+code B4:AFE5 2
+code B4:AFE7 2
+code B4:AFE9 1
+|
+|B4_AFEA:
+code B4:AFEA 2
+code B4:AFEC 2
+|
+|B4_AFEE:
+code B4:AFEE 1
+code B4:AFEF 2
+code B4:AFF1 2	; two words from index 52H: registers C4H, C5H
+code B4:AFF3 2
+|
+|B4_AFF5:
+code B4:AFF5 2
+code B4:AFF7 4 op2={cho_word_h}
+code B4:AFFB 2
+code B4:AFFD 2
+code B4:AFFF 2
+code B4:B001 2
+|
+|B4_B003:
+code B4:B003 2
+code B4:B005 1
+code B4:B006 2
+code B4:B008 4 op1={cho_word_h}
+code B4:B00C 4 op2={cho_word}
+code B4:B010 1
+code B4:B011 2
+code B4:B013 2
+code B4:B015 2
+code B4:B017 2
+code B4:B019 3 op1={chorus_write}
+code B4:B01C 2
+code B4:B01E 2
+code B4:B020 1
+|
+|B4_B021:
+code B4:B021 2
+code B4:B023 2
+|
+|B4_B025:
+code B4:B025 1
+code B4:B026 2
+code B4:B028 1
+code B4:B029 2
+code B4:B02B 4 op1={cho_sent}	; FFH: nothing is marked
+code B4:B02F 1
+code B4:B030 2
+code B4:B032 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; chorus_write  (B4:B033)  one register of the chorus chip: its number to F007, the high byte to F000, the low byte to F001, each when the chip is not busy
+|;   In       B = the register number (80H-C1H, C4H, C5H, D0H-DFH); R5 = the high byte (bits 11-8 of the value in
+|;            its low half), R4 = the low byte
+|;   Out      A = 00H: the three bytes written; A = FFH: given up, with what was written before left as it is (a
+|;            number without data, or a high byte without its low byte)
+|;   Changes  A, R6
+|;   Callers  B4:AF74, B4:AFAB, B4:AFE2, B4:B019
+|;   Runs     all 42 [E]. B4:B069-B06B (F007 bit 7 set for 256 reads) in the run fxcho only: the board model returns
+|;            80H only when told to (--chorus-busy)
+|;   Notes    In front of each of the three writes F007 is read until bit 7 is 0; R6 counts the reads from 1 and
+|;            the read that makes it wrap (the 256th) gives up, whatever it returned [F]. No interrupt is used and
+|;            none is masked. The order number, high, low is the chip's [D: mb87137.md, "CPU interface"; "Write
+|;            timing against the CPU's write strobe": the write of F001 is the one that takes the word over].
+|;            Bit 7 [D: mb87137.md: "never seen set on the hardware"]; what sets it [O: chip: never seen set on the bench either, 105 reads (docs/firmware.md row
+|;            C2); mb87137.md, "Read port and
+|;            program ROM"]. [E: cycle mode] 48 us for a register (the three writes 13.3 us apart); a chip that
+|;            stays busy costs 256 reads, 4.5 ms, and the word [E: run fxcho].
+|chorus_write:
+code B4:B033 2	; the count of reads
+|
+|B4_B035:
+code B4:B035 4 op2={CHO_F007}
+code B4:B039 1
+code B4:B03A 2	; the 256th read: give up
+code B4:B03C 3	; busy
+code B4:B03F 1
+code B4:B040 4 op1={CHO_F007}	; the register number
+code B4:B044 2
+|
+|B4_B046:
+code B4:B046 4 op2={CHO_F007}
+code B4:B04A 1
+code B4:B04B 2
+code B4:B04D 3
+code B4:B050 1
+code B4:B051 4 op1={CHO_F000}	; the high byte
+code B4:B055 2
+|
+|B4_B057:
+code B4:B057 4 op2={CHO_F007}
+code B4:B05B 1
+code B4:B05C 2
+code B4:B05E 3
+code B4:B061 1
+code B4:B062 4 op1={CHO_F001}	; the low byte: the word is complete
+code B4:B066 2
+code B4:B068 1
+|
+|B4_B069:
+code B4:B069 2
+code B4:B06B 1
+|
+|; One byte, 56H (`ret`), that nothing reaches: see behind cho_work_image [E: no run]
+db B4:B06C 1
+|
+|eq_hi_upper_steps:
+|; The four step lists of the equalizer: for each half (high / low EQ of the upper / lower tone) the steps of the
+|; reverb chip that take its words, as indexes into rev_word2 (2 * step), in the order of the words of a table
+|; record. Read by bank 4's EQ code [F: first level] [E: B4:B14F / B18B, B201 / B23D, B2A5 / B2DC, B344 / B37B].
+|; High EQ: ten words of the record B4:8000 + 240 * frequency + 20 * Q, then the two words of the gain record
+|; B4:95A0 + 4 * gain. Halved: 28 25 24 27 26 29 2A 2B 2C 2E, 32 33: the registers of mb87126.md, "Dry-path
+|; coefficients", "upper high-EQ frequency x Q" and "upper high-EQ gain", in that table's order [D -> F].
+db B4:B06D 12
+|
+|eq_hi_lower_steps:
+|; the lower tone's: 67 6A 6B 6C 6D 6E 6F 72 73 78, 7B 7C
+db B4:B079 12
+|
+|eq_lo_upper_steps:
+|; Low EQ: eight words of the record B4:94A0 + 16 * frequency, then the two of the gain record B4:9604 + 4 * gain
+|; [F: first level]. The upper tone's: 18 17 15 14 1A 1B 1C 1E, 23 22 (the gain's two steps in falling order)
+db B4:B085 10
+|
+|eq_lo_lower_steps:
+|; the lower tone's: 59 5C 5D 62 63 64 65 66, 68 69
+db B4:B08F 10
+|
+|; A copy of the two step lists of a reverb type's record, L:6078 (39 bytes: the steps of the first words) and
+|; L:609F (55 bytes: the steps of the second words), byte for byte [F: a comparison]. **Nothing reads this copy:**
+|; L:60F1 / L:610E read the one in the main area [E: no data read of B4:B099-B0F6 in any run] [F: no operand names
+|; the two addresses]. The other way round, the main area's L:604C-6077 is a copy of the four lists above that
+|; nothing reads: the same 138 bytes stand in both places, each half used from one. [O: why: one table file of the
+|; source, included twice]
+db B4:B099 16
+db B4:B0A9 16
+db B4:B0B9 7
+db B4:B0C0 16
+db B4:B0D0 16
+db B4:B0E0 16
+db B4:B0F0 7
+|
+|eq_null_word:
+|; a word of 0000H that the EQ code stores through the loop of a table word (DE -> it): the gain's steps silenced
+|; while a new frequency record is put in [F: first level: B4:B117, B1C9, the two like them] [E: B4:B193 ...]
+db B4:B0F7 2
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; eq_high_upper  (B4:B0F9)  one pass of the upper tone's high EQ change: gain to 0, the frequency's record, three passes, the gain
+|;   In       the high half of eq_state_upper (0 = start: effects_update clears it when a byte changed); hf_upper_now,
+|;            hq_upper_now, hg_upper_now
+|;   Out      by the state [F]: 0 -> 8: eq_null_word (0000H) into the gain's first step, 32H. 8 -> 1: ten words of
+|;            eq_high_tab + 240 * frequency + 20 * Q into the steps 28H 25H 24H 27H 26H 29H 2AH 2BH 2CH 2EH, and the
+|;            second word of eq_high_gain_tab + 4 * gain into step 33H. 1 -> 2 -> 3 -> 4: nothing stored. 4 -> 0: both
+|;            words of the gain's record into 32H, 33H. Whenever something is stored: rev_sent = 0
+|;   Changes  A, X, B, C, DE, R5
+|;   Calls    reverb_request (by falling into it)
+|;   Callers  L:6305, L:6354, L:637F
+|;   Runs     all 42, every instruction [E]
+|;   Notes    The order is the designer's way to change a filter that is in use: the band's gain is taken away, the
+|;            coefficients are changed while nothing passes, three passes of the main loop are waited (27 ms: the
+|;            filter's state settles [O: why]), the gain comes back [F: the order] [E: cycle mode: six passes,
+|;            eq_state_upper = 80H, 10H, 20H, 30H, 40H, 00H; 87 ms for the six passes,
+|;            of which three scans of reverb_update]. A change that arrives while the machine runs starts it again
+|;            (effects_update clears the half first). The low half belongs to eq_low_upper and is carried through
+|;            (R0). The step lists are eq_hi_upper_steps; a stored word reaches the chip unchanged but
+|;            for bits 14 and 15 (reverb_update). Nothing limits the three bytes here: a DT1 is limited by
+|;            param_max_tab (21, 8, 24); a Q of 9-11 from elsewhere would take the table's three unused records, a
+|;            Q of 12 the next frequency's first [F]. The four EQ routines differ in cells, lists and tables only
+|;            [F: compared instruction by instruction with a script]. `and A,#8FH` at B4:B119 where the lower tone's
+|;            twin has `and A,#80H`: the same result, the low four bits are 0 there.
+|eq_high_upper:
+code B4:B0F9 4 op2={eq_state_upper}
+code B4:B0FD 2
+code B4:B0FF 2
+code B4:B101 1
+code B4:B102 2
+code B4:B104 3
+code B4:B107 3
+code B4:B10A 2
+code B4:B10C 2
+code B4:B10E 2
+code B4:B110 2
+code B4:B112 4 op1={eq_state_upper}
+code B4:B116 1
+|
+|B4_B117:
+code B4:B117 2
+code B4:B119 2
+code B4:B11B 2
+code B4:B11D 4 op1={eq_state_upper}
+code B4:B121 3 op2={eq_null_word}
+code B4:B124 2
+code B4:B126 2
+code B4:B128 2
+|
+|B4_B12A:
+code B4:B12A 2
+code B4:B12C 2
+code B4:B12E 2
+code B4:B130 4 op1={eq_state_upper}
+code B4:B134 3 op2={eq_high_tab}
+code B4:B137 4 op2={hf_upper_now}
+code B4:B13B 2
+code B4:B13D 2
+code B4:B13F 2
+code B4:B141 4 op2={hq_upper_now}
+code B4:B145 2
+code B4:B147 2
+code B4:B149 2
+code B4:B14B 2
+code B4:B14D 2
+|
+|B4_B14F:
+code B4:B14F 4 op2={eq_hi_upper_steps}
+code B4:B153 2
+code B4:B155 2
+code B4:B157 1
+code B4:B158 1
+code B4:B159 4 op1={rev_word2}
+code B4:B15D 1
+code B4:B15E 4 op1={rev_word2_h}
+code B4:B162 1
+code B4:B163 2
+code B4:B165 1
+code B4:B166 2
+code B4:B168 2
+code B4:B16A 2
+code B4:B16C 3
+code B4:B16F 2
+|
+|B4_B171:
+code B4:B171 2
+code B4:B173 4 op1={eq_state_upper}
+code B4:B177 2
+code B4:B179 2
+code B4:B17B 3
+|
+|B4_B17E:
+code B4:B17E 2
+code B4:B180 4 op2={hg_upper_now}
+code B4:B184 2
+code B4:B186 3 op2={eq_high_gain_tab}
+code B4:B189 2
+|
+|B4_B18B:
+code B4:B18B 4 op2={eq_hi_upper_steps}
+code B4:B18F 2
+code B4:B191 2
+code B4:B193 1
+code B4:B194 1
+code B4:B195 4 op1={rev_word2}
+code B4:B199 1
+code B4:B19A 4 op1={rev_word2_h}
+code B4:B19E 1
+code B4:B19F 2
+code B4:B1A1 1
+code B4:B1A2 2
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; reverb_request  (B4:B1A4)  rev_sent = 0: "a word of the reverb work area is marked": the next reverb_update scans
+|;   In       -
+|;   Out      rev_sent = 00H; A = 00H
+|;   Changes  A
+|;   Callers  B4:B44C, B4:B5AB, B4:B648, B4:B6C5, L:612D, L:61FD, L:6273; and by `br` or by falling in from the four EQ
+|;            routines (B4:B1A2, B4:B256, B4:B2F5, B4:B394) and from chorus_upper / chorus_lower (B4:B730, B4:B816)
+|;   Runs     all 42, every instruction [E]
+|;   Notes    Every writer of rev_word1 / rev_word2 ends here. The scan it asks for costs 8.3 ms of the pass whether
+|;            or not a word changed (findings O32), so a routine that calls it in every pass of a fade doubles the
+|;            pass [E: cycle mode: 17-22 ms for 9].
+|reverb_request:
+code B4:B1A4 2
+code B4:B1A6 4 op1={rev_sent}
+code B4:B1AA 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; eq_high_lower  (B4:B1AB)  the same machine for the lower voices' high EQ (the high half of eq_state_lower)
+|;   In       the high half of eq_state_lower; hf_lower_now, hq_lower_now, hg_lower_now (in Whole and Whole-S the
+|;            upper tone's values: effects_update L:63B6)
+|;   Out      as eq_high_upper, into the steps of eq_hi_lower_steps: the ten of the record 67H 6AH 6BH 6CH 6DH 6EH 6FH
+|;            72H 73H 78H, the gain's 7BH, 7CH; rev_sent = 0
+|;   Changes  A, X, B, C, DE, R5
+|;   Calls    reverb_request (`br`)
+|;   Callers  L:63DC, L:642B, L:6456, L:65BE, L:660D, L:6638
+|;   Runs     all 42, every instruction [E]
+|;   Notes    eq_high_upper's notes hold.
+|eq_high_lower:
+code B4:B1AB 4 op2={eq_state_lower}
+code B4:B1AF 2
+code B4:B1B1 2
+code B4:B1B3 1
+code B4:B1B4 2
+code B4:B1B6 3
+code B4:B1B9 3
+code B4:B1BC 2
+code B4:B1BE 2
+code B4:B1C0 2
+code B4:B1C2 2
+code B4:B1C4 4 op1={eq_state_lower}
+code B4:B1C8 1
+|
+|B4_B1C9:
+code B4:B1C9 2
+code B4:B1CB 2
+code B4:B1CD 2
+code B4:B1CF 4 op1={eq_state_lower}
+code B4:B1D3 3 op2={eq_null_word}
+code B4:B1D6 2
+code B4:B1D8 2
+code B4:B1DA 2
+|
+|B4_B1DC:
+code B4:B1DC 2
+code B4:B1DE 2
+code B4:B1E0 2
+code B4:B1E2 4 op1={eq_state_lower}
+code B4:B1E6 3 op2={eq_high_tab}
+code B4:B1E9 4 op2={hf_lower_now}
+code B4:B1ED 2
+code B4:B1EF 2
+code B4:B1F1 2
+code B4:B1F3 4 op2={hq_lower_now}
+code B4:B1F7 2
+code B4:B1F9 2
+code B4:B1FB 2
+code B4:B1FD 2
+code B4:B1FF 2
+|
+|B4_B201:
+code B4:B201 4 op2={eq_hi_lower_steps}
+code B4:B205 2
+code B4:B207 2
+code B4:B209 1
+code B4:B20A 1
+code B4:B20B 4 op1={rev_word2}
+code B4:B20F 1
+code B4:B210 4 op1={rev_word2_h}
+code B4:B214 1
+code B4:B215 2
+code B4:B217 1
+code B4:B218 2
+code B4:B21A 2
+code B4:B21C 2
+code B4:B21E 3
+code B4:B221 2
+|
+|B4_B223:
+code B4:B223 2
+code B4:B225 4 op1={eq_state_lower}
+code B4:B229 2
+code B4:B22B 2
+code B4:B22D 3
+|
+|B4_B230:
+code B4:B230 2
+code B4:B232 4 op2={hg_lower_now}
+code B4:B236 2
+code B4:B238 3 op2={eq_high_gain_tab}
+code B4:B23B 2
+|
+|B4_B23D:
+code B4:B23D 4 op2={eq_hi_lower_steps}
+code B4:B241 2
+code B4:B243 2
+code B4:B245 1
+code B4:B246 1
+code B4:B247 4 op1={rev_word2}
+code B4:B24B 1
+code B4:B24C 4 op1={rev_word2_h}
+code B4:B250 1
+code B4:B251 2
+code B4:B253 1
+code B4:B254 2
+code B4:B256 3 op1={reverb_request}
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; eq_low_upper  (B4:B259)  one pass of the upper tone's low EQ change (the low half of eq_state_upper)
+|;   In       the low half of eq_state_upper (0 = start); lf_upper_now, lg_upper_now
+|;   Out      by the state [F]: 0 -> 8: 0000H into step 22H (the gain record's second word). 8 -> 1: eight words of
+|;            eq_low_tab + 16 * frequency into the steps 18H 17H 15H 14H 1AH 1BH 1CH 1EH, and the first word of
+|;            eq_low_gain_tab + 4 * gain into step 23H. 1 -> 2 -> 3 -> 4: nothing. 4 -> 0: the gain's two words into
+|;            23H, 22H. rev_sent = 0 when something was stored
+|;   Changes  A, X, B, C, DE, R5
+|;   Calls    reverb_request (`br`)
+|;   Callers  L:6334, L:635F, L:636F
+|;   Runs     all 42, every instruction [E]
+|;   Notes    As eq_high_upper, with one difference in the order: here the word that is zeroed first is the gain
+|;            record's second (step 22H, index 9 of eq_lo_upper_steps) and the record's first goes in with the
+|;            frequency; in the high EQ it is the first that is zeroed [F]. (Step 22H is the one mb87126.md has as
+|;            the cut's coefficient.) Limits of a DT1: 15, 24.
+|eq_low_upper:
+code B4:B259 4 op2={eq_state_upper}
+code B4:B25D 2
+code B4:B25F 2
+code B4:B261 1
+code B4:B262 2
+code B4:B264 3
+code B4:B267 3
+code B4:B26A 2
+code B4:B26C 2
+code B4:B26E 2
+code B4:B270 2
+code B4:B272 4 op1={eq_state_upper}
+code B4:B276 1
+|
+|B4_B277:
+code B4:B277 2
+code B4:B279 2
+code B4:B27B 2
+code B4:B27D 4 op1={eq_state_upper}
+code B4:B281 3 op2={eq_null_word}
+code B4:B284 2
+code B4:B286 2
+code B4:B288 2
+|
+|B4_B28A:
+code B4:B28A 2
+code B4:B28C 2
+code B4:B28E 2
+code B4:B290 4 op1={eq_state_upper}
+code B4:B294 3 op2={eq_low_tab}
+code B4:B297 4 op2={lf_upper_now}
+code B4:B29B 2
+code B4:B29D 2
+code B4:B29F 2
+code B4:B2A1 2
+code B4:B2A3 2
+|
+|B4_B2A5:
+code B4:B2A5 4 op2={eq_lo_upper_steps}
+code B4:B2A9 2
+code B4:B2AB 2
+code B4:B2AD 1
+code B4:B2AE 1
+code B4:B2AF 4 op1={rev_word2}
+code B4:B2B3 1
+code B4:B2B4 4 op1={rev_word2_h}
+code B4:B2B8 1
+code B4:B2B9 2
+code B4:B2BB 1
+code B4:B2BC 2
+code B4:B2BE 2
+code B4:B2C0 2
+code B4:B2C2 3
+|
+|B4_B2C5:
+code B4:B2C5 2
+code B4:B2C7 4 op1={eq_state_upper}
+code B4:B2CB 2
+code B4:B2CD 2
+|
+|B4_B2CF:
+code B4:B2CF 4 op2={lg_upper_now}
+code B4:B2D3 2
+code B4:B2D5 2
+code B4:B2D7 3 op2={eq_low_gain_tab}
+code B4:B2DA 2
+|
+|B4_B2DC:
+code B4:B2DC 4 op2={eq_lo_upper_steps}
+code B4:B2E0 2
+code B4:B2E2 2
+code B4:B2E4 1
+code B4:B2E5 1
+code B4:B2E6 4 op1={rev_word2}
+code B4:B2EA 1
+code B4:B2EB 4 op1={rev_word2_h}
+code B4:B2EF 1
+code B4:B2F0 2
+code B4:B2F2 1
+code B4:B2F3 2
+code B4:B2F5 3 op1={reverb_request}
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; eq_low_lower  (B4:B2F8)  the same machine for the lower voices' low EQ (the low half of eq_state_lower)
+|;   In       the low half of eq_state_lower; lf_lower_now, lg_lower_now
+|;   Out      as eq_low_upper, into the steps of eq_lo_lower_steps: 59H 5CH 5DH 62H 63H 64H 65H 66H, the gain's 68H
+|;            (first word) and 69H (second word, the one zeroed first); rev_sent = 0
+|;   Changes  A, X, B, C, DE, R5
+|;   Calls    reverb_request (`br`)
+|;   Callers  L:640B, L:6436, L:6446, L:65ED, L:6618, L:6628
+|;   Runs     all 42, every instruction [E]
+|;   Notes    eq_low_upper's notes hold.
+|eq_low_lower:
+code B4:B2F8 4 op2={eq_state_lower}
+code B4:B2FC 2
+code B4:B2FE 2
+code B4:B300 1
+code B4:B301 2
+code B4:B303 3
+code B4:B306 3
+code B4:B309 2
+code B4:B30B 2
+code B4:B30D 2
+code B4:B30F 2
+code B4:B311 4 op1={eq_state_lower}
+code B4:B315 1
+|
+|B4_B316:
+code B4:B316 2
+code B4:B318 2
+code B4:B31A 2
+code B4:B31C 4 op1={eq_state_lower}
+code B4:B320 3 op2={eq_null_word}
+code B4:B323 2
+code B4:B325 2
+code B4:B327 2
+|
+|B4_B329:
+code B4:B329 2
+code B4:B32B 2
+code B4:B32D 2
+code B4:B32F 4 op1={eq_state_lower}
+code B4:B333 3 op2={eq_low_tab}
+code B4:B336 4 op2={lf_lower_now}
+code B4:B33A 2
+code B4:B33C 2
+code B4:B33E 2
+code B4:B340 2
+code B4:B342 2
+|
+|B4_B344:
+code B4:B344 4 op2={eq_lo_lower_steps}
+code B4:B348 2
+code B4:B34A 2
+code B4:B34C 1
+code B4:B34D 1
+code B4:B34E 4 op1={rev_word2}
+code B4:B352 1
+code B4:B353 4 op1={rev_word2_h}
+code B4:B357 1
+code B4:B358 2
+code B4:B35A 1
+code B4:B35B 2
+code B4:B35D 2
+code B4:B35F 2
+code B4:B361 3
+|
+|B4_B364:
+code B4:B364 2
+code B4:B366 4 op1={eq_state_lower}
+code B4:B36A 2
+code B4:B36C 2
+|
+|B4_B36E:
+code B4:B36E 4 op2={lg_lower_now}
+code B4:B372 2
+code B4:B374 2
+code B4:B376 3 op2={eq_low_gain_tab}
+code B4:B379 2
+|
+|B4_B37B:
+code B4:B37B 4 op2={eq_lo_lower_steps}
+code B4:B37F 2
+code B4:B381 2
+code B4:B383 1
+code B4:B384 1
+code B4:B385 4 op1={rev_word2}
+code B4:B389 1
+code B4:B38A 4 op1={rev_word2_h}
+code B4:B38E 1
+code B4:B38F 2
+code B4:B391 1
+code B4:B392 2
+code B4:B394 3 op1={reverb_request}
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; partial_levels  (B4:B397)  the four partial levels of the reverb chip's input from partial balance, partial mute and tone balance
+|;   In       pmute_now (bit 0 / 1: the upper tone's partial 1 / 2 sounds; bit 4 / 5: the lower voices'), pbal_upper_now,
+|;            pbal_lower_now, tone_bal_now, key_mode_now
+|;   Out      word 2 of the steps 70H (upper partial 1), 50H (upper partial 2), 30H (lower partial 1), 10H (lower
+|;            partial 2) = partial_level_tab[(p * t) >> 8], with p = the partial's factor 0-100 from its tone's partial
+|;            balance (balance_pair80: partial 1 falls, partial 2 rises), 0 if its mute bit is clear, and t = the
+|;            tone's factor: 200 for both in Whole and Whole-S, else min(255, 4 * tone balance) for the upper tone
+|;            and min(255, 4 * (100 - tone balance)) for the lower. rev_sent = 0
+|;   Changes  A, X, B, C, R4-R7
+|;   Calls    whole_test, balance_pair80 (twice), reverb_request
+|;   Callers  L:650D
+|;   Runs     all 42 [E]. B4:B3BD (the lower tone's factor saturates: tone balance below 37) in the runs fxparam,
+|;            memprot, memnew only
+|;   Notes    The table is i * 0.004 (i = 0-100), so a level is at most 0.4: partial balance 50 with tone balance 50
+|;            gives (80 * 200) >> 8 = 62 -> 11FCH = 508 / 2048 = 0.248 [D: mb87126.md, "Dry-path coefficients": "508 at
+|;            50/50"]. The tone balance is not a cross-fade: at 50 both tones have 200 / 256, at 64 and above the
+|;            upper tone has 255 and only the lower falls; the same below 37 the other way [F] [M: owner's manual
+|;            PDF 31 gives no law]. The four stores are by name (s70_word2 ...), each pair under `di`, which guards
+|;            nothing (findings O31). Which LA32 output a step takes: mb87126.md.
+|partial_levels:
+code B4:B397 2	; 200: both tones' factor in Whole and Whole-S ...
+code B4:B399 2
+code B4:B39B 4 op2={pmute_now}
+code B4:B39F 1
+code B4:B3A0 3 op1={whole_test}
+code B4:B3A3 2
+code B4:B3A5 4 op2={tone_bal_now}
+code B4:B3A9 2	; ... else 4 * tone balance for the upper tone, 255 at 64 and above
+code B4:B3AB 2
+code B4:B3AD 2
+|
+|B4_B3AF:
+code B4:B3AF 1
+code B4:B3B0 4 op2={tone_bal_now}
+code B4:B3B4 1
+code B4:B3B5 2
+code B4:B3B7 2
+code B4:B3B9 2
+code B4:B3BB 2
+code B4:B3BD 2
+|
+|B4_B3BF:
+code B4:B3BF 1
+|
+|B4_B3C0:
+code B4:B3C0 4 op2={pbal_upper_now}
+code B4:B3C4 3 op1={balance_pair80}
+code B4:B3C7 1
+code B4:B3C8 2	; the mute bit: clear = the partial is silent
+code B4:B3CA 2
+code B4:B3CC 2
+|
+|B4_B3CE:
+code B4:B3CE 2
+code B4:B3D0 2
+code B4:B3D2 2
+code B4:B3D4 4 op2={partial_level_tab}
+code B4:B3D8 1
+code B4:B3D9 4 op1={s70_word2}
+code B4:B3DD 4 op2={partial_level_tab+1}
+code B4:B3E1 4 op1={s70_word2_h}
+code B4:B3E5 1
+code B4:B3E6 1
+code B4:B3E7 2
+code B4:B3E9 2
+code B4:B3EB 2
+|
+|B4_B3ED:
+code B4:B3ED 2
+code B4:B3EF 2
+code B4:B3F1 2
+code B4:B3F3 4 op2={partial_level_tab}
+code B4:B3F7 1
+code B4:B3F8 4 op1={s50_word2}
+code B4:B3FC 4 op2={partial_level_tab+1}
+code B4:B400 4 op1={s50_word2_h}
+code B4:B404 1
+code B4:B405 2	; bits 2 and 3 are not used: on to the lower tone's two
+code B4:B407 4 op2={pbal_lower_now}
+code B4:B40B 3 op1={balance_pair80}
+code B4:B40E 1
+code B4:B40F 2
+code B4:B411 2
+code B4:B413 2
+|
+|B4_B415:
+code B4:B415 2
+code B4:B417 2
+code B4:B419 2
+code B4:B41B 4 op2={partial_level_tab}
+code B4:B41F 1
+code B4:B420 4 op1={s30_word2}
+code B4:B424 4 op2={partial_level_tab+1}
+code B4:B428 4 op1={s30_word2_h}
+code B4:B42C 1
+code B4:B42D 1
+code B4:B42E 2
+code B4:B430 2
+code B4:B432 2
+|
+|B4_B434:
+code B4:B434 2
+code B4:B436 2
+code B4:B438 2
+code B4:B43A 4 op2={partial_level_tab}
+code B4:B43E 1
+code B4:B43F 4 op1={s10_word2}
+code B4:B443 4 op2={partial_level_tab+1}
+code B4:B447 4 op1={s10_word2_h}
+code B4:B44B 1
+code B4:B44C 3 op1={reverb_request}
+code B4:B44F 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; balance_pair80  (B4:B450)  a balance 0-100 as two factors 0-100, with 80 for both at the middle
+|;   In       A = the balance b
+|;   Out      R6 = f(b), R7 = f(100 - b), with f(x) = 80 x / 50 for x < 50 and 80 + 20 (x - 50) / 50 above (whole
+|;            numbers, rounded down): 0 -> 0 / 100, 25 -> 40 / 90, 50 -> 80 / 80, 75 -> 90 / 40, 100 -> 100 / 0
+|;   Changes  A, X (B and C are kept: `push RP1`)
+|;   Callers  B4:B3C4, B4:B40B
+|;   Runs     all 42, every instruction [E]
+|;   Notes    The smaller of b and 100 - b is scaled by 80 / 50, the larger by 20 / 50 above 80, and the two change
+|;            places when b is below 50 [F]. balance_pair is the same routine with the middle's value in B.
+|balance_pair80:
+code B4:B450 2
+code B4:B452 2
+code B4:B454 2
+code B4:B456 2
+code B4:B458 1
+code B4:B459 2
+code B4:B45B 2
+code B4:B45D 2
+code B4:B45F 1
+|
+|B4_B460:
+code B4:B460 2
+code B4:B462 2
+code B4:B464 2
+code B4:B466 2
+code B4:B468 2
+code B4:B46A 2
+code B4:B46C 2
+code B4:B46E 2
+code B4:B470 2
+code B4:B472 2
+code B4:B474 2
+code B4:B476 2
+code B4:B478 2
+code B4:B47A 2
+code B4:B47C 2
+code B4:B47E 1
+code B4:B47F 2
+code B4:B481 2
+code B4:B483 2
+|
+|B4_B485:
+code B4:B485 2
+code B4:B487 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; whole_test  (B4:B488)  Z = 1 if all 16 voices play the upper tone (key mode Whole or Whole-S)
+|;   In       key_mode_now
+|;   Out      A = the key mode without bit 2 (0 for Whole = 0 and Whole-S = 4); Z
+|;   Changes  A, flags
+|;   Callers  B4:B3A0, B4:B629, B4:B669
+|;   Runs     all 42, every instruction [E]
+|whole_test:
+code B4:B488 4 op2={key_mode_now}
+code B4:B48C 2
+code B4:B48E 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; whole_test_uf  (B4:B48F)  the same, and the answer kept in the user flag: UF = CY = 1 for Whole and Whole-S
+|;   In       key_mode_now
+|;   Out      UF = CY = Z = 1 if the key mode is 0 or 4; A = the mode without bit 2
+|;   Changes  A, flags, UF
+|;   Callers  B4:B4EF, B4:B70D, B4:B7F3
+|;   Runs     all 42, every instruction [E]
+|;   Notes    Z is read as PSWL.6 [M: NEC manual, PSW]. UF stays set through the callers' calls: chorus_gains_upper
+|;            and chorus_gains_lower read it without a test of their own, so they need a caller that came through
+|;            here (chorus_levels) [F].
+|whole_test_uf:
+code B4:B48F 4 op2={key_mode_now}
+code B4:B493 2
+code B4:B495 2
+code B4:B497 2
+code B4:B499 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; out_mode_test  (B4:B49A)  Z = 1 if the output mode in force is 1 (the mixed outputs)
+|;   In       out_mode_now
+|;   Out      A = out_mode_now; Z
+|;   Changes  A, flags
+|;   Callers  B4:B4F4, B4:B728, B4:B792, B4:B80E, B4:B878, B4:B8ED, B4:B955
+|;   Runs     all 42, every instruction [E]
+|;   Notes    Reads the cell as it is: in Whole and Whole-S it holds the patch's mode (but 00H for the one pass
+|;            after the key mode changed), which the callers' tests of UF come before, with one exception: the two
+|;            chorus machines' first phase (B4:B725, B4:B80B) [F].
+|out_mode_test:
+code B4:B49A 4 op2={out_mode_now}
+code B4:B49E 2
+code B4:B4A0 1
+|
+|dry_steps_sep:
+|; chorus_levels, key mode Whole or separate outputs: the six steps in the order of the stores, as 2 * step: 61H 60H 5FH
+|; (the upper tone: chorus return, dry left, dry right), 21H 20H 1FH (the lower voices: return, dry left, dry right)
+|; [F: B4:B527-B555] [D: which step is which: mb87126.md, "Output stage"]
+db B4:B4A1 6
+|
+|dry_fac_whole:
+|; the factors of those six words (FFH = whole) in the key modes Whole and Whole-S: the return whole, the dry part at
+|; a half to each side, for both halves of the voices [F]
+db B4:B4A7 6
+|
+|dry_fac_sep:
+|; the same with separate outputs (output modes 2-4, key mode not Whole): the upper tone's dry part to the right only
+|; (60H = 0, 5FH whole), the lower voices' to the left only (20H whole, 1FH = 0) [F] [M: owner's manual PDF 47: "the
+|; direct sound is sent out separately for Upper and Lower"]
+db B4:B4AD 6
+|
+|dry_steps_mix:
+|; chorus_levels, output mode 1 with a key mode that is not Whole: the steps in the order 21H 61H (the two returns), 1FH
+|; 5FH (the upper tone's dry part, left and right), 20H 60H (the lower voices') [F: B4:B582-B5A3]
+db B4:B4B3 6
+|
+|dry_fac_mix:
+|; their factors: one constant for the two returns (times a level of 100 through level_tab_100); the four dry words a
+|; half to each side [F]
+db B4:B4B9 6
+|
+|rev_io_steps:
+|; the reverb's input and output steps as 2 * step: 7EH 7FH (the input: rev_input_levels, rev_input_off), 75H 34H 35H 74H
+|; (the output: rev_output_levels, which starts at index 2) [F]
+db B4:B4BF 6
+|
+|rev_io_fac:
+|; the factors of those six words, a row per output mode 1-4 (rev_input_levels reads the first two of row `mode`,
+|; rev_output_levels the last four as rev_io_fac + 2 + 6 * mode; both take row 0 in Whole and Whole-S) [F]:
+|;   7EH  7FH    75H  34H  35H  74H
+db B4:B4C5 6	; mode 1: the reverb takes both sides and returns one output to each side
+db B4:B4CB 6	; mode 2: the same (the dry parts differ: dry_fac_sep)
+db B4:B4D1 6	; mode 3: the input from the right alone (the upper tone), both outputs to the right at a half each
+db B4:B4D7 6	; mode 4: the input from the left alone (the lower voices), both outputs to the left
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; out_mode_levels  (B4:B4DD)  every level word that depends on the output mode: dry levels, reverb input, reverb output
+|;   In       cho_state; the cells of chorus_levels, rev_input_levels, rev_output_levels
+|;   Out      chorus_levels unless a chorus machine is running (cho_state not 0: its last phase calls chorus_levels
+|;            itself); the reverb's two input words at full level; its four output words and the two dry gains
+|;   Changes  as those
+|;   Calls    chorus_levels, rev_input_full, rev_output_full
+|;   Callers  L:6297 (the key mode changed), L:62DC, L:66A9 (the output mode changed)
+|;   Runs     all 42, every instruction [E]
+|;   Notes    14 words (or 8), three calls of reverb_request. Called while the reverb type's machine runs it puts
+|;            input and output back to full whatever the fade's state [F]: within one pass that cannot happen (a type
+|;            change is acted on behind this, L:6510), across passes it can (a patch whose bytes arrive over several
+|;            passes) [O: audible].
+|out_mode_levels:
+code B4:B4DD 4 op2={cho_state}
+code B4:B4E1 2
+code B4:B4E3 2
+code B4:B4E5 3 op1={chorus_levels}
+|
+|B4_B4E8:
+code B4:B4E8 3 op1={rev_input_full}
+code B4:B4EB 3 op1={rev_output_full}
+code B4:B4EE 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; chorus_levels  (B4:B4EF)  the dry levels behind the chorus and the chorus return (six words), then the chorus registers' output gains
+|;   In       cho_bal_upper_now, cho_bal_lower_now, key_mode_now, out_mode_now
+|;   Out      word 2 of the steps 1FH, 20H, 21H, 5FH, 60H, 61H; then chorus_gains_upper, chorus_gains_lower;
+|;            rev_sent = 0, cho_sent = 0. With (d, w) = balance_pair(chorus balance, 75) of a tone (d falls: the dry
+|;            part; w rises: the chorus part):
+|;            - key mode Whole / Whole-S (both halves from the upper tone's balance), factors dry_fac_whole:
+|;              61H = level_tab_100[(FFH * ((DAH * w) >> 8)) >> 8], 60H = 5FH = level_tab_265[(80H * d) >> 8]; the
+|;              same three for 21H, 20H, 1FH
+|;            - output modes 2-4, key mode not Whole, factors dry_fac_sep: 61H, 5FH from the upper tone as above with
+|;              FFH, 60H = 0; 21H, 20H from the lower tone with FFH, 1FH = 0
+|;            - output mode 1, key mode not Whole (B4:B55A), factors dry_fac_mix: 21H = 61H =
+|;              level_tab_100[(A4H * 100) >> 8] = [64], whatever the balances; 1FH = 5FH = level_tab_265[(80H * d of
+|;              the upper tone) >> 8], 20H = 60H = the same of the lower tone
+|;   Changes  A, X, B, C, DE, R4-R7, VP, UP, UF
+|;   Calls    whole_test_uf, out_mode_test, balance_pair, level_word_100, level_word_265, chorus_gains_upper,
+|;            chorus_gains_lower, reverb_request
+|;   Callers  B4:B4E5, L:63A5, L:647C, L:6657; and by `br` from the last phase of chorus_upper / chorus_lower
+|;            (B4:B739, B4:B81F)
+|;   Runs     all 42, every instruction [E]
+|;   Notes    What the six steps are [D: mb87126.md, "Output stage": dry L = 1F * upper + 20 * lower, dry R = 5F *
+|;            upper + 60 * lower; 21 / 61 scale the chorus's return]: so with separate outputs the upper tone's dry
+|;            part goes right only and the lower's left only, at twice the mixed level (FFH for 80H), and in Whole
+|;            each half of the voices goes to both [F: the factors]. **Where the chorus balance acts depends on the
+|;            mode:** with mixed outputs in a key mode that is not Whole the return is fixed (0.64) and the balance
+|;            is in the chorus registers' gains (cho_bal_gains_upper); in every other case the registers' gains are
+|;            fixed and the balance is in the return, 0.85 * w / 100 (DAH / 256) [F] [E: make check-fw-fxparam]. In
+|;            the first two cases UP / VP carry the two tones' pairs; at B4:B575 UP is written and not read again.
+|;            The pass's order makes the chorus machines' zero of the return useless: findings O33.
+|chorus_levels:
+code B4:B4EF 3 op1={whole_test_uf}
+code B4:B4F2 2
+code B4:B4F4 3 op1={out_mode_test}
+code B4:B4F7 2
+code B4:B4F9 3
+|
+|B4_B4FC:
+code B4:B4FC 4 op2={cho_bal_upper_now}
+code B4:B500 2
+code B4:B502 3 op1={balance_pair}
+code B4:B505 2
+code B4:B507 2
+code B4:B509 3 op2={dry_fac_whole}
+code B4:B50C 3
+code B4:B50F 4 op2={cho_bal_lower_now}
+code B4:B513 2
+code B4:B515 3 op1={balance_pair}
+code B4:B518 2
+code B4:B51A 3 op2={dry_fac_sep}
+|
+|B4_B51D:
+code B4:B51D 2
+code B4:B51F 2
+code B4:B521 2	; 218 / 256 = 0.85: the chorus return's level at balance 100
+code B4:B523 2
+code B4:B525 2
+code B4:B527 4 op2={dry_steps_sep}
+code B4:B52B 3 op1={level_word_100}
+code B4:B52E 2
+code B4:B530 2
+|
+|B4_B532:
+code B4:B532 4 op2={dry_steps_sep}
+code B4:B536 3 op1={level_word_265}
+code B4:B539 2
+code B4:B53B 2
+code B4:B53D 2
+code B4:B53F 2
+code B4:B541 2
+code B4:B543 4 op2={dry_steps_sep}
+code B4:B547 3 op1={level_word_100}
+code B4:B54A 2
+code B4:B54C 2
+|
+|B4_B54E:
+code B4:B54E 4 op2={dry_steps_sep}
+code B4:B552 3 op1={level_word_265}
+code B4:B555 2
+code B4:B557 3
+|
+|B4_B55A:
+code B4:B55A 4 op2={cho_bal_upper_now}
+code B4:B55E 2
+code B4:B560 3 op1={balance_pair}
+code B4:B563 2
+code B4:B565 4 op2={cho_bal_lower_now}
+code B4:B569 2
+code B4:B56B 3 op1={balance_pair}
+code B4:B56E 2
+code B4:B570 1	; from here to B4:B577: the two tones' dry factors into VP (low = upper, high = lower); the chorus factors, put into UP, are not read again
+code B4:B571 2
+code B4:B573 2
+code B4:B575 2
+code B4:B577 2
+code B4:B579 3 op2={dry_fac_mix}
+code B4:B57C 2
+code B4:B57E 2
+code B4:B580 2	; the two returns: A4H * 100 >> 8 = 64 -> 0.64, whatever the balances
+|
+|B4_B582:
+code B4:B582 4 op2={dry_steps_mix}
+code B4:B586 3 op1={level_word_100}
+code B4:B589 2
+code B4:B58B 2
+code B4:B58D 2
+|
+|B4_B58F:
+code B4:B58F 4 op2={dry_steps_mix}
+code B4:B593 3 op1={level_word_265}
+code B4:B596 2
+code B4:B598 2
+code B4:B59A 2
+|
+|B4_B59C:
+code B4:B59C 4 op2={dry_steps_mix}
+code B4:B5A0 3 op1={level_word_265}
+code B4:B5A3 2
+|
+|B4_B5A5:
+code B4:B5A5 3 op1={chorus_gains_upper}
+code B4:B5A8 3 op1={chorus_gains_lower}
+code B4:B5AB 3 op1={reverb_request}
+code B4:B5AE 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; balance_pair  (B4:B5AF)  a balance 0-100 as two factors 0-100, with B for both at the middle
+|;   In       A = the balance b; B = the factor at 50 (every caller: 75)
+|;   Out      R6 = f(b), R7 = f(100 - b), f(x) = B x / 50 below 50 and B + (100 - B)(x - 50) / 50 above (whole numbers,
+|;            rounded down): with 75: 0 -> 0 / 100, 50 -> 75 / 75, 100 -> 100 / 0
+|;   Changes  A, X, C (B is kept)
+|;   Callers  B4:B502, B4:B515, B4:B560, B4:B56B, B4:BA15, B4:BA3F
+|;   Runs     all 42, every instruction [E]
+|;   Notes    balance_pair80 with the constant in a register and without the `push`: C is destroyed, which is why
+|;            cho_bal_gains_upper / _lower save BC around it [F].
+|balance_pair:
+code B4:B5AF 2
+code B4:B5B1 2
+code B4:B5B3 2
+code B4:B5B5 1
+code B4:B5B6 2
+code B4:B5B8 2
+code B4:B5BA 2
+code B4:B5BC 1
+|
+|B4_B5BD:
+code B4:B5BD 2
+code B4:B5BF 2
+code B4:B5C1 2
+code B4:B5C3 2
+code B4:B5C5 2
+code B4:B5C7 2
+code B4:B5C9 2
+code B4:B5CB 2
+code B4:B5CD 2
+code B4:B5CF 2
+code B4:B5D1 2
+code B4:B5D3 2
+code B4:B5D5 2
+code B4:B5D7 2
+code B4:B5D9 2
+code B4:B5DB 1
+code B4:B5DC 2
+code B4:B5DE 2
+code B4:B5E0 2
+|
+|B4_B5E2:
+code B4:B5E2 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; level_word_100  (B4:B5E3)  one word 2 of the work area: a factor of a table times R6, through the table of 0 ... 1.0
+|;   In       A = 2 * step (from a step list); DE -> the factor (a byte, FFH = whole); R6 = the level 0-100; B = the
+|;            caller's index into its step list
+|;   Out      rev_word2[2 * step] = level_tab_100[(factor * R6) >> 8], mark clear; DE + 1; B + 1
+|;   Changes  A, X, R4, R5
+|;   Callers  B4:B52B, B4:B547, B4:B586, B4:B643
+|;   Runs     all 42, every instruction [E]
+|;   Notes    level_tab_100[i] = i / 100 as a coefficient (exponent 1; [100] = 2200H = 1.0, never reached: FFH * 100
+|;            >> 8 = 99) [F: every entry checked by fxparam.py table]. The caller's B is parked in R5 while B indexes
+|;            the work area. `di` / `ei` around the two byte stores: findings O31.
+|level_word_100:
+code B4:B5E3 2
+code B4:B5E5 2
+code B4:B5E7 1
+code B4:B5E8 2
+code B4:B5EA 2
+code B4:B5EC 2
+code B4:B5EE 4 op2={level_tab_100}
+code B4:B5F2 1
+code B4:B5F3 4 op1={rev_word2}
+code B4:B5F7 1
+code B4:B5F8 4 op2={level_tab_100+1}
+code B4:B5FC 4 op1={rev_word2_h}
+code B4:B600 1
+code B4:B601 2
+code B4:B603 1
+code B4:B604 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; level_word_265  (B4:B605)  the same through the table of 0 ... 2.65
+|;   In       as level_word_100
+|;   Out      rev_word2[2 * step] = level_tab_265[(factor * R6) >> 8]; DE + 1; B + 1
+|;   Changes  A, X, R4, R5
+|;   Callers  B4:B536, B4:B552, B4:B593, B4:B5A0
+|;   Runs     all 42, every instruction [E]
+|;   Notes    level_tab_265[i] = i * 0.0265 (exponent 1 up to [37], exponent 2 above): [38] = 1.008, the dry level
+|;            of a tone with chorus balance 48 on mixed outputs; [75] = 1.988, the same on a separate output [D:
+|;            mb87126.md, "Output stage": 1.008 and 1.988].
+|level_word_265:
+code B4:B605 2
+code B4:B607 2
+code B4:B609 1
+code B4:B60A 2
+code B4:B60C 2
+code B4:B60E 2
+code B4:B610 4 op2={level_tab_265}
+code B4:B614 1
+code B4:B615 4 op1={rev_word2}
+code B4:B619 1
+code B4:B61A 4 op2={level_tab_265+1}
+code B4:B61E 4 op1={rev_word2_h}
+code B4:B622 1
+code B4:B623 2
+code B4:B625 1
+code B4:B626 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; rev_input_full  (B4:B627)  the reverb's two input words at full level (falls into rev_input_levels with R6 = 100)
+|;   In       as rev_input_levels
+|;   Out      as rev_input_levels with R6 = 100
+|;   Changes  as rev_input_levels
+|;   Callers  B4:B4E8
+|;   Runs     all 42, every instruction [E]
+|rev_input_full:
+code B4:B627 2
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; rev_input_levels  (B4:B629)  the reverb's input: word 2 of the steps 7EH and 7FH by the output mode, times R6 / 100
+|;   In       R6 = the level 0-100 (100, or the fade-in's 100 * rev_type_count / 256); key_mode_now, out_mode_now
+|;   Out      rev_word2 of step 7EH = level_tab_100[(f0 * R6) >> 8], of 7FH = level_tab_100[(f1 * R6) >> 8], with (f0,
+|;            f1) = the first two bytes of the mode's row of rev_io_fac: mode 1 and 2 (and Whole): 80H, 80H; mode 3:
+|;            00H, FFH; mode 4: FFH, 00H. rev_sent = 0
+|;   Changes  A, X, B, C, DE, R4, R5
+|;   Calls    whole_test, level_word_100, reverb_request
+|;   Callers  L:61B9, L:61C7; from rev_input_full
+|;   Runs     all 42, every instruction [E]
+|;   Notes    [D: mb87126.md, "Output stage": reverb input = 7F * dry R + 7E * dry L: 0.5 / 0.5 of both, or 0.99 of
+|;            the right alone (mode 3: the upper tone), or of the left alone (mode 4: the lower)]: [M: owner's manual
+|;            PDF 47: "3 Only the Upper Tone takes on reverb"] is the row 00H, FFH [F]. The mode is taken as 0 in
+|;            Whole and Whole-S whatever the patch says.
+|rev_input_levels:
+code B4:B629 3 op1={whole_test}
+code B4:B62C 2
+code B4:B62E 4 op2={out_mode_now}
+|
+|B4_B632:
+code B4:B632 2
+code B4:B634 2
+code B4:B636 3 op2={rev_io_fac}
+code B4:B639 2
+code B4:B63B 2
+code B4:B63D 2
+|
+|B4_B63F:
+code B4:B63F 4 op2={rev_io_steps}
+code B4:B643 3 op1={level_word_100}
+code B4:B646 2
+code B4:B648 3 op1={reverb_request}
+code B4:B64B 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; rev_output_full  (B4:B64C)  the reverb's output words and the dry gains without a fade (falls into rev_output_levels with R5 = FFH)
+|;   In       as rev_output_levels
+|;   Out      as rev_output_levels with R5 = FFH
+|;   Changes  as rev_output_levels
+|;   Callers  B4:B4EB, L:61CA, L:668B
+|;   Runs     all 42, every instruction [E]
+|rev_output_full:
+code B4:B64C 2
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; rev_output_levels  (B4:B64E)  the reverb balance: four output words of the reverb by the output mode, times a fade; the two dry gains
+|;   In       R5 = the fade's factor (FFH = none; 3FH, 0FH, 03H, 00H on the way down, 19H ... FAH on the way up);
+|;            rev_bal_now = the reverb balance 0-100 (after the setting's shift); key_mode_now, out_mode_now
+|;   Out      with w = (R5 * balance) >> 8: rev_word2 of the steps 75H, 34H, 35H, 74H = level_tab_265[(f * w) >> 8],
+|;            f = the last four bytes of the mode's row of rev_io_fac (mode 1 and 2: FFH FFH 00H 00H; mode 3: 00H 80H
+|;            80H 00H; mode 4: 80H 00H 00H 80H). The steps 76H and 36H = level_tab_265[d], d = 100 for a balance below
+|;            50, else 100 - 2 * (balance - 50). rev_sent = 0
+|;   Changes  A, X, B, C, DE, R4-R7
+|;   Calls    whole_test, reverb_request
+|;   Callers  L:6157, L:61BE; from rev_output_full
+|;   Runs     all 42, every instruction [E]
+|;   Notes    [M: owner's manual PDF 48: "Higher values increase the volume of reverb sound, decreasing the direct
+|;            sound"]: the reverb rises with the balance over the whole range; **the direct sound stays whole up to
+|;            50 and falls to 0 from 50 to 100** [F] [E: make check-fw-fxparam]. The dry gains (36H / 76H) are not
+|;            faded: R5 acts on the four output words only, so during a type change the direct sound keeps its
+|;            level. [D: mb87126.md, "Output stage": wet L = 75 * out0 + 74 * out1, wet R = 34 * out1 + 35 * out0]:
+|;            the modes' rows send both reverb outputs to the right in mode 3 and to the left in mode 4, at half the
+|;            factor each. The loop is level_word_265's body written out (B4:B67F).
+|rev_output_levels:
+code B4:B64E 4 op2={rev_bal_now}
+code B4:B652 2
+code B4:B654 2	; the dry gain: 100 up to a balance of 50 ...
+code B4:B656 2
+code B4:B658 2
+code B4:B65A 2
+|
+|B4_B65C:
+code B4:B65C 2	; ... then 100 - 2 * (balance - 50)
+code B4:B65E 2
+code B4:B660 2
+|
+|B4_B662:
+code B4:B662 2
+code B4:B664 1
+code B4:B665 2	; R6 = the wet level: the fade's factor * balance >> 8
+code B4:B667 2
+code B4:B669 3 op1={whole_test}
+code B4:B66C 2
+code B4:B66E 4 op2={out_mode_now}
+|
+|B4_B672:
+code B4:B672 2
+code B4:B674 2
+code B4:B676 3 op2={rev_io_fac+2}
+code B4:B679 2
+code B4:B67B 2
+code B4:B67D 2
+|
+|B4_B67F:
+code B4:B67F 4 op2={rev_io_steps}
+code B4:B683 2
+code B4:B685 2
+code B4:B687 1
+code B4:B688 2
+code B4:B68A 2
+code B4:B68C 2
+code B4:B68E 4 op2={level_tab_265}
+code B4:B692 1
+code B4:B693 4 op1={rev_word2}
+code B4:B697 1
+code B4:B698 4 op2={level_tab_265+1}
+code B4:B69C 4 op1={rev_word2_h}
+code B4:B6A0 1
+code B4:B6A1 2
+code B4:B6A3 1
+code B4:B6A4 2
+code B4:B6A6 1
+code B4:B6A7 2
+code B4:B6A9 2
+code B4:B6AB 4 op2={level_tab_265}
+code B4:B6AF 1
+code B4:B6B0 4 op1={s76_word2}
+code B4:B6B4 4 op1={s36_word2}
+code B4:B6B8 4 op2={level_tab_265+1}
+code B4:B6BC 4 op1={s76_word2_h}
+code B4:B6C0 4 op1={s36_word2_h}
+code B4:B6C4 1
+code B4:B6C5 3 op1={reverb_request}
+code B4:B6C8 1
+|
+|cho_index_lower:
+|; The lower voices' chorus registers in the order in which chorus_lower takes them from a type's record, as 2 * index
+|; into cho_word (cho_store_lower): 80H-87H, 88H, 89H, 8BH (the three gains: +8, +9, +B), 8CH-8FH; the same of A0H; then
+|; D4H, D8H, DCH, DEH. 8AH and AAH are not in the list: no instruction stores them, they keep cho_work_image's 000H [F]
+db B4:B6C9 15
+db B4:B6D8 15
+db B4:B6E7 4
+|
+|cho_index_upper:
+|; The upper tone's: 90H-97H, 9AH, 9BH, 99H (the three gains: +A, +B, +9), 9CH-9FH; the same of B0H; then D6H, DAH, DDH,
+|; DFH. 98H and B8H are not in the list (000H from the image, for ever) [F]
+db B4:B6EB 15
+db B4:B6FA 15
+db B4:B709 4
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; chorus_upper  (B4:B70D)  one call of the upper tone's chorus change: return to 0; the 34 registers; the levels
+|;   In       the low half of cho_state (0 = start: effects_update clears it when one of the four bytes changed);
+|;            cho_type_upper_now, cho_rate_upper_now, cho_depth_upper_now, cho_bal_upper_now; key_mode_now, out_mode_now
+|;   Out      by the half [F]:
+|;            0 -> bit 0: word 2 of step 61H = 0 (cho_return_upper_off), and of step 21H too unless the key mode is
+|;              Whole / Whole-S with an output mode above 1; rev_sent = 0.
+|;            bit 0 -> bit 1 (B4:B73C): the type's record cho_type_tab + 32 * type into the upper tone's registers,
+|;              in the order of cho_index_upper: for each of the two blocks (90H-9FH, then B0H-BFH; twelve bytes of
+|;              the record each): +0 = +1 = the rate word of byte 0; +2, +3 = rate words of bytes 1, 2; +4 = +5 = the
+|;              depth word of byte 3; +6, +7 = depth words of bytes 4, 5; +A, +B, +9 = the three gains from bytes 6, 7
+|;              (as chorus_gains_upper makes them, but see Notes); +C ... +F = bytes 8-11, each << 4. Then D6H, DAH,
+|;              DDH, DFH = the record's bytes 24-27, each << 4. cho_sent = 0.
+|;            bit 1 -> 0 (B4:B733): chorus_levels (the dry levels, the return, the gains again)
+|;   Changes  A, X, B, C, DE, HL, R4-R7, VP, UP, UF
+|;   Calls    whole_test_uf, out_mode_test, cho_return_upper_off, cho_return_lower_off, cho_rate_word,
+|;            cho_depth_word, cho_gain_fixed, cho_bal_gains_upper, cho_byte_word, cho_store_upper, chorus_request;
+|;            reverb_request and chorus_levels by `br`
+|;   Callers  L:63A2 (a byte changed: the first phase), L:6584 (the end of every pass while the half is not 0)
+|;   Runs     all 42 [E]. B4:B79F-B7B5 (Tremolo with separate outputs) in the run fxparam only
+|;   Notes    The three phases take two passes: the first two in the pass that saw the change (L:63A2, then L:6584
+|;            behind the other comparisons), the third at the end of the next [E: cycle mode: cho_state = 01H, 02H in
+|;            one pass, 00H in the next]. A rate word is the record's byte + rate - 50, at least 1, at most 200; a
+|;            depth word (byte + depth - 50, 0 ... 127) << 4, or 0 when the byte is 0; the record's bytes 28-31 are
+|;            read by nothing [F]. **What the first phase zeroes does not reach the chip:** effects_update calls
+|;            chorus_levels directly behind this routine, which stores the return again, 0.2 ms later and before
+|;            reverb_update runs (findings O33). **A slip in the gains of the second phase:** the Tremolo's special
+|;            case tests C for the block number (`mov A,R2 ; cmp A,#01H`, B4:B7A2), but here C is the spent
+|;            counter of the loop in front (0), where chorus_gains_upper has its block counter in C: both blocks get
+|;            7FFH. The third phase stores the right words (block 2: 0) a pass later, with the chip having had the
+|;            wrong one for that pass (findings O34) [F] [E: run fxparam]. The routine and chorus_lower differ in
+|;            cells, the index list and the order of the two zeroes only [F: compared by a script].
+|chorus_upper:
+code B4:B70D 3 op1={whole_test_uf}
+code B4:B710 4 op2={cho_state}
+code B4:B714 3
+code B4:B717 3
+code B4:B71A 2
+code B4:B71C 2
+code B4:B71E 4 op1={cho_state}
+code B4:B722 3 op1={cho_return_upper_off}
+code B4:B725 3	; not Whole: both returns are zeroed; Whole: the lower one only with output mode 1
+code B4:B728 3 op1={out_mode_test}
+code B4:B72B 2
+|
+|B4_B72D:
+code B4:B72D 3 op1={cho_return_lower_off}
+|
+|B4_B730:
+code B4:B730 3 op1={reverb_request}
+|
+|B4_B733:
+code B4:B733 2
+code B4:B735 4 op1={cho_state}
+code B4:B739 3 op1={chorus_levels}
+|
+|B4_B73C:
+code B4:B73C 2
+code B4:B73E 2
+code B4:B740 4 op1={cho_state}
+code B4:B744 4 op2={cho_type_upper_now}
+code B4:B748 2
+code B4:B74A 2
+code B4:B74C 3 op2={cho_type_tab}
+code B4:B74F 2
+code B4:B751 2
+code B4:B753 4 op2={cho_rate_upper_now}
+code B4:B757 2
+code B4:B759 1
+code B4:B75A 2
+code B4:B75C 4 op2={cho_depth_upper_now}
+code B4:B760 2
+code B4:B762 1
+code B4:B763 2
+code B4:B765 2
+|
+|B4_B767:
+code B4:B767 2	; the block counter is kept in R4: C is used by the loops of the block
+code B4:B769 3 op1={cho_rate_word}
+code B4:B76C 3 op1={cho_store_upper}
+code B4:B76F 3 op1={cho_store_upper}
+code B4:B772 2
+|
+|B4_B774:
+code B4:B774 3 op1={cho_rate_word}
+code B4:B777 3 op1={cho_store_upper}
+code B4:B77A 2
+code B4:B77C 3 op1={cho_depth_word}
+code B4:B77F 3 op1={cho_store_upper}
+code B4:B782 3 op1={cho_store_upper}
+code B4:B785 2
+|
+|B4_B787:
+code B4:B787 3 op1={cho_depth_word}
+code B4:B78A 3 op1={cho_store_upper}
+code B4:B78D 2
+code B4:B78F 3
+code B4:B792 3 op1={out_mode_test}
+code B4:B795 2
+code B4:B797 4 op2={cho_type_upper_now}
+code B4:B79B 2
+code B4:B79D 2
+code B4:B79F 3
+code B4:B7A2 1	; C is 0 here (the loop above ended): the test for the second block never holds; chorus_gains_upper has its block counter in C (findings O34)
+code B4:B7A3 2
+code B4:B7A5 2
+code B4:B7A7 3
+|
+|B4_B7AA:
+code B4:B7AA 1
+code B4:B7AB 1
+code B4:B7AC 3 op1={cho_store_upper}
+code B4:B7AF 3
+code B4:B7B2 2
+code B4:B7B4 2
+|
+|B4_B7B6:
+code B4:B7B6 3 op1={cho_gain_fixed}
+code B4:B7B9 3 op1={cho_store_upper}
+code B4:B7BC 3 op1={cho_gain_fixed}
+code B4:B7BF 3
+code B4:B7C2 3
+code B4:B7C5 2
+|
+|B4_B7C7:
+code B4:B7C7 3 op1={cho_store_upper}
+code B4:B7CA 2
+code B4:B7CC 3 op1={cho_store_upper}
+code B4:B7CF 2
+|
+|B4_B7D1:
+code B4:B7D1 3 op1={cho_bal_gains_upper}
+|
+|B4_B7D4:
+code B4:B7D4 2
+|
+|B4_B7D6:
+code B4:B7D6 3 op1={cho_byte_word}
+code B4:B7D9 3 op1={cho_store_upper}
+code B4:B7DC 2
+code B4:B7DE 2
+code B4:B7E0 2
+code B4:B7E2 2
+|
+|B4_B7E4:
+code B4:B7E4 3 op1={cho_byte_word}
+code B4:B7E7 3 op1={cho_store_upper}
+code B4:B7EA 2
+code B4:B7EC 3 op1={chorus_request}
+code B4:B7EF 1
+|
+|B4_B7F0:
+code B4:B7F0 3
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; chorus_lower  (B4:B7F3)  the same for the lower voices' chorus (the high half of cho_state)
+|;   In       the high half of cho_state; cho_type_lower_now ... cho_bal_lower_now (in Whole and Whole-S the upper
+|;            tone's values); key_mode_now, out_mode_now
+|;   Out      as chorus_upper, with bits 4 / 5: first phase: step 21H = 0, and 61H too unless Whole with an output
+|;            mode above 1; second phase (B4:B822): the record into the registers of cho_index_lower (blocks 80H-8FH and
+|;            A0H-AFH, the gains at +8, +9, +B; then D4H, D8H, DCH, DEH); third (B4:B819): chorus_levels
+|;   Changes  A, X, B, C, DE, HL, R4-R7, VP, UP, UF
+|;   Calls    as chorus_upper, with cho_store_lower and cho_bal_gains_lower
+|;   Callers  L:6479 (key mode Whole: the upper tone's bytes changed), L:6654 (the lower tone's bytes changed), L:658D
+|;            (the end of every pass while the half is not 0)
+|;   Runs     all 42 [E]. B4:B885-B89B (Tremolo with separate outputs) in the run fxparam only
+|;   Notes    chorus_upper's notes hold, O34's slip at B4:B888. **The caller at L:6654 does not clear the half first**
+|;            (L:6479 and the upper tone's L:63A2 do): a change of the lower tone's chorus bytes seen in the pass
+|;            after another finds bit 5 set and takes the third phase; the registers are never written for the new
+|;            bytes, and nothing notices, because cho_type_lower_now ... already hold them (findings B9) [F] [E: cycle
+|;            mode: two changes of the lower tone's chorus rate 6-28 ms apart in key mode Dual: nine of twelve leave
+|;            the first value's rate words in cho_word; the same pairs on the upper tone: none].
+|chorus_lower:
+code B4:B7F3 3 op1={whole_test_uf}
+code B4:B7F6 4 op2={cho_state}
+code B4:B7FA 3
+code B4:B7FD 3
+code B4:B800 2
+code B4:B802 2
+code B4:B804 4 op1={cho_state}
+code B4:B808 3 op1={cho_return_lower_off}
+code B4:B80B 3
+code B4:B80E 3 op1={out_mode_test}
+code B4:B811 2
+|
+|B4_B813:
+code B4:B813 3 op1={cho_return_upper_off}
+|
+|B4_B816:
+code B4:B816 3 op1={reverb_request}
+|
+|B4_B819:
+code B4:B819 2
+code B4:B81B 4 op1={cho_state}
+code B4:B81F 3 op1={chorus_levels}
+|
+|B4_B822:
+code B4:B822 2
+code B4:B824 2
+code B4:B826 4 op1={cho_state}
+code B4:B82A 4 op2={cho_type_lower_now}
+code B4:B82E 2
+code B4:B830 2
+code B4:B832 3 op2={cho_type_tab}
+code B4:B835 2
+code B4:B837 2
+code B4:B839 4 op2={cho_rate_lower_now}
+code B4:B83D 2
+code B4:B83F 1
+code B4:B840 2
+code B4:B842 4 op2={cho_depth_lower_now}
+code B4:B846 2
+code B4:B848 1
+code B4:B849 2
+code B4:B84B 2
+|
+|B4_B84D:
+code B4:B84D 2
+code B4:B84F 3 op1={cho_rate_word}
+code B4:B852 3 op1={cho_store_lower}
+code B4:B855 3 op1={cho_store_lower}
+code B4:B858 2
+|
+|B4_B85A:
+code B4:B85A 3 op1={cho_rate_word}
+code B4:B85D 3 op1={cho_store_lower}
+code B4:B860 2
+code B4:B862 3 op1={cho_depth_word}
+code B4:B865 3 op1={cho_store_lower}
+code B4:B868 3 op1={cho_store_lower}
+code B4:B86B 2
+|
+|B4_B86D:
+code B4:B86D 3 op1={cho_depth_word}
+code B4:B870 3 op1={cho_store_lower}
+code B4:B873 2
+code B4:B875 3
+code B4:B878 3 op1={out_mode_test}
+code B4:B87B 2
+code B4:B87D 4 op2={cho_type_lower_now}
+code B4:B881 2
+code B4:B883 2
+code B4:B885 3
+code B4:B888 1
+code B4:B889 2
+code B4:B88B 2
+code B4:B88D 3
+|
+|B4_B890:
+code B4:B890 1
+code B4:B891 1
+code B4:B892 3 op1={cho_store_lower}
+code B4:B895 3
+code B4:B898 2
+code B4:B89A 2
+|
+|B4_B89C:
+code B4:B89C 3 op1={cho_gain_fixed}
+code B4:B89F 3 op1={cho_store_lower}
+code B4:B8A2 3 op1={cho_gain_fixed}
+code B4:B8A5 3
+code B4:B8A8 3
+code B4:B8AB 2
+|
+|B4_B8AD:
+code B4:B8AD 3 op1={cho_store_lower}
+code B4:B8B0 2
+code B4:B8B2 3 op1={cho_store_lower}
+code B4:B8B5 2
+|
+|B4_B8B7:
+code B4:B8B7 3 op1={cho_bal_gains_lower}
+|
+|B4_B8BA:
+code B4:B8BA 2
+|
+|B4_B8BC:
+code B4:B8BC 3 op1={cho_byte_word}
+code B4:B8BF 3 op1={cho_store_lower}
+code B4:B8C2 2
+code B4:B8C4 2
+code B4:B8C6 2
+code B4:B8C8 2
+|
+|B4_B8CA:
+code B4:B8CA 3 op1={cho_byte_word}
+code B4:B8CD 3 op1={cho_store_lower}
+code B4:B8D0 2
+code B4:B8D2 3 op1={chorus_request}
+code B4:B8D5 1
+|
+|B4_B8D6:
+code B4:B8D6 3
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; chorus_gains_upper  (B4:B8D9)  the upper tone's six output gains of the chorus registers, by key mode, output mode and balance
+|;   In       UF = 1 for key mode Whole / Whole-S (from whole_test_uf: the caller's); cho_type_upper_now,
+|;            cho_bal_upper_now, out_mode_now
+|;   Out      for each of the two blocks (90H, B0H), from the bytes 6, 7 (g1, g2) of the block's part of the type's
+|;            record, into the registers +A, +B, +9 (cho_index_upper[8 ... 10], [23 ... 25]):
+|;            - Whole / Whole-S: fixed(g1), 0, fixed(g2)
+|;            - else output mode 1: bal(g1), 0, bal(g2) (cho_bal_gains_upper: times the balance)
+|;            - else (separate outputs): fixed(g1), fixed(g2), 0; but type 5 (Tremolo): 7FFH, 0, 0 in the first block
+|;              and 0, 0, 0 in the second
+|;            cho_sent = 0. In Whole it goes on into chorus_gains_lower (`bt UF`, B4:B93D)
+|;   Changes  A, X, B, C, DE, HL, R6, R7
+|;   Calls    out_mode_test, cho_gain_fixed, cho_bal_gains_upper, cho_store_upper, chorus_request
+|;   Callers  B4:B5A5
+|;   Runs     all 42 [E]. B4:B8FA-B910 (Tremolo with separate outputs) in the run fxparam only
+|;   Notes    [D: mb87137.md, "Register layout": +8 / +9 / +A / +B = E tap -> L, F tap -> L, E tap -> R, F tap -> R]: so
+|;            with mixed outputs the upper tone's two taps go one to each side (+A, +9), **with separate outputs both
+|;            go right (+A, +B)**, where its dry part is [F: the stores]; the document's "the firmware uses +9 / +A in
+|;            the upper tone" is the mixed case only. chorus_levels calls chorus_gains_lower itself behind this
+|;            routine, so in Whole the lower gains are made twice (the same words) [F].
+|chorus_gains_upper:
+code B4:B8D9 4 op2={cho_type_upper_now}
+code B4:B8DD 2
+code B4:B8DF 2
+code B4:B8E1 3 op2={cho_type_tab+6}
+code B4:B8E4 2
+code B4:B8E6 2	; index 8 of cho_index_upper: the first block's three gains; + 15 for the second
+code B4:B8E8 2
+|
+|B4_B8EA:
+code B4:B8EA 3
+code B4:B8ED 3 op1={out_mode_test}
+code B4:B8F0 2
+code B4:B8F2 4 op2={cho_type_upper_now}
+code B4:B8F6 2
+code B4:B8F8 2
+code B4:B8FA 3
+code B4:B8FD 1
+code B4:B8FE 2
+code B4:B900 2
+code B4:B902 3
+|
+|B4_B905:
+code B4:B905 1
+code B4:B906 1
+code B4:B907 3 op1={cho_store_upper}
+code B4:B90A 3
+code B4:B90D 2
+code B4:B90F 2
+|
+|B4_B911:
+code B4:B911 3 op1={cho_gain_fixed}
+code B4:B914 3 op1={cho_store_upper}
+code B4:B917 3 op1={cho_gain_fixed}
+code B4:B91A 3
+code B4:B91D 3
+code B4:B920 2
+|
+|B4_B922:
+code B4:B922 3 op1={cho_store_upper}
+code B4:B925 2
+code B4:B927 3 op1={cho_store_upper}
+code B4:B92A 2
+|
+|B4_B92C:
+code B4:B92C 3 op1={cho_bal_gains_upper}
+|
+|B4_B92F:
+code B4:B92F 2	; B + 12 (behind three stores: the second block's gains), DE + 10 (its gain bytes)
+code B4:B931 2
+code B4:B933 3
+code B4:B936 2
+code B4:B938 2
+code B4:B93A 3 op1={chorus_request}
+code B4:B93D 3 op2={chorus_gains_lower}
+code B4:B940 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; chorus_gains_lower  (B4:B941)  the same for the lower voices: registers +8, +9, +B of the blocks 80H and A0H
+|;   In       UF; cho_type_lower_now, cho_bal_lower_now, out_mode_now
+|;   Out      per block, into +8, +9, +B (cho_index_lower[8 ... 10], [23 ... 25]): Whole: fixed(g1), 0, fixed(g2); output
+|;            mode 1: bal(g1), 0, bal(g2); separate outputs: fixed(g1), fixed(g2), 0 (both taps left); Tremolo with
+|;            separate outputs: 7FFH, 0, 0 and 0, 0, 0. cho_sent = 0 (it falls into chorus_request)
+|;   Changes  A, X, B, C, DE, HL, R6, R7
+|;   Calls    out_mode_test, cho_gain_fixed, cho_bal_gains_lower, cho_store_lower
+|;   Callers  B4:B5A8; from chorus_gains_upper in Whole (B4:B93D)
+|;   Runs     all 42 [E]. B4:B962-B978 in the run fxparam only
+|;   Notes    chorus_gains_upper's notes hold.
+|chorus_gains_lower:
+code B4:B941 4 op2={cho_type_lower_now}
+code B4:B945 2
+code B4:B947 2
+code B4:B949 3 op2={cho_type_tab+6}
+code B4:B94C 2
+code B4:B94E 2
+code B4:B950 2
+|
+|B4_B952:
+code B4:B952 3
+code B4:B955 3 op1={out_mode_test}
+code B4:B958 2
+code B4:B95A 4 op2={cho_type_lower_now}
+code B4:B95E 2
+code B4:B960 2
+code B4:B962 3
+code B4:B965 1
+code B4:B966 2
+code B4:B968 2
+code B4:B96A 3
+|
+|B4_B96D:
+code B4:B96D 1
+code B4:B96E 1
+code B4:B96F 3 op1={cho_store_lower}
+code B4:B972 3
+code B4:B975 2
+code B4:B977 2
+|
+|B4_B979:
+code B4:B979 3 op1={cho_gain_fixed}
+code B4:B97C 3 op1={cho_store_lower}
+code B4:B97F 3 op1={cho_gain_fixed}
+code B4:B982 3
+code B4:B985 3
+code B4:B988 2
+|
+|B4_B98A:
+code B4:B98A 3 op1={cho_store_lower}
+code B4:B98D 2
+code B4:B98F 3 op1={cho_store_lower}
+code B4:B992 2
+|
+|B4_B994:
+code B4:B994 3 op1={cho_bal_gains_lower}
+|
+|B4_B997:
+code B4:B997 2
+code B4:B999 2
+code B4:B99B 3
+code B4:B99E 2
+code B4:B9A0 2
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; chorus_request  (B4:B9A2)  cho_sent = 0: "a word of the chorus work area is marked": the next chorus_update sends
+|;   In       -
+|;   Out      cho_sent = 00H; A = 00H
+|;   Changes  A
+|;   Callers  B4:B7EC, B4:B8D2, B4:B93A; chorus_gains_lower falls in
+|;   Runs     all 42, every instruction [E]
+|chorus_request:
+code B4:B9A2 2
+code B4:B9A4 4 op1={cho_sent}
+code B4:B9A8 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; cho_byte_word  (B4:B9A9)  the next byte of a chorus type's record as a register word: byte << 4
+|;   In       DE -> the byte
+|;   Out      RP3 = 16 * the byte (twelve bits); DE + 1
+|;   Changes  A, X
+|;   Callers  B4:B7D6, B4:B7E4, B4:B8BC, B4:B8CA
+|;   Runs     all 42, every instruction [E]
+|;   Notes    For the record's bytes 8-11 of a block (registers +C ... +F: the feed into the second block and the two
+|;            tap delays) and 24-27 (D6H / DAH / DDH / DFH, or D4H / D8H / DCH / DEH): 80H -> 800H, E1H -> E10H = -496
+|;            samples [D: mb87137.md, "Register layout"]. No parameter enters.
+|cho_byte_word:
+code B4:B9A9 1
+code B4:B9AA 2
+code B4:B9AC 1
+code B4:B9AD 2
+code B4:B9AF 2
+code B4:B9B1 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; cho_store_lower  (B4:B9B2)  RP3 into the lower voices' next chorus register (cho_index_lower[B]); goes on in cho_store_upper's body
+|;   In       B = the index 0-33 into cho_index_lower; RP3 = the word
+|;   Out      cho_word[cho_index_lower[B]] = RP3, mark clear; B + 1
+|;   Changes  A, R5
+|;   Callers  B4:B852, B4:B855, B4:B85D, B4:B865, B4:B868, B4:B870, B4:B892, B4:B89F, B4:B8AD, B4:B8B2, B4:B8BF,
+|;            B4:B8CD, B4:B96F, B4:B97C, B4:B98A, B4:B98F, B4:BA51, B4:BA57, B4:BA5D
+|;   Runs     all 42, every instruction [E]
+|cho_store_lower:
+code B4:B9B2 4 op2={cho_index_lower}
+code B4:B9B6 2
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; cho_store_upper  (B4:B9B8)  RP3 into the upper tone's next chorus register (cho_index_upper[B])
+|;   In       B = the index 0-33 into cho_index_upper; RP3 = the word (R6 low, R7 high: twelve bits, so bit 7 of the
+|;            high byte, the mark, is clear)
+|;   Out      cho_word[cho_index_upper[B]] = RP3; B + 1
+|;   Changes  A, R5
+|;   Callers  B4:B76C, B4:B76F, B4:B777, B4:B77F, B4:B782, B4:B78A, B4:B7AC, B4:B7B9, B4:B7C7, B4:B7CC, B4:B7D9,
+|;            B4:B7E7, B4:B907, B4:B914, B4:B922, B4:B927, B4:BA27, B4:BA2D, B4:BA33
+|;   Runs     all 42, every instruction [E]
+|;   Notes    The store does not call chorus_request: the callers do, once at their end. A word of cho_gain_fixed
+|;            or cho_gain_bal for a negative byte has bits 11-0 only (`shrw` by 4), so the mark is clear there too.
+|;            `di` / `ei`: findings O31.
+|cho_store_upper:
+code B4:B9B8 4 op2={cho_index_upper}
+|
+|B4_B9BC:
+code B4:B9BC 2
+code B4:B9BE 2
+code B4:B9C0 1
+code B4:B9C1 1
+code B4:B9C2 4 op1={cho_word}
+code B4:B9C6 1
+code B4:B9C7 4 op1={cho_word_h}
+code B4:B9CB 1
+code B4:B9CC 2
+code B4:B9CE 1
+code B4:B9CF 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; cho_rate_word  (B4:B9D0)  the next byte of the record as an LFO rate: byte + rate - 50, from 1 to 200
+|;   In       DE -> the byte; VP = the tone's chorus rate 0-100 (as a word)
+|;   Out      RP3 = max(1, min(200, byte + rate - 50)); DE + 1
+|;   Changes  A, X
+|;   Callers  B4:B769, B4:B774, B4:B84F, B4:B85A
+|;   Runs     all 42 [E]. In no run: B4:B9E8 (the limit of 200): the largest rate byte of the eight records is 22H, and
+|;            with the largest rate a DT1 can store (100) the sum is 84 [F: the table]
+|;   Notes    One unit is 0.0977 Hz [D: mb87137.md, "Clock and timing"]. So the parameter shifts every LFO of the
+|;            type by the same number of units: rate 50 is the record's own rate.
+|cho_rate_word:
+code B4:B9D0 2
+code B4:B9D2 1
+code B4:B9D3 1
+code B4:B9D4 2
+code B4:B9D6 3	; byte + rate - 50; below 1 -> 1
+code B4:B9D9 2
+code B4:B9DB 3
+code B4:B9DE 2
+|
+|B4_B9E0:
+code B4:B9E0 3
+|
+|B4_B9E3:
+code B4:B9E3 3
+code B4:B9E6 2
+code B4:B9E8 3	; above 200 -> 200: no record of cho_type_tab gets there [F only: in no run]
+|
+|B4_B9EB:
+code B4:B9EB 2
+code B4:B9ED 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; cho_depth_word  (B4:B9EE)  the next byte of the record as an LFO depth: 0 stays 0, else (byte + depth - 50, 0 ... 127) << 4
+|;   In       DE -> the byte; UP = the tone's chorus depth 0-100 (as a word)
+|;   Out      RP3 = 0 if the byte is 0, else 16 * max(0, min(127, byte + depth - 50)); DE + 1
+|;   Changes  A, X
+|;   Callers  B4:B77C, B4:B787, B4:B862, B4:B86D
+|;   Runs     all 42 [E]. B4:BA05 (the limit of 127) in the runs fxparam and uiedit: the Tremolo types' byte 66H with a
+|;            depth above 75
+|;   Notes    [D: mb87137.md: "Tremolo types: 0x340 + 16 x depth, at most 0x7F0 (depth >= 75)"] is this formula with the
+|;            byte 66H [F]. A byte of 0 switches the modulation off whatever the depth.
+|cho_depth_word:
+code B4:B9EE 2
+code B4:B9F0 1
+code B4:B9F1 2
+code B4:B9F3 2
+code B4:B9F5 1
+code B4:B9F6 2
+code B4:B9F8 3
+code B4:B9FB 2
+code B4:B9FD 3
+|
+|B4_BA00:
+code B4:BA00 3
+code B4:BA03 2
+code B4:BA05 3
+|
+|B4_BA08:
+code B4:BA08 2
+code B4:BA0A 2
+code B4:BA0C 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; cho_bal_gains_upper  (B4:BA0D)  one block's three gains with the upper tone's chorus balance in them (mixed outputs, key mode not Whole)
+|;   In       DE -> the block's two gain bytes; B = the index into cho_index_upper; cho_bal_upper_now
+|;   Out      registers +A, +B, +9 = bal(g1), 0, bal(g2), with bal(g) = cho_gain_bal(g) for HL = 256 * w / 100 and w =
+|;            the rising factor of balance_pair(balance, 75); DE + 2; B + 3
+|;   Changes  A, X, HL, R6, R7 (BC is saved around balance_pair)
+|;   Calls    balance_pair, cho_gain_bal, cho_store_upper
+|;   Callers  B4:B7D1, B4:B92C
+|;   Runs     play, params, envelopes, overflow, bulkload, bulkload1, chase, channels, rxerror, separate, fxparam,
+|;            memcard, memprot, memnone, memnew, memfail, voices, every instruction [E]
+|;   Notes    Balance 50 gives w = 75, HL = 192, and a gain byte 55H gives 55H * 192 >> 4 = 1020; balance 100: 256,
+|;            1360 [D: mb87137.md, "Balance": "±1020 at 50, ±1360 at 100"].
+|cho_bal_gains_upper:
+code B4:BA0D 2
+code B4:BA0F 4 op2={cho_bal_upper_now}
+code B4:BA13 2
+code B4:BA15 3 op1={balance_pair}
+code B4:BA18 2
+code B4:BA1A 2
+code B4:BA1C 2
+code B4:BA1E 2
+code B4:BA20 2
+code B4:BA22 2
+code B4:BA24 3 op1={cho_gain_bal}
+code B4:BA27 3 op1={cho_store_upper}
+code B4:BA2A 3
+code B4:BA2D 3 op1={cho_store_upper}
+code B4:BA30 3 op1={cho_gain_bal}
+code B4:BA33 3 op1={cho_store_upper}
+code B4:BA36 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; cho_bal_gains_lower  (B4:BA37)  the same for the lower voices: registers +8, +9, +B
+|;   In       DE -> the two gain bytes; B = the index into cho_index_lower; cho_bal_lower_now
+|;   Out      registers +8, +9, +B = bal(g1), 0, bal(g2); DE + 2; B + 3
+|;   Changes  A, X, HL, R6, R7
+|;   Calls    balance_pair, cho_gain_bal, cho_store_lower
+|;   Callers  B4:B8B7, B4:B994
+|;   Runs     play, params, envelopes, overflow, bulkload, bulkload1, chase, channels, rxerror, separate, fxparam,
+|;            memcard, memprot, memnone, memnew, memfail, voices, every instruction [E]
+|cho_bal_gains_lower:
+code B4:BA37 2
+code B4:BA39 4 op2={cho_bal_lower_now}
+code B4:BA3D 2
+code B4:BA3F 3 op1={balance_pair}
+code B4:BA42 2
+code B4:BA44 2
+code B4:BA46 2
+code B4:BA48 2
+code B4:BA4A 2
+code B4:BA4C 2
+code B4:BA4E 3 op1={cho_gain_bal}
+code B4:BA51 3 op1={cho_store_lower}
+code B4:BA54 3
+code B4:BA57 3 op1={cho_store_lower}
+code B4:BA5A 3 op1={cho_gain_bal}
+code B4:BA5D 3 op1={cho_store_lower}
+code B4:BA60 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; cho_return_upper_off  (B4:BA61)  word 2 of step 61H (the upper tone's chorus return) = 0000H
+|;   In       -
+|;   Out      s61_word2 = 0000H, mark clear; A = 0
+|;   Changes  A
+|;   Callers  B4:B722, B4:B813
+|;   Runs     all 42, every instruction [E]
+|;   Notes    Does not call reverb_request (its callers do). The zero is stored over before it is sent: findings
+|;            O33.
+|cho_return_upper_off:
+code B4:BA61 2
+code B4:BA63 1
+code B4:BA64 4 op1={s61_word2}
+code B4:BA68 4 op1={s61_word2_h}
+code B4:BA6C 1
+code B4:BA6D 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; cho_return_lower_off  (B4:BA6E)  word 2 of step 21H (the lower voices' chorus return) = 0000H
+|;   In       -
+|;   Out      s21_word2 = 0000H; A = 0
+|;   Changes  A
+|;   Callers  B4:B72D, B4:B808
+|;   Runs     all 42, every instruction [E]
+|cho_return_lower_off:
+code B4:BA6E 2
+code B4:BA70 1
+code B4:BA71 4 op1={s21_word2}
+code B4:BA75 4 op1={s21_word2_h}
+code B4:BA79 1
+code B4:BA7A 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; cho_gain_bal  (B4:BA7B)  the next byte of the record as a gain times HL / 256: twelve bits, a byte with bit 7 set is negative
+|;   In       DE -> the byte g; HL = the balance's factor 0-256
+|;   Out      RP3 = (g * HL) >> 4 for g below 80H; else the complement of ((not g) * HL), >> 4 (the product itself if it
+|;            is 0); DE + 1
+|;   Changes  A, X
+|;   Callers  B4:BA24, B4:BA30, B4:BA4E, B4:BA5A
+|;   Runs     play, params, envelopes, overflow, bulkload, bulkload1, chase, channels, rxerror, separate, fxparam,
+|;            memcard, memprot, memnone, memnew, memfail, voices, every instruction [E]
+|;   Notes    The byte is a one's complement number: AAH is -55H, and comes out one below the negative of 55H's word
+|;            (C2EH for 3D1H at balance 48 [D: mb87137.md, the example "000 C2E 3D1 000"]) [F]. Value / 2048 is the
+|;            gain [D].
+|cho_gain_bal:
+code B4:BA7B 2
+code B4:BA7D 2
+code B4:BA7F 1
+code B4:BA80 3
+code B4:BA83 1
+code B4:BA84 2	; AX * RP3: the low word of the product comes back in RP3 [M: NEC manual, MULUW]
+code B4:BA86 2
+|
+|B4_BA88:
+code B4:BA88 2
+code B4:BA8A 1
+code B4:BA8B 2
+code B4:BA8D 2
+code B4:BA8F 3
+code B4:BA92 2
+code B4:BA94 2
+code B4:BA96 2
+code B4:BA98 2
+|
+|B4_BA9A:
+code B4:BA9A 2
+code B4:BA9C 1
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; cho_gain_fixed  (B4:BA9D)  the next byte of the record as a gain at the factor C0H: 12 * g, a byte with bit 7 set negative
+|;   In       DE -> the byte g
+|;   Out      RP3 = (g * 192) >> 4 for g below 80H; else the complement of ((not g) * 192), >> 4; DE + 1
+|;   Changes  A, X
+|;   Callers  B4:B7B6, B4:B7BC, B4:B89C, B4:B8A2, B4:B911, B4:B917, B4:B979, B4:B97F
+|;   Runs     boot, battery, play, pchange, params, envelopes, overflow, panel, bulkdump, bulkload, bulkload1, card,
+|;            test-edit, test-exit, test-enter, test-write, chase, edit, channels, control, rxerror, bulkerr, separate,
+|;            sepoff, bulkdump1, bulkhs, bulk1err, pdump, exoff, fxrev, fxagain, fxcho, fxparam, uikeys, uitest,
+|;            uiedit, voices, every instruction [E]
+|;   Notes    C0H = 192 is the factor cho_gain_bal has at balance 50, so these are "the gains at balance 50": used
+|;            where the balance acts in the reverb chip's return instead (chorus_levels) [F].
+|cho_gain_fixed:
+code B4:BA9D 2
+code B4:BA9F 1
+code B4:BAA0 3
+code B4:BAA3 2
+code B4:BAA5 2
+code B4:BAA7 3
+code B4:BAAA 2
+code B4:BAAC 2
+code B4:BAAE 1
+code B4:BAAF 2
+code B4:BAB1 1
+code B4:BAB2 2
+|
+|B4_BAB4:
+code B4:BAB4 2
+|
+|B4_BAB6:
+code B4:BAB6 2
+code B4:BAB8 2
+code B4:BABA 1
+|
+|; fill: FF, 1349 bytes B4:BABB-BFFF: the end of bank 4 behind cho_gain_fixed's `ret` (B4:BABA); no operand or
+|; table word names an address in it [F]. Erased space, but read: the mask ROM's partial_ctrl_set (L:04B3 / L:04C7)
+|; reads BF00H-BFFFH of bank 4 as pcm_length_tab / pcm_start_tab when bank 4's patch set-up calls it with bank 4 selected; the
+|; FFH it gets are rewritten before any use (findings O7) [F] [E: 38 bytes of BF00H-BFFFH of bank 4 read by those two
+|; instructions in the coverage runs' .wsum].
+fill B4:BABB 1349

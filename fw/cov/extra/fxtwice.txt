@@ -1,0 +1,14 @@
+# The reverb type's machine in cycle mode: factory patch 1-1, reverb type 6 at 10.0 s, the upper high EQ frequency 10
+# at 11.0 s, type 4 at 15.0 s and type 10 at 15.2 s (a second change in state 4); and for findings O38: type 6 at 18.0 s with a change of
+# the reverb balance (patch block offset 31) to 80 at 18.2 s (state 4). Not a coverage run.
+#   ($IROM, $EPROM: the images' places, python3 model/tools/need.py --path irom / eprom)
+#   build/d550emu --irom $IROM --eprom $EPROM --cycle \
+#     --seconds 20 --adcr 0x90 --midi-in fw/cov/extra/fxtwice.txt --mark L:243D --mark-log m.txt \
+#     --watch DC00-DEAF:w --watch FE18-FE1E:w --watch F800-F804:w --watch-log w.txt
+8.000 @build/fw-cov/p0.syx 50
+10.0 F0 41 00 14 12 00 03 1E 06 59 F7
+11.0 F0 41 00 14 12 00 01 27 0A 4E F7
+15.0 F0 41 00 14 12 00 03 1E 04 5B F7
+15.2 F0 41 00 14 12 00 03 1E 0A 55 F7
+18.0 F0 41 00 14 12 00 03 1E 06 59 F7
+18.2 F0 41 00 14 12 00 03 1F 50 0E F7

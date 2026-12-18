@@ -1,0 +1,31 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The phases of the work, one lane each, on a day axis (day 0 = the start; day 29, 35 and 37 are the axis's marks).
+% Hand-drawn from paper/outline.md "Project timeline" and the repository's history (private): the start, the monitor
+% and the mask ROM, the state-level CPU VHDL withdrawn, the firmware source frozen, the assessment, the two-phase core,
+% the boot from the flash, the hang fix, the board gate, the first A/B, the treble refit; the later lanes: the battery
+% RAM in flash (the flash design in docs/system.md 7.4.1) to its merge with the flash CPU, the firmware annotation and
+% the patched firmware to their merges.
+% Lanes give a phase's span, not its every working day.
+\begin{tikzpicture}[x=3.4mm, y=6mm, font=\footnotesize\sffamily]
+  % axis
+  \draw[thin, gray] (0, 0) -- (38, 0);
+  \foreach \d/\l in {0/11-09, 7/11-16, 14/11-23, 21/11-30, 28/12-07, 35/12-14} {
+    \draw[thin, gray] (\d, 0) -- (\d, -0.15) node[below, font=\scriptsize\sffamily, text=gray] {\l};
+    \draw[very thin, gray!30] (\d, 0) -- (\d, 9.6);
+  }
+  % lanes: start, end (inclusive day), label
+  \foreach \y/\a/\b/\l in {
+      9/0/28/{emulator: built, then corrected chip by chip},
+      8/1/27/{chip measurements on the bench (\cref{ch:la32,ch:reverb,ch:chorus,ch:gatearray})},
+      7/8/21/{CPU: from fitted timing to a machine on paper (\cref{ch:cpu})},
+      6/14/27/{firmware source and its checks (\cref{ch:firmware})},
+      5/20/26/{VHDL cores from the documented blocks},
+      4/22/27/{the system grown on the board, stages 1--5 (\cref{ch:clone})},
+      3/28/28/{A/B against the D-550 (\cref{ch:validation})},
+      2/29/35/{battery RAM in flash: the flash CPU and the loader (\cref{ch:nvram})},
+      1/35/35/{firmware annotation and the patched firmware (\cref{ch:firmware})}} {
+    \fill[blue!35] (\a, \y - 0.32) rectangle (\b + 1, \y + 0.32);
+    \node[anchor=east, font=\scriptsize\sffamily] at (-0.4, \y) {\l};
+  }
+\end{tikzpicture}

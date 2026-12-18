@@ -1,0 +1,11 @@
+# faulty answers to the unit's RQD on the Bulk Load page: a channel message, an unknown command and a status byte inside a message; RQ1; a DAT below the memory area; a DAT with another address; a DAT with a wrong sum; an address above the memory area and an ACK nobody asked for
+# written by fw/cov/mkscripts.py
+16.300 90 3C 64
+16.600 F0 41 00 14 44 F7
+16.900 F0 41 00 14 42 02 00 90 3C 64
+28.300 F0 41 00 14 11 00 00 00 00 00 01 7F F7
+40.300 F0 41 00 14 42 01 00 00 01 02 03 79 F7
+52.300 F0 41 00 14 42 02 01 00 01 02 03 77 F7
+64.300 F0 41 00 14 42 02 00 00 01 02 03 79 F7
+76.300 F0 41 00 14 42 05 00 00 01 02 03 75 F7
+76.600 F0 41 00 14 43 F7 55

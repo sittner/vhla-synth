@@ -1,0 +1,55 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The Roland D-50 / D-550, reverse-engineered: CPU, LA32, reverb, chorus and the instrument as a whole.
+% Build: make paper (LuaLaTeX, biber, latexmk); output build/paper/d50-research.pdf.
+% Licence: CC BY-SA 4.0 (paper/README.md). No Roland ROM, firmware or PCM content in text or figures.
+\documentclass[paper=a4, fontsize=10.5pt, DIV=12, BCOR=0mm, twoside=false, open=any,
+               headings=small, parskip=half-, toc=bibliography, numbers=noenddot]{scrbook}
+\usepackage{d50paper}
+\addbibresource{references.bib}   % shared sources (datasheets, Nuked-MT32, MAME, ...)
+\addbibresource{bib/method.bib}
+\addbibresource{bib/system.bib}
+\addbibresource{bib/firmware.bib}
+\addbibresource{bib/emulator.bib}
+\addbibresource{bib/cpu.bib}
+\addbibresource{bib/la32.bib}
+\addbibresource{bib/reverb.bib}
+\addbibresource{bib/chorus.bib}
+\addbibresource{bib/gatearray.bib}
+\addbibresource{bib/clone.bib}
+\addbibresource{bib/nvram.bib}
+\addbibresource{bib/validation.bib}
+
+\title{The Roland D-50, Reverse-Engineered}
+\subtitle{How the CPU, the LA32 sound generator, the reverb and chorus chips and the instrument as a whole were
+measured, modelled and rebuilt in an FPGA}
+\author{Sascha Ittner}
+\date{Draft, \today}
+
+\begin{document}
+\frontmatter
+\maketitle
+\tableofcontents
+
+\mainmatter
+\include{chapters/introduction}
+\include{chapters/method}
+\include{chapters/system}
+\include{chapters/firmware}
+\include{chapters/emulator}
+\include{chapters/cpu}
+\include{chapters/la32}
+\include{chapters/reverb}
+\include{chapters/chorus}
+\include{chapters/gatearray}
+\include{chapters/clone}
+\include{chapters/nvram}
+\include{chapters/validation}
+\include{chapters/conclusions}
+
+\appendix
+\include{chapters/app-tools}
+
+\backmatter
+\printbibliography[heading=bibintoc]
+\end{document}

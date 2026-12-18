@@ -1,0 +1,60 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% sources cited by chapters/clone.tex (one file per chapter, so parallel sessions never edit the same file)
+
+@manual{trenz-te0890-sch,
+  title        = {TE0890 S7 Mini: schematic},
+  organization = {Trenz Electronic},
+  note         = {SCH-TE0890-01-25-1C, revision 01},
+}
+
+@manual{issi-hyperram,
+  title        = {IS66/67WVH8M8ALL/BLL: 64Mb HyperRAM Self-Refresh DRAM},
+  organization = {Integrated Silicon Solution, Inc.},
+  edition      = {Rev. B2},
+  date         = {2018-09-21},
+}
+
+@manual{issi-is25lp064a,
+  title        = {IS25LP064A: 64Mb Serial Flash Memory with Multi-I/O SPI},
+  organization = {Integrated Silicon Solution, Inc.},
+  edition      = {Rev. A18},
+  date         = {2024-06-27},
+}
+
+@manual{micron-n25q064a,
+  title        = {N25Q064A: 3V, 64Mb Serial NOR Flash Memory},
+  organization = {Micron Technology},
+  edition      = {Rev. K},
+  date         = {2013-08},
+}
+
+@manual{xilinx-ug470,
+  title        = {7 Series FPGAs Configuration User Guide},
+  organization = {Advanced Micro Devices (Xilinx)},
+  number       = {UG470},
+  version      = {1.17},
+  date         = {2023-12-05},
+}
+
+@manual{xilinx-ug472,
+  title        = {7 Series FPGAs Clocking Resources User Guide},
+  organization = {Xilinx},
+  number       = {UG472},
+}
+
+@software{neorv32,
+  author       = {Stephan Nolting and {NEORV32 contributors}},
+  title        = {{NEORV32}: a small, customizable and extensible {RISC-V} processor},
+  version      = {1.13.9},
+  url          = {https://github.com/stnolting/neorv32},
+  note         = {BSD-3-Clause; the flash CPU's core},
+}
+
+@software{openhbmc,
+  author       = {{OVGN}},
+  title        = {OpenHBMC: open-source {AXI4}-based HyperBus memory controller},
+  url          = {https://github.com/OVGN/OpenHBMC},
+  urldate      = {2026-12-08},
+  note         = {the controller of the TE0890 reference design; its capture technique, no code, was used},
+}

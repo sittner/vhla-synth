@@ -1,0 +1,72 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The LA32 (MB87136A) as one chip: its pins with their widths and the internal blocks found.
+% Drawn by hand. Pins: docs/hardware.md "Pinouts of interest" (MB87136), docs/system.md 2.1-2.3 (clocks, /SYI, /INT ->
+% INTE0); blocks: docs/la32_registers.md "Bus interface", "Interrupt status byte", "Register files", "Structure (for the
+% VHDL)" (the block table); ROM sizes: model/emu/la32/la32_rom.h (Nuked-MT32's tables). The section of this chapter
+% that establishes a block is given beside it.
+\begin{tikzpicture}[x=1cm, y=1cm, blk/.style={chip, thin, minimum width=27mm, minimum height=10mm,
+    font=\scriptsize\sffamily}, sec/.style={lbl, font=\scriptsize\sffamily, text=black!60}]
+  % the chip
+  \draw[thick, rounded corners=2pt] (0,-0.2) rectangle (13.4,7.2);
+  \node[lbl, anchor=north east, font=\footnotesize\sffamily\bfseries] at (13.3,7.1) {\lathirtytwo{} MB87136A};
+
+  % internal blocks
+  \node[blk] (cpuif) at (2.0,5.8) {CPU interface\\low-byte latch, status read};
+  \node[mem, minimum width=27mm, font=\scriptsize\sffamily] (regf) at (5.4,5.8) {register files\\6 files $\times$ 32 $\times$ 16 bit};
+  \node[blk] (ctrl) at (8.8,5.8) {control \texttt{1C0}--\texttt{1C3}\\reset coupling of pairs};
+  \node[blk] (smooth) at (11.6,5.8) {smoothing\\3 targets per group of 8};
+  \node[blk] (phase) at (2.0,3.4) {phase + two ramps\\26-bit, per partial};
+  \node[blk] (synth) at (5.4,4.05) {synth wave, filter,\\resonance constant};
+  \node[blk] (pcm) at (5.4,2.35) {PCM address, decode,\\interpolation};
+  \node[mem, minimum width=27mm, font=\scriptsize\sffamily] (rom) at (8.8,0.9) {exp ROM 512 $\times$ 16\\log-sine ROM 512 $\times$ 13};
+  \node[blk] (ring) at (8.8,3.35) {ring product\\previous-frame operand};
+  \node[blk] (pan) at (11.6,3.35) {pan, rounded both sides\\8 sums (4 outputs $\times$ 2)};
+  \node[blk] (irq) at (2.0,0.9) {ramp / wave-end flag\\/INT stepped per slot};
+
+  % the section that establishes each block
+  \node[sec, above=0pt of cpuif] {\ref{sec:la32-regs}};
+  \node[sec, above=0pt of regf] {\ref{sec:la32-regs}};
+  \node[sec, above=0pt of ctrl] {\ref{sec:la32-regs}};
+  \node[sec, above=0pt of smooth] {\ref{sec:la32-bench}, \ref{sec:la32-res}};
+  \node[sec, below=0pt of phase] {\ref{sec:la32-regs}, \ref{sec:la32-bench}};
+  \node[sec, below=0pt of synth] {\ref{sec:la32-res}};
+  \node[sec] at (5.15,1.68) {\ref{sec:la32-pcm}};
+  \node[sec, below=0pt of rom] {\ref{sec:la32-start} (Nuked-MT32)};
+  \node[sec, below=0pt of ring] {\ref{sec:la32-bench}, \ref{sec:la32-sched}};
+  \node[sec, below=0pt of pan] {\ref{sec:la32-bench}};
+  \node[sec, below=0pt of irq] {\ref{sec:la32-regs}, \ref{sec:la32-int}};
+
+  % register paths
+  \draw[bus] (cpuif) -- (regf);
+  \draw[bus] (regf) -- (ctrl);
+  \draw[ctl] (regf.south) -- ++(0,-0.35) -| (phase.north);
+  \draw[ctl] (regf) -- (synth);
+  \draw[ctl] (ctrl.south) -- ++(0,-0.6) -| ([xshift=4mm]phase.north);
+  \draw[ctl] (smooth.south) |- ([yshift=2mm]synth.east);
+  % the slot's datapath
+  \draw[sigflow] (phase.east) -- ++(0.35,0) |- (synth.west);
+  \draw[sigflow] (phase.east) -- ++(0.35,0) |- (pcm.west);
+  \draw[ctl, <->] (rom.west) -| ([xshift=9mm]pcm.south);
+  \draw[sigflow] (synth.east) -- ++(0.35,0) |- ([yshift=1mm]ring.west);
+  \draw[sigflow] (pcm.east) -- ++(0.35,0) |- ([yshift=-1mm]ring.west);
+  \draw[sigflow] (ring) -- (pan);
+  \draw[ctl] ([xshift=6mm]phase.south) -- node[lbl, right] {arrivals} ([xshift=6mm]irq.north);
+  \draw[ctl] ([yshift=-3mm]cpuif.west) -- (0.3,5.5) -- (0.3,1.8) -| node[lbl, above, pos=0.25] {clear}
+    ([xshift=-10mm]irq.north);
+
+  % pins: CPU port (left)
+  \draw[ctl, <-] (0.65,6.25) -- (-1.9,6.25) node[lbl, left] {A0--8 (9)};
+  \draw[ctl, <->] (0.65,5.8) -- (-1.9,5.8) node[lbl, left] {D0--7 (8)};
+  \draw[ctl, <-] (0.65,5.35) -- (-1.9,5.35) node[lbl, left] {/CS, /RD, /WR};
+  \draw[ctl] (irq.west) -- (-1.9,0.9) node[lbl, left, align=right] {/INT\\$\to$ CPU INTE0};
+  % clocks and frame sync (top)
+  \draw[ctl, <-] (3.6,7.2) -- ++(0,0.7) node[lbl, above] {X1 / X2, \SI{32.768}{MHz}};
+  \draw[ctl, <-] (7.0,7.2) -- ++(0,0.7) node[lbl, above] {/SYI frame sync (\SI{32}{kHz})};
+  \draw[ctl] (10.4,7.2) -- ++(0,0.7) node[lbl, above] {CK32M, CK16M};
+  % PCM ROM (bottom)
+  \draw[ctl] (4.6,1.85) -- (4.6,-0.9) node[lbl, below left=0pt and -1mm] {RA0--19 (20) to PCM ROM};
+  \draw[ctl, <-] (5.7,1.85) -- (5.7,-0.9) node[lbl, below right=0pt and -1mm] {RD0--7 (8) from PCM ROM};
+  % output (right)
+  \draw[sigflow] (pan.east) -- (14.6,3.35) node[lbl, right, align=left] {O0--15 (16)\\DR bus};
+\end{tikzpicture}

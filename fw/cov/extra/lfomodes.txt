@@ -1,0 +1,41 @@
+# The paths of L:0FF8-1948 that no coverage run took before the run "envelopes"
+# (fw/cov/envelopes.txt, which has the same edits): a short script for looking at them one by one.
+# Factory patch 1-1 edited by DT1. Not a coverage run (not in runs.txt). What each block is for is said above it.
+#   ($IROM, $EPROM: the images' places, python3 model/tools/need.py --path irom / eprom)
+# Run:  build/d550emu --irom $IROM --eprom $EPROM \
+#          --seconds 18 --midi-in fw/cov/extra/lfomodes.txt --cover build/lfomodes.cov
+#       then: grep -E "^X L 1(206|458|610|70B|712|1FA|585|391|397|3BA|7DA) " build/lfomodes.cov
+8.000 @build/fw-cov/p0.syx 50
+# upper partial 1: P-ENV mode (+); upper common: P-ENV velocity range 1 (L:1458), time key follow 4, times 50 / 1 / 20 / 20,
+# levels +20 / -20 / +10 / 0 / -10
+9.000 F0 41 00 14 12 00 00 04 01 7B F7
+9.050 F0 41 00 14 12 00 01 0B 01 04 32 01 14 14 46 1E 3C 32 28 1A F7
+# LFO-1 SAW (L:170B), sync KEY (L:1610 with a second note while one is held); LFO-2 SQU (L:1712); LFO-3 RND
+9.100 F0 41 00 14 12 00 01 19 01 48 00 02 02 32 00 00 03 50 00 00 14 F7
+# pitch modulation: LFO depth, lever and aftertouch sensitivity 100 (the limits L:1585, L:17DA with both controllers at 127)
+9.150 F0 41 00 14 12 00 01 16 64 64 64 3D F7
+# upper partial 1: TVA modulation aftertouch range -4 (L:11FA)
+9.200 F0 41 00 14 12 00 00 35 03 48 F7
+# C1: time 1 = 50 + 18 from the key follow, limited to 50 (L:1391); E4 while C1 is held: sync KEY
+9.500 90 24 64
+9.800 90 40 64
+10.000 B0 01 7F
+10.050 D0 7F
+10.500 80 24 00
+10.600 80 40 00
+# C7 with time 2 = 1: 1 - 18 from the key follow, limited to 0 (L:1397)
+11.000 90 60 64
+12.900 80 60 00
+13.400 B0 01 00
+13.450 D0 00
+# key mode Whole: the SMOOTH words of all four groups from the upper tone (L:1206)
+14.000 F0 41 00 14 12 00 03 12 00 6B F7
+14.500 90 3C 64
+15.500 80 3C 00
+# portamento on (controller 65), time 60 (controller 5), two notes one after the other: W_CB20 glides (L:18A0 ff.)
+16.000 B0 41 7F
+16.050 B0 05 3C
+16.100 90 30 64
+16.400 80 30 00
+16.500 90 48 64
+17.500 80 48 00

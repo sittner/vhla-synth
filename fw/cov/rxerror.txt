@@ -1,0 +1,9 @@
+# reception errors: three bytes while the init has interrupts off (two overruns), a note with a framing error (XX!), an exclusive message with one (run to 13 s)
+# written by fw/cov/mkscripts.py
+0.230 90 3C 64
+8.000 @build/fw-cov/p0.syx 50
+9.500 90 3C 64
+9.700 90 40! 64
+10.500 90 43 64
+11.000 F0 41 00 14 12 00 00 00! 10 70 F7
+11.500 80 43 00

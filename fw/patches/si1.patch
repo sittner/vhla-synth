@@ -1,0 +1,1822 @@
+# fwpatch 1
+name si1
+base annotation 65c47087433c2e2080f72aa1c795aabcdecec33a8733df950f5b8df87be978e2
+source d550.asm 7766c7cc23123068114e717b703e84afdabb0614e61470a5f8f0d2b066746ed5
+source irom.asm fd4d5462ec0b73e87221819321c0dd5c305cf63d5494e6fe7a604f4adfc0bdf1
+source main.asm 706a6849d65161fe5e422e30b228c1f7b93e463d81c606e0cd004af7a1ce5cb1
+source bank4.asm 6593df428307fa81e51bd70b65afa5473f82066a8fa051776ae8d37c88f52ffe
+source bank6.asm de57737b9c0abc39779051acaf131846a7c11929fc2eaeaca108417fde30904c
+source eprom_low.asm d2cbc05da478bdbcd088f4d35d1a27aace60e8d6c11d25343b4fda3dec8d32ba
+source d550.inc b8e1dc12c933e0ca2b55caa46b0a182cebb06cbe2e4bd5197afb46b6a573c13a
+source names.map 3e461167ee4b8efeb7022d8b750f0e7bc8dd0a85436f2538490a3e7280b474d3
+source sessions.map fe7155671a4a63eb131146ee5a2edf741e76b2e1c54597d91a4fac41b63db7b2
+source shift.cfg aa60fa1422b7ad00c3fed8e2573dd0c257313992b2fcf99e8249426ebae552c1
+source shift.ref 40079b1ec691fa646adc14ec75c3907d1d3aed569b412c105fe51c75c1016894
+image eprom 2a031796ea4e81fbcde92611c21a24483d5ea617cb10ccfa1c255e9d6b7ade46
+image irom e8a1f8d79ce0917686ef5099500fba97df49a56901caffd343b275236b4a987a
+# leak guard: main.asm lines from 19791: 40 bytes of literal db / dw lines hold 8 or more bytes of an original image: accepted (--accept-copy main.asm:text_version)
+@ main.asm
+replace L:2110 .. L:2110
+|	br	!si_start
+replace L:245B .. L:245B
+|	call	!si_pass
+replace L:36E8 .. L:36E8
+|	br	!si_name_limits
+|
+|si_nl_tone:
+replace L:3B5E .. L:3B5E
+|	call	!si_name_cell
+replace L:43E2 .. L:43E2
+|	call	!si_key_down
+replace L:43E7 .. L:43E7
+|	call	!si_key_up
+replace L:4C18 .. L:4C18
+|	call	!si_end
+replace L:5084 .. L:5084
+|	call	!si_body
+replace L:5094 .. L:5094
+|	dw	si_maker
+replace L:66DF .. L:66DF
+|; ====================================================================================================================
+|; SI1: the patched firmware's state (fw/patches/README.md, docs/system.md 7.4.2 "The patched firmware's design"):
+|; in the working RAM's gap C:D400-DBFF that no routine of the firmware names (only the memory test touches it, and it
+|; restores every byte). Valid once si_magic = 5AH (si_init); the hooks before the first pass find it so or not.
+|si_ram		equ	0d400h
+|S_magic	equ	00h	; 5AH: initialised
+|si_magic	equ	si_ram+S_magic
+|S_mode		equ	01h	; 0 idle, 1 CARD held, 2 switch running, 3 label editor, 4 label being saved,
+|si_mode		equ	si_ram+S_mode
+|					; 5 "Enter loader ?", 6 LOADER issued, 7 EDIT: switch / label before the editor, 8 an error shown
+|S_used		equ	02h	; a card select key was pressed while CARD is held
+|si_used		equ	si_ram+S_used
+|S_idx		equ	03h	; the card index shown (FEH: not known yet)
+|si_idx		equ	si_ram+S_idx
+|S_mounted	equ	04h	; the mounted card as the last result said (00-3FH, FFH none, FEH not known)
+|si_mounted	equ	si_ram+S_mounted
+|S_shvalid	equ	05h	; si_shlab / si_shflags hold card si_idx's
+|si_shvalid	equ	si_ram+S_shvalid
+|S_shflags	equ	06h
+|si_shflags	equ	si_ram+S_shflags
+|S_pinfo	equ	07h	; the index of the CARD_INFO last queued or running for the panel
+|si_pinfo	equ	si_ram+S_pinfo
+|S_arg		equ	08h	; a hook's byte for the bank-6 routine
+|si_arg		equ	si_ram+S_arg
+|S_ret		equ	09h	; the bank-6 routine's answer to a key hook: 80H | code key_down, 40H | code key_up
+|si_ret		equ	si_ram+S_ret
+|S_rx		equ	0ah	; our exclusive message (F0 7D) is being collected
+|si_rx		equ	si_ram+S_rx
+|S_rxn		equ	0bh	; its bytes so far behind 7DH (saturates at FFH)
+|si_rxn		equ	si_ram+S_rxn
+|S_ch		equ	0ch	; the channel: 0 free, 1 the panel's command running, 2 the SysEx one
+|si_ch		equ	si_ram+S_ch
+|S_pq		equ	0dh	; the panel's queued command (0 none)
+|si_pq		equ	si_ram+S_pq
+|S_pa0		equ	0eh	; its ARG0, ARG1
+|si_pa0		equ	si_ram+S_pa0
+|S_pa1		equ	0fh
+|si_pa1		equ	si_ram+S_pa1
+|S_pcur		equ	10h	; the panel's running command, its ARG0, ARG1
+|si_pcur		equ	si_ram+S_pcur
+|S_pc0		equ	11h
+|si_pc0		equ	si_ram+S_pc0
+|S_pc1		equ	12h
+|si_pc1		equ	si_ram+S_pc1
+|S_res		equ	13h	; RESULT and STATUS of the command just ended
+|si_res		equ	si_ram+S_res
+|S_st		equ	14h
+|si_st		equ	si_ram+S_st
+|S_sx		equ	15h	; the SysEx request: 0 none, 1 queued, 2 running
+|si_sx		equ	si_ram+S_sx
+|S_ap		equ	16h	; an answer waits in si_ans for room in the transmit ring
+|si_ap		equ	si_ram+S_ap
+|S_alen		equ	17h
+|si_alen		equ	si_ram+S_alen
+|S_lidx		equ	18h	; the card whose label the editor holds
+|si_lidx		equ	si_ram+S_lidx
+|S_tmr		equ	19h	; passes left for an error shown
+|si_tmr		equ	si_ram+S_tmr
+|S_xunit	equ	1ah	; the queued request: unit id (FFH none), seq, cmd, want
+|si_xunit	equ	si_ram+S_xunit
+|S_xseq		equ	1bh
+|si_xseq		equ	si_ram+S_xseq
+|S_xcmd		equ	1ch
+|si_xcmd		equ	si_ram+S_xcmd
+|S_xwant	equ	1dh
+|si_xwant	equ	si_ram+S_xwant
+|S_aunit	equ	1eh	; the answer being built: unit, seq, cmd, res, st, 8-byte units
+|si_aunit	equ	si_ram+S_aunit
+|S_aseq		equ	1fh
+|si_aseq		equ	si_ram+S_aseq
+|S_acmd		equ	20h
+|si_acmd		equ	si_ram+S_acmd
+|S_ares		equ	21h
+|si_ares		equ	si_ram+S_ares
+|S_ast		equ	22h
+|si_ast		equ	si_ram+S_ast
+|S_anb		equ	23h
+|si_anb		equ	si_ram+S_anb
+|S_s1		equ	24h	; the check's two sums
+|si_s1		equ	si_ram+S_s1
+|S_s2		equ	25h
+|si_s2		equ	si_ram+S_s2
+|S_pn		equ	26h	; pack / unpack: bytes left, the group's MSBs, the bit
+|si_pn		equ	si_ram+S_pn
+|S_pm		equ	27h
+|si_pm		equ	si_ram+S_pm
+|S_pk		equ	28h
+|si_pk		equ	si_ram+S_pk
+|S_off		equ	29h	; the request's first byte behind the unit id (1 or 2)
+|si_off		equ	si_ram+S_off
+|S_tmp		equ	2ah
+|si_tmp		equ	si_ram+S_tmp
+|S_xnb		equ	2bh	; the request's buffer units (8 bytes each, 2 at most at run time)
+|si_xnb		equ	si_ram+S_xnb
+|S_dirty	equ	2ch	; our lines are to be drawn again
+|si_dirty	equ	si_ram+S_dirty
+|S_l2m		equ	2dh	; line 2 while CARD is held: 0 nothing, 1 "switching", 2 a command's RESULT (si_l2e)
+|si_l2m		equ	si_ram+S_l2m
+|S_l2e		equ	2eh
+|si_l2e		equ	si_ram+S_l2e
+|S_idle		equ	2fh	; A5H: initialised and nothing to do (si_pass calls only tick_flags_serve); 0 otherwise
+|si_idle		equ	si_ram+S_idle
+|S_xarg		equ	30h	; {5} the queued request's ARG0-ARG4
+|si_xarg		equ	si_ram+S_xarg
+|S_xbuf		equ	35h	; {16} its buffer bytes (behind the ARGs: unpacked as one)
+|si_xbuf		equ	si_ram+S_xbuf
+|S_raw		equ	48h	; {24} a request unpacked: ARG0-ARG4, the buffer
+|si_raw		equ	si_ram+S_raw
+|S_pbuf		equ	60h	; {16} the panel's buffer bytes (a label)
+|si_pbuf		equ	si_ram+S_pbuf
+|S_shlab	equ	70h	; {18} card si_idx's label (16), then CARD_INFO's flags and mounted card
+|si_shlab	equ	si_ram+S_shlab
+|S_lblc		equ	82h	; {18} the label in the editor, as name codes 0-63 (16 used)
+|si_lblc		equ	si_ram+S_lblc
+|S_adata	equ	98h	; {32} the answer's buffer bytes
+|si_adata	equ	si_ram+S_adata
+|S_rxbuf	equ	0b8h	; {48} the message behind 7DH
+|si_rxbuf	equ	si_ram+S_rxbuf
+|S_l1		equ	0e8h	; {40} our two display lines
+|si_l1		equ	si_ram+S_l1
+|S_l2		equ	110h	; {40}
+|si_l2		equ	si_ram+S_l2
+|S_ans		equ	138h	; {64} the answer as it is sent
+|si_ans		equ	si_ram+S_ans
+|si_ram_end	equ	si_ram+178h
+|SI_RXMAX	equ	48
+|CH_CMD		equ	0fc10h		; the command channel (docs/system.md 7.4.2), the main CPU's side
+|CH_STATUS	equ	0fc11h
+|CH_RESULT	equ	0fc12h
+|CH_ARG0		equ	0fc13h
+|CH_BUFPTR	equ	0fc18h
+|CH_BUFDATA	equ	0fc19h
+|
+|; ====================================================================================================================
+|; SI1: the fixed area's part of the patch (fw/patches/README.md). The hooks' stubs and the one way into bank 6; the
+|; logic is in bank 6 (bank6.asm, si6_*). Every stub keeps the caller's bank: the caller may have a data bank selected
+|; (docs/firmware.md, "Bank switching").
+|;
+|; si_far: call the bank-6 routine HL with bank 6 in the window; the caller's bank bits (P0.7-P0.5) back behind it,
+|; under DI as bank_restore puts them (the tick handler clears P0.2). The routine's arguments and answers are in RAM.
+|si_far:
+|	mov	A,P0
+|	and	A,#0E0H
+|	push	AX
+|	and	P0,#1FH
+|	or	P0,#0A0H
+|	movw	DE,#si_ram		; bank 6's code reaches its cells as [DE+n]
+|	call	HL
+|	pop	AX
+|	push	PSW
+|	di
+|	mov	X,A
+|	mov	A,P0
+|	and	A,#1FH
+|	or	A,X
+|	mov	P0,A
+|	pop	PSW
+|	ret
+|
+|; si_fx: a fixed-area routine (HL) called from bank-6 code: bank 6 is selected again behind it, whatever it selected,
+|; and DE is the cells' base again
+|si_fx:
+|	call	HL
+|	and	P0,#1FH
+|	or	P0,#0A0H
+|	movw	DE,#si_ram
+|	ret
+|
+|; H1 (L:43E2) and H2 (L:43E7): a key that went down / up, A = its code. The bank-6 routine says what is left to do:
+|; si_ret = 80H | code: the stock key_down with that code; 40H | code: the stock key_up; anything else: nothing
+|si_key_down:
+|	movw	HL,#si6_key_down
+|	br	$si_keyhook
+|si_key_up:
+|	movw	HL,#si6_key_up
+|si_keyhook:
+|	mov	!si_arg,A
+|	call	!si_far
+|	mov	A,!si_ret
+|	bt	A.7,$si_kh_down
+|	bt	A.6,$si_kh_up
+|	ret
+|si_kh_down:
+|	and	A,#3FH
+|	br	!key_down
+|si_kh_up:
+|	and	A,#3FH
+|	br	!key_up
+|
+|; H3 (L:245B), the main loop's last call: while a mode of ours is on, the tick's requests that would draw over it or
+|; act on the play page are dropped (page redraw, the held page, cursor and VALUE keys; in the label editor the cursor
+|; and VALUE repeats stay); then tick_flags_serve as before; then our pass (the channel, the SysEx answer, the LCD)
+|si_pass:
+|	mov	A,!si_idle
+|	cmp	A,#0A5H
+|	bnz	$si_ps_mode
+|	br	!tick_flags_serve	; idle: the stock pass
+|si_ps_mode:
+|	mov	A,!si_magic
+|	cmp	A,#5AH
+|	bnz	$si_ps_stock
+|	mov	A,!si_mode
+|	cmp	A,#0
+|	bz	$si_ps_stock
+|	cmp	A,#3
+|	bnz	$si_ps_all
+|	and	IR_FE68,#0CFH
+|	br	$si_ps_stock
+|si_ps_all:
+|	and	IR_FE68,#0FH
+|si_ps_stock:
+|	call	!tick_flags_serve
+|	movw	HL,#si6_pass
+|	br	!si_far
+|
+|; H4 (L:5094, sysex_head_tab's first word): the byte behind F0. 7DH (not on the page ECH of a handshake transfer):
+|; ours; the body flag IR_FE31.7 makes every further byte go to sysex_body's place (H5); rx_status stays F0H. Any
+|; other byte: the stock sysex_maker, our collector off
+|si_maker:
+|	push	AX
+|	mov	A,#00H
+|	mov	!si_rx,A
+|	mov	A,X
+|	cmp	A,#7DH
+|	bnz	$si_mk_stock
+|	cmp	disp_page,#0ECH
+|	bz	$si_mk_stock
+|	mov	A,#01H
+|	mov	!si_rx,A
+|	mov	A,#00H
+|	mov	!si_rxn,A
+|	set1	IR_FE31.7
+|	pop	AX
+|	ret
+|si_mk_stock:
+|	pop	AX
+|	br	!sysex_maker
+|
+|; H5 (L:5084): a body byte (X): ours into si_rxbuf while our message is collected, else sysex_body
+|si_body:
+|	push	AX
+|	mov	A,!si_rx
+|	cmp	A,#00H
+|	pop	AX
+|	bnz	$si_bd_ours
+|	br	!sysex_body
+|si_bd_ours:
+|	push	BC
+|	push	AX
+|	mov	A,!si_rxn
+|	cmp	A,#0FFH
+|	bz	$si_bd_x
+|	mov	B,A
+|	inc	A
+|	mov	!si_rxn,A
+|	mov	A,B
+|	cmp	A,#SI_RXMAX
+|	bnc	$si_bd_x
+|	mov	A,X
+|	mov	si_rxbuf[B],A
+|si_bd_x:
+|	pop	AX
+|	pop	BC
+|	ret
+|
+|; H6 (L:4C18): F7H. Our message still open (rx_status F0H): taken in bank 6 (si6_msg_end), rx_status 0; else sysex_end
+|si_end:
+|	push	AX
+|	mov	A,!si_magic
+|	cmp	A,#5AH
+|	bnz	$si_en_stock
+|	mov	A,!si_rx
+|	cmp	A,#00H
+|	bz	$si_en_stock
+|	mov	A,#00H
+|	mov	!si_rx,A
+|	cmp	rx_status,#0F0H
+|	bnz	$si_en_stock
+|	mov	rx_status,#00H
+|	push	BC
+|	push	DE
+|	push	HL
+|	movw	HL,#si6_msg_end
+|	call	!si_far
+|	pop	HL
+|	pop	DE
+|	pop	BC
+|	pop	AX
+|	ret
+|si_en_stock:
+|	pop	AX
+|	br	!sysex_end
+|
+|; si_label_on: Z = 1 while the label editor is open on the page C1H (A changed)
+|si_label_on:
+|	mov	A,!si_mode
+|	cmp	A,#03H
+|	bnz	$si_lo_x
+|	cmp	disp_page,#0C1H
+|si_lo_x:
+|	ret
+|
+|; H7 (L:36E8, name_limits): the label's 16 characters, 6DH-7CH, while the editor holds a label; else name_limits
+|si_name_limits:
+|	push	AX
+|	call	!si_label_on
+|	pop	AX
+|	bnz	$si_nl_stock
+|	mov	R4,#6DH
+|	mov	R5,#7CH
+|	ret
+|si_nl_stock:
+|	bt	page_flags.7,$si_nl_patch
+|	br	!si_nl_tone
+|si_nl_patch:
+|	br	!L_36F1
+|
+|; H8 (L:3B5E): the cell of a parameter 6DH-9CH is tmp_patch + n; while the editor holds a label, our label buffer
+|si_name_cell:
+|	push	AX
+|	movw	DE,#tmp_patch
+|	call	!si_label_on
+|	bnz	$si_nc_x
+|	movw	DE,#si_lblc
+|si_nc_x:
+|	pop	AX
+|	ret
+|
+|; H9 (L:2110, power_on's jump into the main loop): our state is initialised again at every start of the firmware (a
+|; reset into the boot ROM and back, the loader, leaves the RAM as it was)
+|si_start:
+|	movw	AX,#0
+|	mov	!si_magic,A
+|	mov	!si_idle,A
+|	br	!main_loop
+|
+|
+|; the rest of the fill
+|	db	(69B0H-PC) dup (0ffh)
+replace L:7FB0 .. L:7FB0
+|	db	"        D-550 V1.02+SI1                 "
+@ bank6.asm
+replace B6:833A .. B6:833A
+|; ====================================================================================================================
+|; SI1: the patch's logic in bank 6 (fw/patches/README.md; docs/system.md 7.4.2 "The patched firmware's design").
+|; Reached only through si_far (the fixed area), with bank 6 in the window; a routine of the fixed area that may select
+|; a bank of its own is called through si_fx. The state is in RAM from si_ram (C:D400).
+|;
+|; Modes (si_mode):
+|;   0  idle: every key and message as in the stock firmware, but CARD's press on the play page
+|;   1  CARD held: the cursor keys step the index shown, EDIT, SHIFT + ENTER, COPY; CARD's release decides
+|;   2  the switch to the card shown is running (keys ignored)
+|;   3  the label editor: the firmware's own name editor on the page C1H, its cells redirected to si_lblc
+|;   4  the label being saved (keys ignored)
+|;   5  "Enter loader ?" (ENTER: LOADER, EXIT: back)
+|;   6  LOADER issued (the flash CPU resets the main CPU into the boot ROM's loader)
+|;   7  EDIT: the switch and the label's read before the editor (keys ignored)
+|;   8  a command failed: its RESULT shown for 1.5 s (keys ignored)
+|; The command channel holds one command; the panel has one queued command (si_pq, a newer one replaces it), our
+|; exclusive messages one request (si_sx). The firmware never waits for the channel: a command is written when the
+|; channel is free and its end is seen by one look at STATUS per pass of the main loop (si6_pass).
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; s6_check: the state initialised once (si_magic); si_start clears the magic at every start of the firmware
+|s6_check:
+|	mov	A,[DE+S_magic]
+|	cmp	A,#5AH
+|	bnz	$s6_init
+|	ret
+|s6_init:
+|	movw	HL,#si_ram
+|	mov	B,#2
+|s6_in1:
+|	mov	C,#(si_ram_end-si_ram)/2
+|s6_in2:
+|	mov	A,#0
+|	mov	[HL+],A
+|	dbnz	C,$s6_in2
+|	dbnz	B,$s6_in1
+|	mov	A,#0FEH
+|	mov	[DE+S_mounted],A
+|	mov	[DE+S_idx],A
+|	mov	A,#03H			; whatever the channel holds from before this start is waited for and dropped
+|	mov	[DE+S_ch],A
+|	mov	A,#0
+|	mov	[DE+S_pa0],A
+|	mov	A,#14H			; CARD_INFO 0: the mounted card's index
+|	mov	[DE+S_pq],A
+|	mov	A,#5AH
+|	mov	[DE+S_magic],A
+|	ret
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; si6_key_down: si_arg = the code of a key that went down -> si_ret (si_keyhook)
+|si6_key_down:
+|	mov	A,[DE+S_arg]
+|	push	AX
+|	mov	A,#0
+|	mov	[DE+S_idle],A
+|	call	!s6_check
+|	pop	AX
+|	mov	C,A			; C = the code all through
+|	mov	A,#0
+|	mov	[DE+S_ret],A
+|	mov	A,[DE+S_mode]
+|	cmp	A,#0
+|	bz	$s6_kd_idle
+|	cmp	A,#1
+|	bnz	$s6_kd_n1
+|	br	!s6_kd_held
+|s6_kd_n1:
+|	cmp	A,#3
+|	bz	$s6_kd_label
+|	cmp	A,#5
+|	bz	$s6_kd_quest
+|	ret				; the other modes: the key is ignored
+|
+|s6_kd_idle:
+|	mov	A,C
+|	cmp	A,#11H
+|	bnz	$s6_kd_stock
+|	cmp	disp_page,#0BEH
+|	bnz	$s6_kd_stock
+|	mov	A,#1			; CARD on the play page: nothing yet, the decision is on its release
+|	mov	[DE+S_mode],A
+|	mov	A,#0
+|	mov	[DE+S_used],A
+|	mov	[DE+S_l2m],A
+|	mov	[DE+S_shvalid],A
+|	mov	A,[DE+S_mounted]
+|	cmp	A,#40H
+|	bc	$s6_kd_i1
+|	cmp	A,#0FEH			; not known: CARD_INFO 0 says which, the index follows from it
+|	bz	$s6_kd_i2
+|	mov	A,#0			; no card mounted: the index starts at 0
+|s6_kd_i1:
+|	mov	[DE+S_idx],A
+|	call	!s6_info
+|	br	$s6_kd_i3
+|s6_kd_i2:
+|	mov	[DE+S_idx],A
+|	mov	A,#0
+|	call	!s6_info
+|s6_kd_i3:
+|	br	!s6_dirty
+|s6_kd_stock:
+|	or	A,#80H
+|	mov	[DE+S_ret],A
+|	ret
+|
+|s6_kd_label:
+|	mov	A,C
+|	cmp	A,#14H			; the cursor and VALUE keys: the stock editor
+|	bc	$s6_kd_l1
+|	cmp	A,#18H
+|	bc	$s6_kd_stock
+|s6_kd_l1:
+|	cmp	A,#23H
+|	bnz	$s6_kd_l2
+|	br	!s6_label_save
+|s6_kd_l2:
+|	cmp	A,#20H
+|	bnz	$s6_kd_l3
+|	br	!s6_back
+|s6_kd_l3:
+|	ret
+|
+|s6_kd_quest:
+|	mov	A,C
+|	cmp	A,#23H
+|	bnz	$s6_kd_q1
+|	mov	A,#6
+|	mov	[DE+S_mode],A
+|	mov	A,#20H			; LOADER
+|	call	!s6_queue
+|	br	!s6_dirty
+|s6_kd_q1:
+|	cmp	A,#20H
+|	bnz	$s6_kd_l3
+|	br	!s6_back
+|
+|s6_kd_held:
+|	mov	A,C
+|	cmp	A,#15H
+|	bnz	$s6_kd_h1
+|	mov	A,#0FFH			; -1
+|	br	$s6_step
+|s6_kd_h1:
+|	cmp	A,#14H
+|	bnz	$s6_kd_h2
+|	mov	A,#1
+|	br	$s6_step
+|s6_kd_h2:
+|	cmp	A,#13H
+|	bnz	$s6_kd_h3
+|	mov	A,#0F6H			; -10
+|	br	$s6_step
+|s6_kd_h3:
+|	cmp	A,#12H
+|	bnz	$s6_kd_h4
+|	mov	A,#10
+|	br	$s6_step
+|s6_kd_h4:
+|	cmp	A,#21H
+|	bnz	$s6_kd_h5
+|	br	!s6_edit
+|s6_kd_h5:
+|	cmp	A,#1BH
+|	bnz	$s6_kd_h6
+|	mov	A,#1
+|	mov	[DE+S_used],A
+|	mov	A,#5
+|	mov	[DE+S_mode],A
+|	br	!s6_dirty
+|s6_kd_h6:
+|	cmp	A,#23H
+|	bnz	$s6_kd_h9
+|	mov	A,#24H			; ENTER with SHIFT down: read-only toggled
+|	call	!key_is_down
+|	bnz	$s6_kd_h9
+|	mov	A,[DE+S_shvalid]
+|	cmp	A,#0
+|	bz	$s6_kd_h9
+|	mov	A,#1
+|	mov	[DE+S_used],A
+|	mov	A,[DE+S_idx]
+|	mov	[DE+S_pa0],A
+|	mov	A,[DE+S_shflags]
+|	xor	A,#01H
+|	mov	[DE+S_pa1],A
+|	mov	A,#12H			; SET_CARD_FLAGS
+|	br	!s6_queue1
+|s6_kd_h9:
+|	ret
+|
+|; s6_step: A = the step (signed); the index stays in 0-63
+|s6_step:
+|	mov	X,A
+|	mov	A,[DE+S_idx]
+|	cmp	A,#40H
+|	bnc	$s6_kd_h9		; the index is not known yet
+|	add	A,X
+|	bt	A.7,$s6_st_lo
+|	cmp	A,#40H
+|	bc	$s6_st_ok
+|	mov	A,#3FH
+|	br	$s6_st_ok
+|s6_st_lo:
+|	mov	A,#0
+|s6_st_ok:
+|	mov	X,A
+|	mov	A,#1
+|	mov	[DE+S_used],A
+|	mov	A,[DE+S_idx]
+|	cmp	A,X
+|	bz	$s6_kd_h9
+|	mov	A,X
+|	mov	[DE+S_idx],A
+|	mov	A,#0
+|	mov	[DE+S_shvalid],A
+|	mov	[DE+S_l2m],A
+|	mov	A,X
+|	call	!s6_info
+|	br	!s6_dirty
+|
+|; s6_edit: EDIT while CARD is held: the switch to the card shown, its label read, then the editor (s6_pdone)
+|s6_edit:
+|	mov	A,[DE+S_idx]
+|	cmp	A,#40H
+|	bnc	$s6_kd_h9
+|	mov	[DE+S_lidx],A
+|	mov	[DE+S_pa0],A
+|	mov	A,#1
+|	mov	[DE+S_used],A
+|	mov	[DE+S_l2m],A
+|	mov	A,#7
+|	mov	[DE+S_mode],A
+|	mov	A,#10H			; SELECT_CARD (the card already mounted: the flash CPU writes nothing)
+|	call	!s6_queue
+|	br	!s6_dirty
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; si6_key_up: si_arg = the code of a key that went up -> si_ret; only CARD's release while it is held is ours
+|si6_key_up:
+|	mov	A,[DE+S_arg]
+|	push	AX
+|	mov	A,#0
+|	mov	[DE+S_idle],A
+|	call	!s6_check
+|	pop	AX
+|	mov	C,A
+|	or	A,#40H
+|	mov	[DE+S_ret],A
+|	mov	A,[DE+S_mode]
+|	cmp	A,#1
+|	bnz	$s6_ku_x
+|	mov	A,C
+|	cmp	A,#11H
+|	bnz	$s6_ku_x
+|	mov	A,[DE+S_used]
+|	cmp	A,#0
+|	bnz	$s6_ku_used
+|	mov	[DE+S_mode],A		; CARD alone: the stock CARD now (key_down with its code)
+|	mov	A,#91H
+|	mov	[DE+S_ret],A
+|	ret
+|s6_ku_used:
+|	mov	A,#0
+|	mov	[DE+S_ret],A
+|	mov	A,[DE+S_idx]
+|	cmp	A,#40H
+|	bnc	$s6_ku_back
+|	mov	X,A
+|	mov	A,[DE+S_mounted]
+|	cmp	A,X
+|	bz	$s6_ku_back		; stepped away and back: nothing to switch
+|	mov	A,X
+|	mov	[DE+S_pa0],A
+|	mov	A,#2
+|	mov	[DE+S_mode],A
+|	mov	A,#1
+|	mov	[DE+S_l2m],A
+|	mov	A,#10H			; SELECT_CARD; mounted not known (a SysEx command ran meanwhile): the flash CPU
+|	call	!s6_queue		; writes nothing if it is the one
+|	br	!s6_dirty
+|s6_ku_back:
+|	br	!s6_back
+|s6_ku_x:
+|	ret
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; s6_info: CARD_INFO A queued for the panel; s6_queue: the command A with si_pa0 / si_pa1 (s6_queue1: si_pa0 /
+|; si_pa1 set, ARG1 kept)
+|s6_info:
+|	mov	[DE+S_pa0],A
+|	mov	A,#14H
+|s6_queue:
+|	push	AX
+|	mov	A,#0
+|	mov	[DE+S_pa1],A
+|	pop	AX
+|s6_queue1:
+|	mov	[DE+S_pq],A
+|	ret
+|
+|; s6_back: our mode ends on the play page, drawn by the firmware
+|s6_back:
+|	mov	A,#0
+|	mov	[DE+S_mode],A
+|	mov	R1,#0BEH
+|	movw	HL,#page_show
+|	br	!si_fx
+|
+|s6_dirty:
+|	mov	A,#1
+|	mov	[DE+S_dirty],A
+|	ret
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; s6_label_open: the label of si_lidx (si_shlab, just read) into the firmware's name editor (the page C1H): its
+|; characters as name codes into si_lblc, the page drawn, line 2's name replaced by the label
+|s6_label_open:
+|	mov	B,#0
+|s6_lo1:
+|	mov	A,si_shlab[B]
+|	call	!s6_a2code
+|	mov	si_lblc[B],A
+|	inc	B
+|	mov	A,B
+|	cmp	A,#16
+|	bnz	$s6_lo1
+|	mov	A,#0
+|	mov	si_lblc[B],A
+|	inc	B
+|	mov	si_lblc[B],A
+|	mov	A,#3
+|	mov	[DE+S_mode],A
+|	mov	R1,#0C1H
+|	movw	HL,#page_show
+|	call	!si_fx
+|	call	!s6_label_line
+|	br	!s6_dirty
+|
+|; s6_label_line: line 2's name place (the shadow from column 62) = the label buffer as text
+|s6_label_line:
+|	movw	HL,#lcd_shadow2+22
+|	mov	B,#0
+|s6_lo2:
+|	mov	A,si_lblc[B]
+|	call	!s6_code2a
+|	mov	[HL+],A
+|	inc	B
+|	mov	A,B
+|	cmp	A,#18
+|	bnz	$s6_lo2
+|	set1	IR_FE37.6
+|	ret
+|
+|; s6_label_take: the label just read (si_shlab) into the open editor, as a DT1 into the name being edited goes into
+|; the stock name editor: the buffer, line 2, the field under the cursor read and shown again (the cursor stays)
+|s6_label_take:
+|	mov	B,#0
+|s6_lt1:
+|	mov	A,si_shlab[B]
+|	call	!s6_a2code
+|	mov	si_lblc[B],A
+|	inc	B
+|	mov	A,B
+|	cmp	A,#16
+|	bnz	$s6_lt1
+|	call	!s6_label_line
+|	bf	page_flags.3,$s6_lt2
+|	movw	HL,#param_draw
+|	call	!si_fx
+|s6_lt2:
+|	br	!s6_dirty
+|
+|; s6_label_save: ENTER in the editor: the label as text into the panel's buffer, SET_CARD_LABEL
+|s6_label_save:
+|	mov	B,#0
+|s6_ls1:
+|	mov	A,si_lblc[B]
+|	call	!s6_code2a
+|	mov	si_pbuf[B],A
+|	inc	B
+|	mov	A,B
+|	cmp	A,#16
+|	bnz	$s6_ls1
+|	mov	A,#4
+|	mov	[DE+S_mode],A
+|	mov	A,[DE+S_lidx]
+|	mov	[DE+S_pa0],A
+|	mov	A,#11H
+|	call	!s6_queue
+|	br	!s6_dirty
+|
+|; s6_a2code: A = a character -> its name code (the editor's 64: space A-Z a-z 1-9 0 -; any other: space)
+|s6_a2code:
+|	cmp	A,#'-'
+|	bnz	$s6_ac1
+|	mov	A,#63
+|	ret
+|s6_ac1:
+|	cmp	A,#'0'
+|	bnz	$s6_ac2
+|	mov	A,#62
+|	ret
+|s6_ac2:
+|	mov	X,A
+|	sub	A,#'1'
+|	cmp	A,#9
+|	bnc	$s6_ac3
+|	add	A,#53
+|	ret
+|s6_ac3:
+|	mov	A,X
+|	sub	A,#'A'
+|	cmp	A,#26
+|	bnc	$s6_ac4
+|	inc	A
+|	ret
+|s6_ac4:
+|	mov	A,X
+|	sub	A,#'a'
+|	cmp	A,#26
+|	bnc	$s6_ac5
+|	add	A,#27
+|	ret
+|s6_ac5:
+|	mov	A,#0
+|	ret
+|
+|; s6_code2a: A = a name code -> the character
+|s6_code2a:
+|	cmp	A,#63
+|	bnz	$s6_ca1
+|	mov	A,#'-'
+|	ret
+|s6_ca1:
+|	cmp	A,#62
+|	bnz	$s6_ca2
+|	mov	A,#'0'
+|	ret
+|s6_ca2:
+|	cmp	A,#53
+|	bc	$s6_ca3
+|	cmp	A,#62
+|	bnc	$s6_ca9
+|	sub	A,#53-'1'
+|	ret
+|s6_ca3:
+|	cmp	A,#27
+|	bc	$s6_ca4
+|	add	A,#'a'-27
+|	ret
+|s6_ca4:
+|	cmp	A,#1
+|	bc	$s6_ca9
+|	add	A,#'A'-1
+|	ret
+|s6_ca9:
+|	mov	A,#' '
+|	ret
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; si6_pass: once per pass of the main loop, behind tick_flags_serve
+|si6_pass:
+|	call	!s6_pass1
+|	mov	A,[DE+S_mode]		; nothing to do in the next pass: si_pass calls only tick_flags_serve
+|	or	A,[DE+S_ch]
+|	or	A,[DE+S_pq]
+|	or	A,[DE+S_sx]
+|	or	A,[DE+S_ap]
+|	bnz	$s6_p_busy
+|	mov	A,#0A5H
+|	mov	[DE+S_idle],A
+|s6_p_busy:
+|	ret
+|s6_pass1:
+|	call	!s6_check
+|	mov	A,[DE+S_ch]
+|	cmp	A,#0
+|	bz	$s6_p_issue
+|	mov	A,!CH_STATUS		; the one look per pass
+|	bt	A.7,$s6_p_after
+|	mov	[DE+S_st],A
+|	mov	A,!CH_RESULT
+|	mov	[DE+S_res],A
+|	mov	A,[DE+S_ch]
+|	mov	X,A
+|	mov	A,#0
+|	mov	[DE+S_ch],A
+|	mov	A,X
+|	cmp	A,#1
+|	bnz	$s6_p_x
+|	call	!s6_pdone
+|	br	$s6_p_issue
+|s6_p_x:
+|	cmp	A,#2
+|	bnz	$s6_p_issue
+|	call	!s6_xdone
+|s6_p_issue:
+|	mov	A,[DE+S_ch]
+|	cmp	A,#0
+|	bnz	$s6_p_after
+|	mov	A,[DE+S_pq]
+|	cmp	A,#0
+|	bz	$s6_p_i2
+|	call	!s6_pissue
+|	br	$s6_p_after
+|s6_p_i2:
+|	mov	A,[DE+S_sx]
+|	cmp	A,#1
+|	bnz	$s6_p_after
+|	call	!s6_xissue
+|s6_p_after:
+|	mov	A,[DE+S_sx]		; a SysEx answer whose command has ended, built when the answer buffer is free
+|	cmp	A,#3
+|	bnz	$s6_p_a1
+|	mov	A,[DE+S_ap]
+|	cmp	A,#0
+|	bnz	$s6_p_a1
+|	call	!s6_build
+|	mov	A,#0
+|	mov	[DE+S_sx],A
+|s6_p_a1:
+|	call	!s6_send
+|	mov	A,[DE+S_mode]
+|	cmp	A,#0
+|	bz	$s6_p_ret
+|	cmp	A,#8
+|	bnz	$s6_p_lcd
+|	mov	A,[DE+S_tmr]
+|	dec	A
+|	mov	[DE+S_tmr],A
+|	bnz	$s6_p_lcd
+|	br	!s6_back
+|s6_p_lcd:
+|	br	!s6_lcd
+|s6_p_ret:
+|	ret
+|
+|; s6_pissue: the panel's queued command into the channel
+|s6_pissue:
+|	mov	[DE+S_pcur],A
+|	mov	A,[DE+S_pa0]
+|	mov	[DE+S_pc0],A
+|	mov	!CH_ARG0,A
+|	mov	A,[DE+S_pa1]
+|	mov	[DE+S_pc1],A
+|	mov	!CH_ARG0+1,A
+|	mov	A,#0
+|	mov	[DE+S_pq],A
+|	mov	!CH_ARG0+2,A
+|	mov	!CH_ARG0+3,A
+|	mov	!CH_ARG0+4,A
+|	mov	A,[DE+S_pcur]
+|	cmp	A,#11H
+|	bnz	$s6_pi1
+|	movw	HL,#si_pbuf
+|	mov	C,#16
+|	call	!s6_bufout
+|s6_pi1:
+|	mov	A,#1
+|	mov	[DE+S_ch],A
+|	mov	A,[DE+S_pcur]
+|	mov	!CH_CMD,A
+|	ret
+|
+|; s6_xissue: the SysEx request into the channel
+|s6_xissue:
+|	mov	B,#0
+|s6_xi1:
+|	mov	A,si_xarg[B]
+|	mov	CH_ARG0[B],A
+|	inc	B
+|	mov	A,B
+|	cmp	A,#5
+|	bnz	$s6_xi1
+|	mov	A,[DE+S_xnb]
+|	shl	A,3
+|	cmp	A,#0
+|	bz	$s6_xi2
+|	mov	C,A
+|	movw	HL,#si_xbuf
+|	call	!s6_bufout
+|s6_xi2:
+|	mov	A,#2
+|	mov	[DE+S_ch],A
+|	mov	[DE+S_sx],A
+|	mov	A,[DE+S_xcmd]
+|	mov	!CH_CMD,A
+|	ret
+|
+|; s6_bufout: C bytes from HL into the channel's buffer from 0; s6_bufin: C bytes from it into HL
+|s6_bufout:
+|	mov	A,#0
+|	mov	!CH_BUFPTR,A
+|s6_bo1:
+|	mov	A,[HL+]
+|	mov	!CH_BUFDATA,A
+|	dbnz	C,$s6_bo1
+|	ret
+|s6_bufin:
+|	mov	A,#0
+|	mov	!CH_BUFPTR,A
+|s6_bi1:
+|	mov	A,!CH_BUFDATA
+|	mov	[HL+],A
+|	dbnz	C,$s6_bi1
+|	ret
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; s6_pdone: the panel's command has ended (si_res, si_st)
+|s6_pdone:
+|	mov	A,[DE+S_pcur]
+|	cmp	A,#14H
+|	bz	$s6_pd_info
+|	cmp	A,#10H
+|	bnz	$s6_pd_n10
+|	br	!s6_pd_sel
+|s6_pd_n10:
+|	cmp	A,#11H
+|	bnz	$s6_pd_n11
+|	br	!s6_pd_lab
+|s6_pd_n11:
+|	cmp	A,#12H
+|	bnz	$s6_pd_n12
+|	br	!s6_pd_flags
+|s6_pd_n12:
+|	br	!s6_fail		; LOADER came back: it failed
+|
+|s6_pd_info:
+|	mov	A,[DE+S_res]
+|	cmp	A,#0
+|	bz	$s6_pd_i0
+|	br	!s6_fail_held
+|s6_pd_i0:
+|	movw	HL,#si_shlab
+|	mov	C,#18			; the label, the flags, the mounted card
+|	call	!s6_bufin
+|	mov	A,[DE+S_shlab+17]
+|	mov	[DE+S_mounted],A
+|	mov	A,[DE+S_shlab+16]
+|	mov	[DE+S_shflags],A
+|	mov	A,[DE+S_mode]
+|	cmp	A,#7
+|	bnz	$s6_pd_i1
+|	mov	A,[DE+S_pc0]
+|	mov	X,A
+|	mov	A,[DE+S_lidx]
+|	cmp	A,X
+|	bnz	$s6_pd_ret
+|	br	!s6_label_open
+|s6_pd_i1:
+|	cmp	A,#3
+|	bnz	$s6_pd_i4
+|	br	!s6_label_take
+|s6_pd_i4:
+|	cmp	A,#1
+|	bnz	$s6_pd_ret
+|	mov	A,[DE+S_idx]
+|	cmp	A,#0FEH
+|	bnz	$s6_pd_i2
+|	mov	A,[DE+S_mounted]		; the index shown starts at the mounted card
+|	cmp	A,#40H
+|	bc	$s6_pd_i3
+|	mov	A,#0
+|s6_pd_i3:
+|	mov	[DE+S_idx],A
+|	mov	X,A
+|	mov	A,#1
+|	mov	[DE+S_dirty],A
+|	mov	A,[DE+S_pc0]
+|	cmp	A,X
+|	bz	$s6_pd_i2
+|	mov	A,X
+|	br	!s6_info
+|s6_pd_i2:
+|	mov	A,[DE+S_pc0]
+|	mov	X,A
+|	mov	A,[DE+S_idx]
+|	cmp	A,X
+|	bnz	$s6_pd_ret
+|	mov	A,#1
+|	mov	[DE+S_shvalid],A
+|	br	!s6_dirty
+|s6_pd_ret:
+|	ret
+|
+|s6_pd_sel:
+|	mov	A,[DE+S_res]
+|	cmp	A,#0
+|	bz	$s6_pd_s0
+|	mov	A,#0FEH
+|	mov	[DE+S_mounted],A
+|	br	!s6_fail
+|s6_pd_s0:
+|	mov	A,[DE+S_pc0]
+|	mov	[DE+S_mounted],A
+|	mov	A,[DE+S_mode]
+|	cmp	A,#2
+|	bnz	$s6_pd_s1
+|	br	!s6_back		; the switch is done: the play page as it is (the sound is not touched)
+|s6_pd_s1:
+|	cmp	A,#7
+|	bnz	$s6_pd_ret
+|	mov	A,[DE+S_lidx]
+|	br	!s6_info
+|
+|s6_pd_lab:
+|	mov	A,[DE+S_res]
+|	cmp	A,#0
+|	bnz	$s6_fail
+|	mov	A,[DE+S_mode]
+|	cmp	A,#4
+|	bnz	$s6_pd_ret
+|	br	!s6_back
+|
+|s6_pd_flags:
+|	mov	A,[DE+S_res]
+|	cmp	A,#0
+|	bnz	$s6_fail_held
+|	mov	A,[DE+S_pc0]
+|	mov	X,A
+|	mov	A,[DE+S_idx]
+|	cmp	A,X
+|	bnz	$s6_pd_ret
+|	mov	A,[DE+S_pc1]
+|	mov	[DE+S_shflags],A
+|	br	!s6_dirty
+|
+|; s6_fail: a command failed: its RESULT on the LCD for 1.5 s, then the play page; while CARD is held only line 2
+|s6_fail_held:
+|	mov	A,[DE+S_mode]
+|	cmp	A,#1
+|	bnz	$s6_fail
+|	mov	A,#2
+|	mov	[DE+S_l2m],A
+|	mov	A,[DE+S_res]
+|	mov	[DE+S_l2e],A
+|	br	!s6_dirty
+|s6_fail:
+|	mov	A,[DE+S_mode]
+|	cmp	A,#0
+|	bz	$s6_fl_ret		; nobody waits for it
+|	mov	A,#8
+|	mov	[DE+S_mode],A
+|	mov	A,#150
+|	mov	[DE+S_tmr],A
+|	mov	A,[DE+S_res]
+|	mov	[DE+S_l2e],A
+|	br	!s6_dirty
+|s6_fl_ret:
+|	ret
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; s6_xdone: the SysEx request's command has ended: its answer's fields kept (built by si6_pass when the answer buffer
+|; is free); the panel's view of the cards read again (the command may have switched, renamed, reset a card)
+|s6_xdone:
+|	mov	A,[DE+S_xunit]
+|	mov	[DE+S_aunit],A
+|	mov	A,[DE+S_xseq]
+|	mov	[DE+S_aseq],A
+|	mov	A,[DE+S_xcmd]
+|	mov	[DE+S_acmd],A
+|	mov	A,[DE+S_res]
+|	mov	[DE+S_ares],A
+|	mov	A,[DE+S_st]
+|	and	A,#7FH
+|	mov	[DE+S_ast],A
+|	mov	A,#0
+|	mov	[DE+S_anb],A
+|	mov	A,[DE+S_res]
+|	cmp	A,#0
+|	bnz	$s6_xd1
+|	mov	A,[DE+S_xwant]
+|	mov	[DE+S_anb],A
+|	shl	A,3
+|	cmp	A,#0
+|	bz	$s6_xd1
+|	mov	C,A
+|	movw	HL,#si_adata
+|	call	!s6_bufin
+|s6_xd1:
+|	mov	A,#3
+|	mov	[DE+S_sx],A
+|	mov	A,#0FEH
+|	mov	[DE+S_mounted],A
+|	mov	A,[DE+S_mode]
+|	cmp	A,#3
+|	bnz	$s6_xd_n3
+|	mov	A,[DE+S_xcmd]		; the label editor: a SET_CARD_LABEL done for its card: that label read back
+|	cmp	A,#11H
+|	bnz	$s6_xd2
+|	mov	A,[DE+S_res]
+|	cmp	A,#0
+|	bnz	$s6_xd2
+|	mov	A,[DE+S_lidx]
+|	mov	X,A
+|	mov	A,[DE+S_xarg]
+|	cmp	A,X
+|	bnz	$s6_xd2
+|	br	!s6_info
+|s6_xd_n3:
+|	cmp	A,#1
+|	bnz	$s6_xd2
+|	mov	A,[DE+S_pq]		; CARD held: the card shown read again, unless the panel has a command waiting
+|	cmp	A,#0
+|	bnz	$s6_xd2
+|	mov	A,[DE+S_idx]
+|	cmp	A,#40H
+|	bnc	$s6_xd2
+|	mov	X,A
+|	mov	A,#0
+|	mov	[DE+S_shvalid],A
+|	mov	A,X
+|	call	!s6_info
+|	br	!s6_dirty
+|s6_xd2:
+|	ret
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; si6_msg_end: our exclusive message is complete (F7H): si_rxbuf = its bytes behind 7DH, si_rxn their count
+|;   with or without the unit id byte behind 4CH (told by the length); a wrong unit: no answer; a bad length: 41H; a
+|;   bad check: 40H; 01H-08H and 7FH (the loader's own): 01H; HELLO (7EH): the version at once; any other command: the
+|;   request for the channel (one at a time: while one runs a new one is dropped, a queued one is replaced)
+|si6_msg_end:
+|	mov	A,#0
+|	mov	[DE+S_idle],A
+|	call	!s6_check
+|	mov	A,[DE+S_rxn]
+|	cmp	A,#SI_RXMAX+1
+|	bnc	$s6_me_ret
+|	mov	X,A
+|	cmp	A,#3
+|	bc	$s6_me_ret
+|	mov	A,[DE+S_rxbuf]
+|	cmp	A,#4CH
+|	bnz	$s6_me_ret
+|	mov	A,#0FFH
+|	mov	[DE+S_aunit],A
+|	mov	A,[DE+S_rxbuf+3]		; without the unit id
+|	call	!s6_reqlen
+|	cmp	A,X
+|	bnz	$s6_me_u
+|	mov	A,#1
+|	br	$s6_me_ok
+|s6_me_u:
+|	mov	A,X
+|	cmp	A,#5
+|	bc	$s6_me_len
+|	mov	A,[DE+S_rxbuf+4]		; with it
+|	call	!s6_reqlen
+|	inc	A
+|	cmp	A,X
+|	bnz	$s6_me_len
+|	mov	A,[DE+S_rxbuf+1]
+|	mov	[DE+S_aunit],A
+|	push	AX
+|	mov	A,!set_channel
+|	mov	C,A
+|	pop	AX
+|	cmp	A,C
+|	bnz	$s6_me_ret		; another unit's
+|	mov	A,#2
+|	br	$s6_me_ok
+|s6_me_len:
+|	mov	A,[DE+S_rxbuf+1]
+|	mov	[DE+S_aseq],A
+|	mov	A,[DE+S_rxbuf+2]
+|	mov	[DE+S_acmd],A
+|	mov	A,#41H
+|	br	!s6_me_ans0
+|s6_me_ret:
+|	ret
+|
+|s6_me_ok:
+|	mov	[DE+S_off],A		; the seq's place
+|	mov	B,A
+|	mov	A,si_rxbuf[B]
+|	mov	[DE+S_aseq],A
+|	inc	B
+|	mov	A,si_rxbuf[B]
+|	mov	[DE+S_acmd],A
+|	inc	B
+|	mov	A,si_rxbuf[B]
+|	mov	[DE+S_xnb],A
+|	inc	B
+|	mov	A,si_rxbuf[B]
+|	mov	[DE+S_tmp],A		; want
+|	mov	A,#0			; the check over seq ... the last packed byte
+|	mov	[DE+S_s1],A
+|	mov	[DE+S_s2],A
+|	mov	A,[DE+S_off]
+|	mov	B,A
+|	mov	A,X
+|	sub	A,B
+|	sub	A,#2
+|	mov	C,A
+|s6_me_c1:
+|	mov	A,si_rxbuf[B]
+|	call	!s6_sum
+|	inc	B
+|	dbnz	C,$s6_me_c1
+|	mov	A,si_rxbuf[B]
+|	mov	C,A
+|	mov	A,[DE+S_s1]
+|	cmp	A,C
+|	bnz	$s6_me_bad
+|	inc	B
+|	mov	A,si_rxbuf[B]
+|	mov	C,A
+|	mov	A,[DE+S_s2]
+|	cmp	A,C
+|	bz	$s6_me_c2
+|s6_me_bad:
+|	mov	A,#40H
+|	br	!s6_me_ans0
+|s6_me_c2:
+|	mov	A,[DE+S_tmp]
+|	cmp	A,#5
+|	bc	$s6_me_c3
+|	mov	A,#41H
+|	br	!s6_me_ans0
+|s6_me_c3:
+|	mov	A,[DE+S_acmd]
+|	cmp	A,#7EH
+|	bnz	$s6_me_c4
+|	br	!s6_hello
+|s6_me_c4:
+|	cmp	A,#7FH
+|	bz	$s6_me_mode
+|	cmp	A,#9
+|	bnc	$s6_me_req
+|	cmp	A,#1
+|	bc	$s6_me_req
+|s6_me_mode:
+|	mov	A,#01H			; the loader's commands: refused at run time, as the channel refuses them
+|	br	!s6_me_ans0
+|
+|s6_me_req:
+|	mov	A,[DE+S_sx]
+|	cmp	A,#2
+|	bnc	$s6_hl_ret		; one in flight (or its answer waiting): dropped, the host repeats
+|	mov	A,[DE+S_off]		; unpacked: ARG0-4, the buffer
+|	add	A,#4
+|	mov	B,A
+|	movw	HL,#si_raw
+|	mov	A,[DE+S_xnb]
+|	shl	A,3
+|	add	A,#5
+|	mov	C,A
+|s6_me_u1:
+|	mov	A,si_rxbuf[B]		; the group's MSBs
+|	inc	B
+|	mov	[DE+S_pm],A
+|	mov	A,#7
+|	mov	[DE+S_pk],A
+|s6_me_u2:
+|	mov	A,[DE+S_pm]
+|	shr	A,1
+|	mov	[DE+S_pm],A
+|	mov	A,si_rxbuf[B]
+|	inc	B
+|	mov1	A.7,CY
+|	mov	[HL+],A
+|	dec	C
+|	bz	$s6_me_u3
+|	mov	A,[DE+S_pk]
+|	dec	A
+|	mov	[DE+S_pk],A
+|	bnz	$s6_me_u2
+|	br	$s6_me_u1
+|s6_me_u3:
+|	mov	B,#0
+|s6_me_u4:
+|	mov	A,si_raw[B]
+|	mov	si_xarg[B],A
+|	inc	B
+|	mov	A,B
+|	cmp	A,#5+16
+|	bnz	$s6_me_u4
+|	mov	A,[DE+S_aunit]
+|	mov	[DE+S_xunit],A
+|	mov	A,[DE+S_aseq]
+|	mov	[DE+S_xseq],A
+|	mov	A,[DE+S_acmd]
+|	mov	[DE+S_xcmd],A
+|	mov	A,[DE+S_tmp]
+|	mov	[DE+S_xwant],A
+|	mov	A,#1
+|	mov	[DE+S_sx],A
+|	ret
+|
+|; s6_hello: HELLO at run time: RESULT 00H and the version, 16 bytes
+|s6_hl_ret:
+|	ret
+|s6_hello:
+|	call	!s6_ans_free
+|	bnz	$s6_hl_ret
+|	mov	B,#0
+|s6_he1:
+|	mov	A,s6_t_version[B]
+|	mov	si_adata[B],A
+|	inc	B
+|	mov	A,B
+|	cmp	A,#16
+|	bnz	$s6_he1
+|	mov	A,#2
+|	mov	[DE+S_anb],A
+|	mov	A,#0
+|	br	$s6_me_ans1
+|
+|; s6_me_ans0: an answer with RESULT A and no data, built at once if the answer buffer is free (else dropped)
+|s6_me_ans0:
+|	push	AX
+|	call	!s6_ans_free
+|	pop	AX
+|	bnz	$s6_hl_ret
+|	mov	X,A
+|	mov	A,#0
+|	mov	[DE+S_anb],A
+|	mov	A,X
+|s6_me_ans1:
+|	mov	[DE+S_ares],A
+|	mov	A,#0
+|	mov	[DE+S_ast],A
+|	br	!s6_build
+|
+|; s6_ans_free: Z = the answer buffer may be used now (nothing being sent, no command's answer waiting)
+|s6_ans_free:
+|	mov	A,[DE+S_ap]
+|	cmp	A,#0
+|	bnz	$s6_af1
+|	mov	A,[DE+S_sx]
+|	cmp	A,#3
+|	bz	$s6_af2
+|	cmp	A,A
+|s6_af1:
+|	ret
+|s6_af2:
+|	cmp	A,#0
+|	ret
+|
+|; s6_reqlen: A = a request's buffer units -> the bytes behind 7DH without the unit id (4CH, seq, cmd, nbuf, want,
+|; the packed ARG0-4 and buffer, the two sums); FEH for more than 2 units (no length matches it)
+|s6_reqlen:
+|	cmp	A,#0
+|	bnz	$s6_rl1
+|	mov	A,#13
+|	ret
+|s6_rl1:
+|	cmp	A,#1
+|	bnz	$s6_rl2
+|	mov	A,#22
+|	ret
+|s6_rl2:
+|	cmp	A,#2
+|	bnz	$s6_rl3
+|	mov	A,#31
+|	ret
+|s6_rl3:
+|	mov	A,#0FEH
+|	ret
+|
+|; s6_sum: A into the two running sums of the check (Fletcher, mod 128); A kept
+|s6_sum:
+|	push	AX
+|	mov	X,A
+|	mov	A,[DE+S_s1]
+|	add	A,X
+|	and	A,#7FH
+|	mov	[DE+S_s1],A
+|	mov	X,A
+|	mov	A,[DE+S_s2]
+|	add	A,X
+|	and	A,#7FH
+|	mov	[DE+S_s2],A
+|	pop	AX
+|	ret
+|
+|; s6_emit: A to [HL+] and into the sums
+|s6_emit:
+|	mov	[HL+],A
+|	br	$s6_sum
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; s6_build: the answer F0 7D 6C [unit] seq cmd res st nbuf <packed si_adata, 8 x nbuf> s1 s2 F7 into si_ans
+|s6_build:
+|	movw	HL,#si_ans
+|	mov	A,#0F0H
+|	mov	[HL+],A
+|	mov	A,#7DH
+|	mov	[HL+],A
+|	mov	A,#6CH
+|	mov	[HL+],A
+|	mov	A,[DE+S_aunit]
+|	bt	A.7,$s6_b1
+|	mov	[HL+],A
+|s6_b1:
+|	mov	A,#0
+|	mov	[DE+S_s1],A
+|	mov	[DE+S_s2],A
+|	mov	A,[DE+S_aseq]
+|	call	!s6_emit
+|	mov	A,[DE+S_acmd]
+|	call	!s6_emit
+|	mov	A,[DE+S_ares]
+|	call	!s6_emit
+|	mov	A,[DE+S_ast]
+|	call	!s6_emit
+|	mov	A,[DE+S_anb]
+|	call	!s6_emit
+|	shl	A,3
+|	cmp	A,#0
+|	bz	$s6_b9
+|	mov	C,A			; C = bytes left, B = the next byte's index
+|	mov	B,#0
+|s6_b2:
+|	mov	A,C			; this group: up to 7
+|	cmp	A,#8
+|	bc	$s6_b3
+|	mov	A,#7
+|s6_b3:
+|	mov	[DE+S_pn],A
+|	mov	A,#0			; the MSBs, bit k = byte k's bit 7
+|	mov	[DE+S_pm],A
+|	mov	A,#1
+|	mov	[DE+S_pk],A
+|	push	BC
+|	mov	A,[DE+S_pn]
+|	mov	C,A
+|s6_b4:
+|	mov	A,si_adata[B]
+|	inc	B
+|	bf	A.7,$s6_b5
+|	mov	A,[DE+S_pk]
+|	mov	X,A
+|	mov	A,[DE+S_pm]
+|	or	A,X
+|	mov	[DE+S_pm],A
+|s6_b5:
+|	mov	A,[DE+S_pk]
+|	shl	A,1
+|	mov	[DE+S_pk],A
+|	dbnz	C,$s6_b4
+|	pop	BC
+|	mov	A,[DE+S_pm]
+|	call	!s6_emit
+|s6_b6:
+|	mov	A,si_adata[B]
+|	inc	B
+|	and	A,#7FH
+|	call	!s6_emit
+|	dec	C
+|	mov	A,[DE+S_pn]
+|	dec	A
+|	mov	[DE+S_pn],A
+|	bnz	$s6_b6
+|	mov	A,C
+|	cmp	A,#0
+|	bnz	$s6_b2
+|s6_b9:
+|	mov	A,[DE+S_s1]
+|	mov	[HL+],A
+|	mov	A,[DE+S_s2]
+|	mov	[HL+],A
+|	mov	A,#0F7H
+|	mov	[HL+],A
+|	movw	AX,HL		; the length: the answer does not cross a 256-byte boundary (si_ans)
+|	mov	A,X
+|	sub	A,#si_ans&0FFH
+|	mov	[DE+S_alen],A
+|	mov	A,#1
+|	mov	[DE+S_ap],A
+|	ret
+|
+|; s6_send: the answer into the transmit ring when the ring has room for all of it (never a wait)
+|s6_send:
+|	mov	A,[DE+S_ap]
+|	cmp	A,#0
+|	bz	$s6_sd9
+|	mov	A,tx_wr
+|	mov	X,A
+|	mov	A,tx_rd
+|	dec	A
+|	sub	A,X			; free = tx_rd - 1 - tx_wr
+|	mov	X,A
+|	mov	A,[DE+S_alen]
+|	cmp	A,X
+|	bh	$s6_sd9
+|	mov	C,A
+|	mov	A,tx_wr
+|	mov	B,A
+|	movw	HL,#si_ans
+|s6_sd1:
+|	mov	A,[HL+]
+|	mov	tx_ring[B],A
+|	inc	B
+|	dbnz	C,$s6_sd1
+|	mov	A,B
+|	mov	tx_wr,A
+|	set1	SCM.7
+|	mov	A,#0
+|	mov	[DE+S_ap],A
+|s6_sd9:
+|	ret
+|
+|; --------------------------------------------------------------------------------------------------------------------
+|; s6_lcd: our two lines while a mode of ours is on: drawn when they changed, written into the firmware's shadow and
+|; sent by lcd_service whenever the shadow differs (a redraw of the firmware's own wrote over them); not while a
+|; message of the firmware stands. In the label editor line 1 only (line 2 is the editor's)
+|s6_lcd:
+|	bf	IR_FE37.2,$s6_lc1
+|	br	!s6_dirty
+|s6_lc1:
+|	mov	A,[DE+S_dirty]
+|	cmp	A,#0
+|	bz	$s6_lc2
+|	call	!s6_draw
+|	mov	A,#0
+|	mov	[DE+S_dirty],A
+|s6_lc2:
+|	movw	HL,#si_l1
+|	movw	AX,#lcd_shadow1
+|	call	!s6_line
+|	bz	$s6_lc3
+|	set1	IR_FE37.7
+|s6_lc3:
+|	mov	A,[DE+S_mode]
+|	cmp	A,#3
+|	bz	$s6_lc9
+|	cmp	A,#4
+|	bz	$s6_lc9
+|	movw	HL,#si_l2
+|	movw	AX,#lcd_shadow2
+|	call	!s6_line
+|	bz	$s6_lc9
+|	set1	IR_FE37.6
+|s6_lc9:
+|	ret
+|
+|; s6_line: 40 characters from HL into AX's place where they differ; NZ = one did (DE kept)
+|s6_line:
+|	push	DE
+|	movw	DE,AX
+|	mov	C,#40
+|	mov	B,#0
+|s6_li1:
+|	mov	A,[HL+]
+|	cmp	A,[DE]
+|	bz	$s6_li2
+|	mov	[DE],A
+|	mov	B,#1
+|s6_li2:
+|	incw	DE
+|	dbnz	C,$s6_li1
+|	pop	DE
+|	mov	A,B
+|	cmp	A,#0
+|	ret
+|
+|; s6_draw: si_l1 / si_l2 from the mode
+|s6_draw:
+|	movw	HL,#si_l1		; both lines blank
+|	mov	C,#80
+|	mov	A,#' '
+|s6_dr1:
+|	mov	[HL+],A
+|	dbnz	C,$s6_dr1
+|	mov	A,[DE+S_mode]
+|	cmp	A,#5
+|	bz	$s6_dr_q
+|	cmp	A,#6
+|	bz	$s6_dr_q
+|	cmp	A,#8
+|	bnz	$s6_dr_n8
+|	br	!s6_dr_err
+|s6_dr_n8:
+|	cmp	A,#3
+|	bc	$s6_dr_card
+|	cmp	A,#5
+|	bnc	$s6_dr_card
+|	br	!s6_dr_label
+|s6_dr_card:				; 1, 2, 7: "Card nn LABEL [R]"; the index not known yet (FEH): "Card" alone
+|	movw	HL,#si_l1
+|	movw	AX,#s6_t_card
+|	call	!s6_puts
+|	mov	A,[DE+S_idx]
+|	cmp	A,#40H
+|	bnc	$s6_dr_c2
+|	call	!s6_dec2
+|	incw	HL
+|	mov	A,[DE+S_shvalid]
+|	cmp	A,#0
+|	bz	$s6_dr_c2
+|	mov	B,#0
+|s6_dr_c1:
+|	mov	A,si_shlab[B]
+|	cmp	A,#20H
+|	bc	$s6_dr_c1s
+|	cmp	A,#7FH
+|	bc	$s6_dr_c1k
+|s6_dr_c1s:
+|	mov	A,#' '
+|s6_dr_c1k:
+|	mov	[HL+],A
+|	inc	B
+|	mov	A,B
+|	cmp	A,#16
+|	bnz	$s6_dr_c1
+|	mov	A,[DE+S_shflags]
+|	bt	A.0,$s6_dr_c2
+|	incw	HL
+|	movw	AX,#s6_t_ro
+|	call	!s6_puts
+|s6_dr_c2:
+|	movw	HL,#si_l2
+|	mov	A,[DE+S_l2m]
+|	cmp	A,#1
+|	bnz	$s6_dr_c3
+|	movw	AX,#s6_t_switch
+|	br	!s6_puts
+|s6_dr_c3:
+|	cmp	A,#2
+|	bnz	$s6_dr_ret
+|s6_dr_e2:
+|	movw	AX,#s6_t_error
+|	call	!s6_puts
+|	mov	A,[DE+S_l2e]
+|	br	!s6_hex2
+|s6_dr_ret:
+|	ret
+|
+|s6_dr_q:				; 5, 6: the question
+|	movw	HL,#si_l1
+|	movw	AX,#s6_t_loader
+|	call	!s6_puts
+|	movw	HL,#si_l2
+|	mov	A,[DE+S_mode]
+|	cmp	A,#5
+|	movw	AX,#s6_t_yesno
+|	bz	$s6_dr_q1
+|	movw	AX,#s6_t_wait
+|s6_dr_q1:
+|	br	!s6_puts
+|
+|s6_dr_err:				; 8: the failed command's RESULT
+|	movw	HL,#si_l1
+|	mov	A,[DE+S_pcur]
+|	cmp	A,#10H
+|	bnz	$s6_dr_e1
+|	movw	AX,#s6_t_card
+|	call	!s6_puts
+|	mov	A,[DE+S_pc0]
+|	call	!s6_dec2
+|	incw	HL
+|s6_dr_e1:
+|	br	$s6_dr_e2
+|
+|s6_dr_label:				; 3, 4: line 1 of the label editor
+|	movw	HL,#si_l1
+|	movw	AX,#s6_t_card
+|	call	!s6_puts
+|	mov	A,[DE+S_lidx]
+|	call	!s6_dec2
+|	incw	HL
+|	mov	A,[DE+S_mode]
+|	cmp	A,#3
+|	movw	AX,#s6_t_label
+|	bz	$s6_dr_l1
+|	movw	AX,#s6_t_saving
+|s6_dr_l1:
+|	br	!s6_puts
+|
+|; s6_puts: the text AX (ends with 00H) to HL (DE kept); s6_dec2: A (0-99) as two digits to HL; s6_hex2: A as two
+|; hex digits
+|s6_puts:
+|	push	DE
+|	movw	DE,AX
+|s6_pu1:
+|	mov	A,[DE+]
+|	cmp	A,#0
+|	bz	$s6_pu9
+|	mov	[HL+],A
+|	br	$s6_pu1
+|s6_pu9:
+|	pop	DE
+|	ret
+|s6_dec2:
+|	mov	X,#'0'-1
+|s6_d21:
+|	xch	A,X
+|	inc	A
+|	xch	A,X
+|	sub	A,#10
+|	bnc	$s6_d21
+|	add	A,#'0'+10
+|	xch	A,X
+|	mov	[HL+],A
+|	xch	A,X
+|	mov	[HL+],A
+|	ret
+|s6_hex2:
+|	push	AX
+|	shr	A,4
+|	call	!s6_hex1
+|	pop	AX
+|s6_hex1:
+|	and	A,#0FH
+|	cmp	A,#10
+|	bc	$s6_hx1
+|	add	A,#'A'-'0'-10
+|s6_hx1:
+|	add	A,#'0'
+|	mov	[HL+],A
+|	ret
+|
+|; the texts
+|s6_t_version:
+|	db	"D-550 V1.02+SI1 "	; HELLO's answer and the version display (text_version)
+|s6_t_card:
+|	db	"Card ",0
+|s6_t_ro:
+|	db	"[R]",0
+|s6_t_switch:
+|	db	"switching ...",0
+|s6_t_error:
+|	db	"command failed: ",0
+|s6_t_loader:
+|	db	"Enter loader ?",0
+|s6_t_yesno:
+|	db	"ENTER: yes   EXIT: no",0
+|s6_t_wait:
+|	db	"loader ...",0
+|s6_t_label:
+|	db	"label edit",0
+|s6_t_saving:
+|	db	"label saving ...",0
+|
+|; the rest of the fill
+|	db	(8F80H-PC) dup (0ffh)

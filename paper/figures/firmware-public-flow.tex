@@ -1,0 +1,38 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The public form of the firmware source: generate, make-patch, rebase. Hand-drawn from fw/ann/README.md ("Building
+% the source from your own images", "Patches", "Rebasing a patch onto a changed annotation"), fw/patches/README.md and
+% model/tools/fwann.py's docstring. No content of the firmware: every box is a tool or a file of ours.
+\begin{tikzpicture}
+  % row 1: the reader's images and our annotation -> the source -> assembled and compared
+  \node[mem, minimum width=33mm, align=center] (img) at (0,0.1) {the reader's images\\[-2pt]\scriptsize identified by their hashes};
+  \node[mem, minimum width=33mm, align=center] (ann) at (0,-1.6) {annotation\\[-2pt]\scriptsize ours: names, comments, structure};
+  \node[chip, minimum width=30mm] (gen) at (4.7,-0.75) {generate\\[-2pt]\scriptsize coverage, overrides checked};
+  \node[chip, minimum width=27mm] (src) at (9.2,-0.75) {annotated source};
+  \node[chip, minimum width=30mm] (asm) at (13.7,-0.75) {assemble, compare\\[-2pt]\scriptsize with the stored hashes};
+  \draw[sigflow] (img.east) -- ++(4mm,0) |- (gen.west);
+  \draw[sigflow] (ann.east) -- ++(4mm,0) |- (gen.west);
+  \draw[sigflow] (gen) -- (src);
+  \draw[sigflow] (src) -- (asm);
+  % row 2: an edited source -> a patch -> back into generate
+  \node[chip, minimum width=27mm, fill=faint!40] (ed) at (13.7,-3.3) {edited source\\[-2pt]\scriptsize our code added};
+  \node[chip, minimum width=27mm] (mk) at (9.2,-3.3) {make-patch\\[-2pt]\scriptsize the leak guard};
+  \node[mem, minimum width=30mm, align=center] (pt) at (4.7,-3.3) {patch\\[-2pt]\scriptsize anchored by item ids};
+  \draw[ctl] (src.south east) -- node[lbl, above right] {edit} (ed.north west);
+  \draw[sigflow] (ed) -- (mk);
+  \draw[sigflow] (mk) -- (pt);
+  \draw[sigflow] (pt) -- node[lbl, right] {applied to the items} (gen);
+  \node[lbl, below=1mm of mk, align=center] {a copy of the original:\\ references, or refused};
+  % row 3: the patch carried onto a changed annotation
+  \node[mem, minimum width=33mm, align=center] (a0) at (0,-5.3) {old annotation A0\\[-2pt]\scriptsize found by the patch's base hash};
+  \node[mem, minimum width=33mm, align=center] (a1) at (0,-7.0) {new annotation A1};
+  \node[chip, minimum width=30mm] (rb) at (4.7,-6.15) {rebase\\[-2pt]\scriptsize renames, the item rule};
+  \node[mem, minimum width=27mm, align=center] (p1) at (9.2,-6.15) {patch against A1};
+  \node[chip, minimum width=30mm, align=center] (inv) at (13.7,-6.15) {two invariants\\[-2pt]\scriptsize same change, same images};
+  \draw[sigflow] (a0.east) -- ++(4mm,0) |- (rb.west);
+  \draw[sigflow] (a1.east) -- ++(4mm,0) |- (rb.west);
+  \draw[sigflow] (pt) -- node[lbl, right] {patch against A0} (rb);
+  \draw[sigflow] (rb) -- (p1);
+  \draw[ctl, <->] (p1) -- (inv);
+  \node[lbl, below=1mm of rb, align=center] {a conflict: nothing written};
+\end{tikzpicture}

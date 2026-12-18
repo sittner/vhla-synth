@@ -1,0 +1,14 @@
+# Bulk Dump one way ("Bulk Dump.O"): the whole memory as DT1; again, ended by Exit after 3 s
+# written by fw/cov/mkscripts.py; run to 49 s
+8.00 3 2 0.20
+8.60 3 2 1.20
+9.10 4 3 0.20
+10.60 4 3 0.20
+35.20 4 0 0.20
+36.20 4 0 0.20
+37.20 3 2 0.20
+37.80 3 2 1.20
+38.30 4 3 0.20
+39.80 4 3 0.20
+42.90 4 0 0.20
+45.50 4 0 0.20

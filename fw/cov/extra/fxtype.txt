@@ -1,0 +1,15 @@
+# The effect code followed (docs/firmware.md, "The effect chips"). Factory patch 1-1,
+# then a change of the reverb type (patch block offset 30: type 6), of the upper tone's high EQ frequency (common block
+# offset 39: 10 = 1.4 kHz), of the upper tone's chorus rate (offset 43: 16), and a note. Not a coverage run (not in runs.txt).
+# Run in cycle mode, with the ports and the work areas watched and the main loop's passes marked:
+#   ($IROM, $EPROM: the images' places, python3 model/tools/need.py --path irom / eprom)
+#   build/d550emu --irom $IROM --eprom $EPROM --cycle \
+#     --seconds 15 --adcr 0x90 --midi-in fw/cov/extra/fxtype.txt --fx-log fx.txt --mark L:243D --mark-log passes.txt \
+#     --watch F800-F804:w --watch F000-F007 --watch F9BF --watch FF00:w --watch FE36:w --watch DC00-DEAF:w --watch-log w.txt
+# and with the gate array's times varied: --ga-fx-int US, --ga-lcd-byte US (docs/tools.md).
+8.000 @build/fw-cov/p0.syx 50
+10.0 F0 41 00 14 12 00 03 1E 05 5A F7
+11.0 F0 41 00 14 12 00 01 27 0A 4E F7
+12.0 F0 41 00 14 12 00 01 2B 10 44 F7
+13.0 90 3C 64
+13.5 80 3C 00

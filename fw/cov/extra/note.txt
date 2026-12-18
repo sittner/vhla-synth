@@ -1,0 +1,7 @@
+# One note followed from start to release.
+# Factory patch 1-1 (Dual: upper tone two synthesizer partials = LA32 partials 0 and 8 of voice 0, lower tone two PCM
+# partials = 16 and 24 of voice 8), C4, velocity 100, held 2 s. Not a coverage run (not in runs.txt).
+# Run:  python3 model/tools/la32who.py fw/cov/extra/note.txt --from 9.99 --to 15.5 [--pitch --partial 0 ...]
+8.000 @build/fw-cov/p0.syx 50
+10.0 90 3C 64
+12.0 80 3C 00

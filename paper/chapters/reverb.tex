@@ -1,0 +1,526 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{The reverb chip: MB87126}
+\label{ch:reverb}
+
+The MB87126 (IC9) is more than the reverb of the D-550. It takes the \lathirtytwo's output words, forms the dry
+signal of both tones with their equalisers and levels, sends the chorus chip its input, takes the chorus's output
+back, adds the reverb and drives the DAC. Nothing of this is documented beyond the pins: the service notes
+\cite{roland-d550-sn} give the chip's connections, and the firmware's use of the chip gives the words it is sent.
+Everything about its program, its arithmetic and its control in this chapter is our own inference from three
+places where the chip can be observed: its output (audio, later the DAC bus), the data bus of its delay memory, and
+the effect of words written to it. The chip has no read port, so unlike the chorus chip (\cref{ch:chorus}) it never
+gave out its own program; the step machine at the end of the chapter is a reconstruction, tested against every stored
+capture.
+
+\Cref{fig:reverb-block} shows the chip as the chapter establishes it. The argument runs from the outside in: what
+the CPU can tell the chip (\cref{sec:reverb-port}), what its output says about the memory behind it
+(\cref{sec:reverb-ir}), what the memory bus shows the chip doing in each step and with which arithmetic
+(\cref{sec:reverb-dram,sec:reverb-arith}), how the output stage and the chorus fit in (\cref{sec:reverb-dac}), which
+control all of this implies (\cref{sec:reverb-machine}), and the reference model and VHDL core built on it
+(\cref{sec:reverb-ref}). Step numbers are hexadecimal throughout, as the chip counts them (00--7F); $c_s$ is the
+coefficient of step $s$, $R_s$ the word read and $W_s$ the word written by step $s$.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/reverb-block}}
+  \caption{The MB87126 in the D-550: its pins with the widths of the buses (names and directions from the service
+  notes \cite{roland-d550-sn}) and the internal blocks found, each with the section that establishes it. The
+  blocks are our inference from the buses; nothing of the chip's inside was read directly. /LOAD is tied to SYNC at
+  the pins and carries the frame sync to the chorus chip, the \lathirtytwo{} and the gate array (\cref{ch:system}).
+  There is no data path back to the CPU: the chip's outputs to the gate array are BUSY, the parity error flag, and
+  TMB, a time base (\cref{sec:reverb-port,sec:reverb-machine}).}
+  \label{fig:reverb-block}
+\end{figure}
+
+\section{The serial word port and what the firmware loads}
+\label{sec:reverb-port}
+
+The CPU reaches the chip only through the gate array IC28, which turns five bytes written to F800--F804 into a
+serial transfer on SXD and SCK; the write of F804 starts it. The port was first read from the outside, from the
+emulator's log of every word the firmware sends while patch parameters are swept and from the firmware's tables
+decoded offline. Every statement made that way was later checked against the routines that write the port, in the
+firmware itself: most stood, some were corrected, and the corrections are told below where they change the picture.
+
+\Cref{fig:reverb-word} shows the format. The byte at F800 is a step number of the chip's program, 00 to 7F. Word~1
+is a 14-bit address. Word~2 is a coefficient: bit~15 makes the ones of the step number and both words odd, bit~14 is
+always set, bits 13--12 are an exponent $e$ and bits 11--0 a signed mantissa $m$, with the value
+\begin{equation}
+  c = \frac{m \cdot 4^{e-1}}{2048} \quad (e = 1, 2, 3), \qquad c = \frac{m}{2^{21}} \quad (e = 0).
+  \label{eq:reverb-coef}
+\end{equation}
+The format is our reading of the firmware's words. The $e = 0$ case was first taken as a zero; the equaliser's
+arithmetic later showed it to be the fine part of a double-precision coefficient (\cref{sec:reverb-arith}). A word
+with wrong parity gets a resend request in the gate array's status register (seen through our monitor); the
+firmware's update does not send such a word again.
+
+\begin{figure}[htb]
+  \centering
+  \input{figures/reverb-word}
+  \caption{One program word as the CPU writes it: step number, address word, coefficient word (par: odd parity
+  over all five bytes). In the update the firmware clears the address word's top two bits; only the configuration
+  word uses all sixteen. Our reading of the firmware's words, checked against its code.}
+  \label{fig:reverb-word}
+\end{figure}
+
+The byte at F800 was first read as a \enquote{unit select}, an index into some register bank. The firmware's code
+says otherwise: it writes the step number there, and writes it alone, without data, for every step its update loop
+scans. The error was harmless for the emulator, which only replayed the words, but it hid the plain fact that the
+chip has one program word per step and nothing else.
+
+\Cref{tab:reverb-classes} sorts the 128 steps by who writes their coefficient. A reverb type is a record of 39
+address words and 55 coefficients; the remaining coefficients carry the dry path (the two tones' partial levels,
+volume, equalisers, dry and reverb levels, the chorus return), which the firmware computes from the patch. A patch
+load rewrites about 350 words (344 counted in one run). A change of reverb type is not a plain rewrite: the firmware
+fades the output out, loads a silent program, waits, loads the new type and fades in again, \SI{0.53}{\second} in
+all. Six coefficients are never written: two keep the value of the power-on image, four stay zero; the latter
+turned out to be inputs the D-550 does not use (\cref{sec:reverb-machine}).
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.42\linewidth}p{0.2\linewidth}r@{}}
+    \toprule
+    coefficient words & written when & steps \\
+    \midrule
+    reverb type record (plus 39 address words) & type change & 55 \\
+    equalisers, low and high, per tone & EQ parameters & 44 \\
+    levels: partials, volume, dry, reverb balance, reverb input, chorus return & patch, controllers & 22 \\
+    chorus sends (37, 77) & never: power-on value & 2 \\
+    second \lathirtytwo{} inputs (11, 31, 51, 71) & never: zero & 4 \\
+    configuration word & initialisation, INCK low & 00 \\
+    \bottomrule
+  \end{tabular}
+  \caption{The steps by the source of their coefficient, from the firmware's code, read on 2026-11-28. Counts
+  only; the records' values are the firmware's data and are not given.}
+  \label{tab:reverb-classes}
+\end{table}
+
+One word is sent differently from all others, and the chip does not run without it. After a reset its frame, as
+measured on the chorus chip's memory bus, was \SI{31.4924}{\micro\second} long, \num{129}/\num{128} of the normal
+one, and the DAC bus carried two constant words per frame instead of six. Loading the whole program changed nothing.
+The firmware's initialisation sends one word with the CPU's port bit P0.3 low; sent the same way through the
+monitor, it gave the 128-step frame and the normal bus, sent with P0.3 high it did nothing. Whether P0.3 selected a
+register of the chip or of the gate array stayed open until the service notes were read for it: P0.3 is wired to
+the chip's pin 22, INCK, \enquote{data latch clock input for initialization} \cite{roland-d550-sn}. Which bits of
+the word select what was never varied and stays open.
+\src{docs/mb87126.md "Register writes", "Checked against the firmware's code", "Checked against the parameter code",
+"Reverb programs", "Configuration word (P0.3 low)"; model/tools/reverbprog.py; in this order: the first reading from
+emulator sweeps, the parity resend seen through the monitor, the configuration word, INCK read in the service notes,
+the firmware's code read.}
+
+\section{Impulse responses and behavioural fits (first pass)}
+\label{sec:reverb-ir}
+
+The first question about the reverb proper was asked of its output. The instrument played single clicks
+\SI{4}{\second} apart, at reverb balance 50, once per reverb type and once dry, recorded on the audio interface's
+host rather than through the virtual machine (\cref{sec:wrong}). Each response was averaged over six clicks and
+deconvolved against the dry recording, so that it reads relative to the dry tap (\texttt{reverbir.py}). The decoded
+type records gave a candidate for every delay and gain in the responses.
+
+The responses fixed the memory model at once. The address word behaves like an offset to a pointer that advances by
+one per sample in a circular memory of \num{16384} words, the size of the six $16\,\mathrm{K} \times 4$ DRAMs on the
+board: a delay is the write address minus the read address. In the delay types this held to a fraction of a sample:
+type~12 has a delay of \num{5765} samples from its addresses and \num{5764.3} measured, type~11 \num{3605} and
+\num{3604.8}. Type~12 is a ping-pong delay, its echoes alternating between the outputs at \num{0.476}, \num{0.142} and
+\num{0.044} of the dry tap, about \num{0.3} per round; type~11 a stereo delay.
+
+The hall and room types showed eight discrete early reflections, each on one side and flat in frequency (in type~1
+between \num{405} and \num{2167} samples after the click), then six parallel combs (type~1: \num{773} to \num{1535}
+samples long) whose feedback coefficients follow one design reverb time per type. \Cref{tab:reverb-t60} gives the
+measured reverb times: within \SI{4}{\percent} of the design for types 1, 3 and 8. Types 15 and 16 are
+\enquote{gate} reverbs: a dense, flat response that stops with its last tap, after plateaus of \num{160} and
+\SI{500}{ms}. The reverb balance $b$ obeys dry $= \min(1, 2(1-b))$ and wet $\propto b$. These per-class models
+(\texttt{mb87126.py}, and the same in the emulator) were fitted to the responses with the records' own addresses, and
+every delay sat at a sharp minimum of the fit: one sample off doubled the residual.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}rrr@{}}
+    \toprule
+    type & measured T60 & design T60 \\
+    \midrule
+    1 & \SI{2.01}{s} & \SI{2.08}{s} \\
+    3 & \SI{3.57}{s} & \SI{3.63}{s} \\
+    8 & \SI{1.17}{s} & \SI{1.17}{s} \\
+    6 & \SI{0.83}{s} at \SI{1}{kHz} & \SI{0.73}{s} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Reverb time of four factory types in the \SI{500}{Hz} octave, from the impulse responses recorded 2026-11-10,
+  against the design value $T_{60} = -3N / (f_s \log_{10} g)$ that the six combs of each type share to \SI{1}{\percent}
+  ($N$ the comb length, $g$ its feedback). Measured values; the design value is a property computed from the type,
+  not its coefficients.}
+  \label{tab:reverb-t60}
+\end{table}
+
+\Cref{fig:reverb-ir} shows the envelope of the type~1 response against the behavioural model, from the stored
+capture through the same analysis today. The model's gain against the measurement is \num{1.011} (L) and \num{1.012}
+(R), and the T60 in the \SI{500}{\hertz} octave \SI{2.00}{\second} measured against \SI{2.06}{\second} in the model
+(L). After about one second the measurement reaches the recording's floor near $-68$\,dB; the model decays on.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.92\linewidth, height=5.4cm, xmin=0, xmax=1480, ymin=-90, ymax=-38,
+      xlabel={time after the dry click (ms)}, ylabel={RMS in \SI{10}{ms} (dB re dry tap)},
+      tick label style={font=\footnotesize}, label style={font=\footnotesize},
+      legend style={font=\footnotesize, draw=none, fill=none}, legend pos=north east]
+      \addplot[sig, black] table[col sep=comma, comment chars={\#}, x=t_ms, y=hw_l] {data/reverb-ir-type1.csv};
+      \addlegendentry{measured (L)}
+      \addplot[sig, accent, dashed] table[col sep=comma, comment chars={\#}, x=t_ms, y=model_l] {data/reverb-ir-type1.csv};
+      \addlegendentry{behavioural model (L)}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Envelope of the wet impulse response of reverb type~1 (hall) at balance 50, measured on 2026-11-10
+  (six clicks, capture \texttt{rev01} against the dry reference \texttt{dry\_click\_slow}) and of the behavioural
+  model passed through the same band limit. RMS over \SI{10}{ms} windows from \num{300} samples after the dry click;
+  the measurement is put on the chip's clock (ratio \num{1.00022}). Extract: \texttt{fig\_reverb\_ir.py}.}
+  \label{fig:reverb-ir}
+\end{figure}
+
+Three results of the first fits did not survive, and each failed the same way: an artefact of the analysis was
+fitted as a property of the chip. The analysis first regularised the deconvolution relative to the strongest bin of
+the dry reference, which is the held note's leak tone; most of the band was attenuated and the peak normalisation
+then inflated known emulator responses by a factor of 1.6. Once that was corrected and the model was passed through
+the same analysis as the measurement, a \enquote{wet low pass}, a hall early-tap level of 0.75 and filters on the
+delay echoes all disappeared. The hall types then still needed a level factor of \num{0.885} that the gate types did
+not. It was the correlation gain of a fit whose tail had lost its coherence: the chip's clock runs about
+\SI{220}{ppm} fast against the audio interface's, and the fit had used \num{1.00018} instead of \num{1.00022}. With
+the right ratio the hall level agrees in every window and the factor is gone. The lesson, model the measurement
+chain and not only the chip, went into the method (\cref{tab:wrong}). The remaining mismatch of the halls, a
+waveform correlation of only 0.67--0.85 between \num{47} and \SI{94}{ms} at the right energy, is still open.
+\src{docs/mb87126.md "Hardware impulse responses", "Reverb signal flow (fitted to the impulse responses)", "Open";
+model/tools/reverbir.py, mb87126.py, levelcheck.py (the clock ratio, mb87126.measured); paper/tools/fig\_reverb\_ir.py;
+capture sets 2026-11-10/hw/reverb (rev01), 2026-11-10/hw/ref (dry\_click\_slow).}
+
+\section{Custom RAM programs and the DRAM step bus}
+\label{sec:reverb-dram}
+
+The behavioural models said what each type sounds like, not what the chip does. The logic analyser on IC1, one of
+the six DRAMs (its control lines, its address lines and its four data bits, triggered on the chip's \SI{32}{kHz}
+sync), showed the step structure directly (\cref{fig:reverb-steps}). Every sample period has 128 slots of
+\SI{244}{ns}, each with a /RAS cycle; 104 slots access the memory, without page mode, 67 reads and 37 writes, and the
+other 24 refresh only. The access of program step $s$ comes in slot $s + 2$, and the row address advances by one per
+sample: the chip adds its moving pointer to each step's address, as the impulse responses had said.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm]
+    \input{data/reverb-steps}
+  \end{tikzpicture}
+  \caption{The reverb chip's DRAM bus in one frame, captured on IC1 on 2026-11-11 for reverb types 1, 12 and 15,
+  which show the same operation in every slot. Bottom lane: the slots in which another chip drives the data bus,
+  the \lathirtytwo's four words (captured 2026-11-15) and the chorus chip's two outputs (from its /DOE pulses); all
+  six fall on refresh slots. Extract: \texttt{fig\_reverb\_steps.py}, drawn by \texttt{fig\_frame.py}.}
+  \label{fig:reverb-steps}
+\end{figure}
+
+The decisive observation was that hall, delay and gate types use exactly the same steps for reads and writes; only
+the addresses differ, and those are the record's address words. The chip has one fixed program, and a reverb type
+is nothing but addresses and coefficients for it. The per-class models of \cref{sec:reverb-ir} therefore described
+what the coefficients make of one program: in the delay types, for instance, the echo runs through the line that the
+hall program writes with its fourth allpass and reads with its first.
+
+To find out what each step does, the program had to be changed. The firmware keeps types 17 to 32 in battery RAM,
+and the instrument's bulk-load mode accepts them only with Roland's handshake protocol (a request, then 136 data
+packets of 256 bytes, each acknowledged). With that in place, a byte-exact RAM copy of type~1 reproduced type~1 to the
+run-to-run level, and test programs could be loaded. The first test programs failed, and the way they failed was
+the lead: programs with a single non-zero coefficient were silent, and so were programs with all reads moved to clean
+input-line delays (rounds 1 to 3). Every audible path needed at least two coefficients. A round that zeroed groups of
+type~1's coefficients and recorded, besides the audio, the activity of every step on the DRAM bus gave the reason:
+the line the early taps read is not the raw input but $c_{02} c_{09} x$, written by step 1B over the raw input three
+samples after it was stored. A round that zeroed one coefficient per program, each response compared with the model
+zeroed in every candidate role (47 variants), placed the allpass pairs, the gain into the diffusion and the comb
+roles. One coefficient, $c_{03}$, changed the early taps instead of the comb path, which put the first section in
+front of the input line. An earlier test of that structure had failed only because it put one sample too much delay
+on the line.
+\src{docs/mb87126.md "Step program on the DRAM bus", "Custom programs in RAM"; model/tools/ramprog/mkbank.py, rx.py,
+round5.py, host\_hs.py; paper/tools/fig\_reverb\_steps.py; capture sets 2026-11-11/scope (reverb\_steps.json, written by
+the bench's scope reader, private), 2026-11-11/ramprog (rounds 1--5), 2026-11-15/reverb (la32map.json).}
+
+\section{Arithmetic: product rule, word width, saturation, double precision}
+\label{sec:reverb-arith}
+
+With the probes on the data lines of all six DRAMs the stored words themselves became visible. Each DRAM holds four
+bits of a 24-bit word, so with sixteen logic channels a word could only be seen in parts; the bit order followed from
+the sign-extension statistics of each pass. A second observation freed the channels: every access sits at a fixed
+offset after the sync, stable to the \SI{16}{ns} sample interval, so the data could be sampled without strobes and all
+sixteen channels could go to data lines. At low signal levels the top bits are sign copies, and the low sixteen bits
+hold the whole word. 24 captures of 64 frames, idle, a held note and its tail, gave every access of every step; the
+read-back of a stored word one frame later matched in all \num{1488} cases.
+
+A search for the smallest set of earlier accesses that reproduces each written word (\texttt{sparse.py}) proposed
+the write formulas, and exact integer tests decided their arithmetic. A product of a coefficient
+(\cref{eq:reverb-coef}) and a memory word is formed at full precision, shifted down to the word's LSB, which floors,
+and then increased by one if it is negative:
+\begin{equation}
+  P(c, x) = \left\lfloor q / 2^{k} \right\rfloor + [\,q < 0\,], \qquad q = x \cdot m \cdot 4^{e},
+  \quad k = 13 \ (e \ge 1), \ k = 21 \ (e = 0).
+  \label{eq:reverb-rule}
+\end{equation}
+Plain reads enter a sum unchanged, and the sum is written without further rounding. This equals truncation toward
+zero except for exact negative products, which come out one higher. With this rule the 17 diffusion and comb writes
+were bit-exact in \num{25704} of \num{25704} values; truncation toward zero gave \num{25276} (\SI{98.3}{\percent}),
+any rounding of the sum \SIrange{38}{51}{\percent}. The rule held for every write formula found later: 31 formulas
+on five data sets (hall flat, with EQ boost and cut, a gate and a delay type), \num{109200} of \num{109200} values
+exact. \Cref{fig:reverb-rule} shows how close the two simpler rules come and where they fail.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.92\linewidth, height=5.2cm, ybar=0pt, bar width=5pt, ymode=log, log origin=infty,
+      ymin=1, ymax=3e5, xmin=-10.7, xmax=0.7, xtick={-10,...,0},
+      xlabel={predicted $-$ captured word (LSB)}, ylabel={writes},
+      tick label style={font=\footnotesize}, label style={font=\footnotesize},
+      legend style={font=\footnotesize, draw=none, fill=none}, legend pos=north west,
+      unbounded coords=discard]
+      \addplot[fill=faint, draw=black] table[col sep=comma, comment chars={\#}, x=err, y=floor] {data/reverb-rule.csv};
+      \addlegendentry{floor}
+      \addplot[fill=accent!50, draw=accent] table[col sep=comma, comment chars={\#}, x=err, y=zero] {data/reverb-rule.csv};
+      \addlegendentry{toward zero}
+      \addplot[fill=black, draw=black] table[col sep=comma, comment chars={\#}, x=err, y=chip] {data/reverb-rule.csv};
+      \addlegendentry{floor, $+1$ if negative}
+    \end{axis}
+  \end{tikzpicture}
+  \caption{Error of the 31 write formulas over the full-word DRAM captures of 2026-11-12 (\num{109200} values, five
+  programs), with three rules for each product. Floor alone is exact in \num{42161}, truncation toward zero in
+  \num{100212}, the chip's rule (\cref{eq:reverb-rule}) in all. A write with several negative products collects one
+  LSB per product. Extract: \texttt{fig\_reverb\_rule.py}.}
+  \label{fig:reverb-rule}
+\end{figure}
+
+The formulas also corrected the behavioural model. The diffusion is four allpasses, the allpass output never stored;
+each comb keeps its damping state in memory; step 3F, taken for an output gain, is the combs' common input gain; the
+two wet sums are written to memory and read back for the output stage, with one early tap that arrives from the
+previous frame (the \enquote{one sample more} of step 78 in the impulse responses). Each tone's equaliser is two
+first-order sections and one second-order section, all in the chip's program.
+
+The word width was first read wrong, and the wrong rule reached the core before it was withdrawn. The loudest test
+chord reached exactly $-2^{20}$ and never more; with the probes on bit 23 and bits 0--19, over-range values looked as
+if the true sign were kept and the low twenty bits wrapped, and that rule fitted 63 of 63 over-range writes. Probing
+the remaining bits 20--23 showed the word to be 24-bit two's complement, saturating at $\pm 2^{23}$. The wrap had been
+the way a saturated value looks through the bits that were probed. One write, $W_{63}$, stayed at $-2^{23}$ for 21
+frames while its formula ran on to $-10.5$ million, then followed it again. Every equaliser and dry-sum formula fits
+the 24-bit reading (\num{378} of \num{378} per step).
+
+The equalisers held the last surprise. Measured at full precision, the high-EQ sections at the lowest frequency
+missed by a clean $-13/8192$ of their input. Intermediate models (each mantissa one step smaller, an overall scale,
+hidden fraction states) fitted the level but not the bits. The answer was in words of the type records that seemed
+unused: each of the five coefficients has a fine part in the next step, applied to the same input, with $e = 0$
+meaning $m/2^{21}$. With them \num{7560} of \num{7560} values are exact; without them 2 to \SI{99}{\percent}. The
+fine parts are not cosmetic: without them seven of the high-EQ settings have poles outside the unit circle (radius up
+to \num{1.0096}), with them all 198 are stable. The low-EQ sections turned out to be double-precision too
+(\num{1260} of \num{1260}); they were found through the pipeline rule of \cref{sec:reverb-machine}, whose only two
+exceptions they had been. A bench test settled how a sum continues after a store: with one EQ word driven into
+saturation, the next section continued from the saturated word ($-\num{8388608}$ in every frame), not from the raw
+sum. A store saturates the accumulator in place.
+\src{docs/mb87126.md "DRAM data", "Arithmetic", "Word width and overflow", "Steps 13 / 53"; model/tools/ramprog/
+arith.py, sparse.py, rounding.py, verify.py, heqcheck.py, tonesteps.py, satcheck.py; paper/tools/fig\_reverb\_rule.py;
+capture sets 2026-11-12/dram, 2026-11-13/hi, 2026-11-13/fp, 2026-11-15/reverb (sat\_*) (the data lines and the product
+rule; the wrap rule, withdrawn; the saturation and the fine parts; the low-EQ fine parts and the saturation in
+place).}
+
+\section{DAC bus, output stage, and the chorus inside the reverb's sums}
+\label{sec:reverb-dac}
+
+The chip's 16-bit output bus DC0--15 drives the DAC IC10, a PCM54 without an input latch. The schematic
+\cite{roland-d550-sn} adds a 74HC174 (IC11) that latches the bus's low four bits for a resistor ladder below the
+PCM54, making 20 bits, and a 74HC139 (IC17a) that decodes three of the chip's outputs, RD2--4, into the clock of IC11,
+the strobes of the two outputs' sample-and-holds, and a fourth line, Y3, that goes to the chorus chip. The logic
+analyser on the decoder's outputs and the bus showed six words in fixed slots per frame (the DC lane of
+\cref{fig:frame-d550}): for each output a nibble word for IC11 and then the 16-bit DAC word, and between them two
+words strobed by Y3. LOWER is the left output and UPPER the right, and LOWER reaches the bus one frame after UPPER.
+
+The two Y3 words turned out to be the chorus chip's inputs, lower and upper tone. A test with a pure delay as the
+chorus (the Tremolo type at depth 0, chorus balance 100, reverb balance 0) showed both DAC outputs as copies of the
+upper Y3 word from 19 and 20 frames earlier, correlation \numrange{0.997}{1.000}. So the chorus output comes back into
+the reverb chip and is mixed into the DAC words. In the memory it enters the dry sums:
+\begin{equation}
+  W_{23} = P(c_{1F}, \text{upper EQ}) + P(c_{20}, \text{lower EQ}) + P(c_{21}, 256 \cdot \mathit{out}_L + 255),
+\end{equation}
+and the same for the right side with $c_{5F}$, $c_{60}$, $c_{61}$. The constant 255 that the dry sums had shown at
+idle was this return: the chorus's 16-bit word arrives at bit~8 with the low byte all ones. The reverb input is taken
+from the dry sums, so the chorus is not in series behind the reverb, as the first block diagram had it, but inside
+its sums: the reverb carries the chorus (\cref{fig:signal-chain} shows the result).
+
+The audio had first said the opposite. A test with Chorus~1 at depth 0 had shown no chorus in the reverb; at depth 0
+Chorus~1's left and right outputs are the same delay with opposite gains, and they cancel in the mono reverb input.
+The recheck with Chorus~2 on the audio path confirmed the bus: at reverb balance 100 the chorus taps vanish from the
+output (relative level \num{0.072}; the corrected emulator \num{0.070}, the old one \num{0.987}), because they pass
+the reverb balance's dry gain, while the tail carries the chorus (\num{0.123}; corrected \num{0.134}, old
+\num{0.071}).
+
+The output stage was taken apart through the monitor, with coefficients set one at a time and the pods on the DAC
+bus. Each output is one sum of three products (the two wet sums and the dry sum of the previous frame)
+\begin{equation}
+  S_R = P(c_{34}, \text{wet}_1) + P(c_{35}, \text{wet}_0) + P(c_{36}, \text{dry}_R),
+\end{equation}
+and the 20 bits are two products of that one sum: the volume product gives the DAC word, a second product with
+sixteen times the volume gives the word in the nibble slot, of which IC11 keeps the low four bits, the next four bits
+below the DAC word. The bench showed it directly: with both second coefficients at zero the nibble-slot words were
+zero and the DAC words unchanged; with the volume at 1.0 and the second coefficient at 4.0 the DAC word was the nibble
+word shifted right by two in 151 of 151 frames. The nibble path does not saturate: on loud frames the nibble-slot
+word shows the sign and low bits of the wider product. With the product rule of \cref{eq:reverb-rule} both outputs
+are exact on the stored Dimension captures, \num{2612} of \num{2612} frames each; the two earlier readings, with one
+product per output, miss. Which wet sum feeds which product was decided by symmetry: with one wet gain per output at
+1.0 and the dry path off, LOWER$[k]$ equals UPPER$[k-1]$ in all 20 bits for the matching pairs (158 of 158 frames),
+never for the crossed pair, and with every term of one wet sum zeroed its product's output is exactly zero.
+
+The two-product reading also settled two older loose ends. The low-nibble puzzle of the chorus work, a fitted
+\enquote{321/32} in the low four bits, follows from the second product exactly (\num{1828} of \num{1828} frames). And
+the right output's dry term, first documented as the dry sum itself because \enquote{no read fits}, is a read after
+all: a read at step 31 fetches the cell $W_{63}$ wrote one frame before, in \num{3472} of \num{3472} frames, so the
+two outputs are symmetric. The consequence of this section for the next chapter is that the chorus chip's exact
+integer input and its output are both on the DAC bus; its bit-exact analysis (\cref{ch:chorus}) starts here.
+\src{docs/mb87126.md "Output stage", "DAC bus", "DAC output", "Reference as a step machine" (the first design on paper,
+R31); docs/mb87137.md "DAC bus check", "Chorus arithmetic from the DAC bus"; model/tools/ramprog/dacbus.py, rvdac.py,
+dacround.py; capture sets 2026-11-12/dac, 2026-11-12/hw/session3, 2026-11-15/reverb/dac (the DAC bus, the chorus
+return and the Chorus~1 / Chorus~2 audio tests; one-product and two-product readings; the read at step 31).}
+
+\section{Step probing and the machine view (no read port)}
+\label{sec:reverb-machine}
+
+The chorus chip gives out its program when asked; this chip cannot. Its CPU side is the serial link from the gate
+array, its test and mode pins are tied to ground, and reading the gate array's address space through the monitor
+returns a floating bus except for the status register. The control had to come from what the formulas themselves
+imply, and they imply a great deal:
+\begin{itemize}
+  \item \emph{One product per step.} Every coefficient is used exactly once; a product used by several writes (the
+    combs' input) is one product held.
+  \item \emph{A fixed pipeline.} The product of step $c$ is added at $c + 1$; a write at step $w$ stores its sum
+    through the product of step $w - 2$; a read of step $r$ is usable from $r + 2$ (its DRAM slot), a written value
+    from $w + 1$. All 31 formulas end at $w - 2$. The two low-EQ writes were at first the exceptions; the
+    double-precision fine parts found through this rule filled exactly their gaps (\cref{sec:reverb-arith}).
+  \item \emph{Registers.} At step 17 five sums are open at once and five operand values held: at least five
+    accumulators and five operand registers.
+\end{itemize}
+A compiler for these rules (\texttt{rvprog.py}) turned the formulas into a per-step control table and ran it as a
+register machine, values only through registers: \num{105896} of \num{105896} captured writes, frames in sequence.
+
+The rules left steps whose coefficient the firmware never sets or that feed no memory formula. These were probed on
+the bench: the instrument holding a chord, the pods on the DRAM data bus, one coefficient changed through the
+monitor, the memory captured before, with and after. Every captured write was compared with the machine's prediction
+from the captured reads, so a change showed only at the write it entered. The method was first checked on a known
+coefficient: changing $c_{03}$ from $-0.2$ to $+0.5$ changed only $W_{05}$, with a fitted gain of \num{0.7003}
+against \num{0.7002} expected. Of the 17 coefficients the firmware leaves unused, none changed a memory formula;
+thirteen changed no memory write at all: twelve belong to the output stage (\cref{sec:reverb-dac}), and the
+coefficient of step 00 does nothing anywhere. The other four made the four tone-input writes jump, by half of 0,
+\num{16383} or \num{32767}, whatever the sound: each tone input has a second product whose operand is the data bus
+sampled while nothing drives it. For one of them the sampling time was found frame by frame,
+27.600--\SI{27.616}{\micro\second} after the sync, the slot of its own step.
+
+The same captures showed the \lathirtytwo's words on the bus: four per frame, 32 slots apart, one per partial pair
+and tone (\cref{fig:reverb-steps}), each word times its coefficient equal to the tone-input write in 255 of 255
+frames of each of eight windows. The second partial of each tone enters one frame after the first, as the stored
+DRAM data had already shown (\num{3528} of \num{3528} frames). Replayed through the step machine, the same captures
+give \num{496} of \num{496} frames for each of the four writes, where the emulator's reading (both partials in one
+frame) gave \num{401} and \num{155}. The \lathirtytwo{} chapter uses these words as the chip's own output
+(\cref{ch:la32}).
+
+One choice the stored data could not make: in the delay types the echo enters the input line either from the
+diffusion's last write or from an earlier read that equals it whenever one coefficient is zero, as in all delay
+types. It was decided before the bench closed, with audio alone: type 11 through the monitor, that coefficient poked
+from 0 to 0.8, twice each. Both outputs fell by \SI{2.1}{dB}; one reading predicts the left output unchanged, the
+other both outputs falling by the same amount. The second was right, and the core already had it.
+\src{docs/mb87126.md "Machine: one product per step", "Step probing through the monitor", "Steps 13 / 53", "Arithmetic"
+(R18); model/tools/ramprog/rvprog.py, rvprobe.py, tonesteps.py; capture sets 2026-11-15/reverb (p*\_\{a,b,c\}.pkl,
+la32map\_*.pkl, la32map.json), 2026-11-29/final (r18\_*.raw: the step-machine replay and the R18 audio test on the
+last bench day).}
+
+\section{Reference as a step machine and the VHDL core}
+\label{sec:reverb-ref}
+
+The clone needed a reference that is a machine, not a set of formulas evaluated per frame; it was built offline,
+from the stored data alone. The step from one to the other began, as every block of the clone did, with a first design
+on paper: list the steps the control table left without a part, and give each one from the documents. Two findings came
+out of it. The words from outside (the \lathirtytwo's four, the chorus's two, and the four undriven samples of
+\cref{sec:reverb-machine}) need no latch of their own: each lies in the slot of a step that only refreshes, and
+enters an operand register through the same path as a memory read (\cref{fig:reverb-steps}). The data bus of the
+DRAM is the chip's input bus; the driving chip puts its 16 bits on the top of the 24, and the low eight bits, driven
+by nobody, read as ones: $256 s + 255$, the constant of the chorus return, explained by the bus itself. The timing
+agrees: the stored /CAS position of the step whose slot carries the probed undriven sample, plus the delay at which
+every read is sampled, gives 27.60--\SI{27.62}{\micro\second}, against the bench's 27.600--27.616. The second
+finding was the read at step 31 of \cref{sec:reverb-dac}; with it the machine needs six operand registers, one more
+than before, and five accumulators.
+
+\Cref{fig:reverb-datapath} shows the machine as it was then built. The control table has one row per step: the
+DRAM slot, the operand register a read or stored value goes to, the product's operand, where and how the product is
+added one step later, and which accumulator is stored (to memory or to the DAC bus, saturated except for the two
+nibble words). Everything else is the same for every step: the pipeline, the address adder, the saturator and the
+product rule. Points the data could not decide were taken as the simplest circuit and marked open, among them the
+accumulator width (at least 28 bits; 32 can never overflow, which the models compute) and whether a held sum is
+saturated when it is read out as an operand.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/reverb-datapath}}
+  \caption{The reverb chip as a step machine: one multiplier and one adder used once per step, five accumulators,
+  six operand registers, a control ROM of 128 rows. The outside words enter in refresh slots through the memory's
+  data path. Inferred from the buses (\cref{sec:reverb-machine}); the VHDL core has the same blocks
+  (hdl/mb87126).}
+  \label{fig:reverb-datapath}
+\end{figure}
+
+The table was emitted for C++ (now the emulator's reverb) and checked against everything stored
+(\cref{tab:reverb-checks}). The VHDL core was generated from the same table: the control ROM of 128 rows, one DSP
+slice as the multiplier with the sign of the product as the adder's carry-in, one adder that also writes back the
+saturated value of a store, the coefficient and address memory in one block RAM and the working memory of
+$16\,\mathrm{K} \times 24$ in 24 more. It needs at least seven clocks per step; the D-550 gives it 24. The control
+ROM is a committed source of the design, a VHDL package generated from the compiler's table: no build runs the
+generator, and a short check regenerates the package and requires it to be the committed file byte for byte. Unlike
+the chorus's program ROM (\cref{sec:chorus-rom}) it was never read out of the chip; it is our reconstruction. Built
+on its own, the core first met timing with \SI{0.257}{ns} to spare, below the margin asked of every block then;
+registering the two read buses, one clock before their use, raised the slack to \SI{2.912}{ns} and lowered the LUT
+count from \num{563} to \num{438}, because the selects no longer combined the step phase. Those out-of-context
+figures are the last of their kind for this block: per-block synthesis was retired, and the core is counted in the
+synthesis of the whole design (\cref{ch:clone}).
+
+In the clone the chorus core starts its program word 00 with this chip's step 00, so its word $n$ runs in step $n$.
+On the chip the chorus runs two steps earlier: its /DOE reads at program addresses \texttt{21} and \texttt{61}
+(\cref{sec:chorus-timing}) fall in the DRAM slots of this chip's steps 1F and 5F, since a step's access comes two
+slots after it (\cref{sec:reverb-dram}). No word changes by it, because every hand-over between the two chips is
+held: the chorus's output words are latched at its word 7F and taken here 32 or more steps later, and its two inputs
+are latched at this chip's stores 39 and 79 and read by the chorus program only in its words 63 to 77.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.56\linewidth}r@{}}
+    \toprule
+    check & result \\
+    \midrule
+    31 write formulas on five DRAM data sets (\texttt{verify.py}) & \num{109200} / \num{109200} \\
+    frame core on every captured value (\texttt{core\_check}) & \num{114576} / \num{114576} \\
+    control table as a register machine on the DRAM captures & \num{105896} / \num{105896} \\
+    DAC outputs, Dimension captures, each side & \num{2612} / \num{2612} \\
+    \lathirtytwo{} words and tone inputs (la32map), each of four writes & \num{496} / \num{496} \\
+    step machine = frame core, random programs (words) & \num{4916720} / \num{4916720} \\
+    step machine = frame core, four emulator runs (words) & \num{41983672} / \num{41983672} \\
+    VHDL = C++ step machine, step for step, 11 cases (random programs, emulator runs) & \num{14196736} steps \\
+    VHDL with the firmware's patch load while running, 24 clocks per step & \num{334} words, pass \\
+    \midrule
+    synthesis of the core alone (xc7s25, \SI{10.173}{ns} clock; retired) & \num{438} LUT, \num{567} FF, 25 RAMB18, 1 DSP, $+\SI{2.912}{ns}$ \\
+    \bottomrule
+  \end{tabular}
+  \caption{The reverb reference and core against the stored captures and against each other (the runs of 2026-11-29;
+  the two VHDL lines from the runs of 2026-12-16). The first five lines compare with the chip, the rest compare our models with
+  each other. The two VHDL comparisons are long runs, made when the core or its reference changes; what runs on every
+  change of the block is a short form of the first (two random programs, with a check that each strobe to the DAC and
+  the chorus comes in its own step and lasts one clock) and the check of the committed control ROM.}
+  \label{tab:reverb-checks}
+\end{table}
+
+What stays open is small and listed with the model: the accumulator width beyond 28 bits; whether held sums are
+saturated as operands; whether a continued sum takes the stored word from the accumulator or from an operand
+register (both give the bench's result); the value of an undriven slot; the unused coefficient of step 00 and one
+read without a use; the bus timing of the nibble words; which \lathirtytwo{} frame the four words of a reverb frame
+belong to (all four of one frame in the clone, as in the emulator); the configuration word's other bits; the hall residual of
+\cref{sec:reverb-ir}; and the RAM types 17--32 of the instrument, which were never dumped. The clone chapter
+(\cref{ch:clone}) takes the core from here.
+\src{docs/mb87126.md "Reference as a step machine", "Open"; hdl/mb87126/README.md 1--4, 7; the step machine as the
+emulator's reverb (model/emu); the committed control ROM rtl/mb87126\_rom\_pkg.vhd and check-mb87126-pkg
+(hdl/mb87126/README.md 1.1; chip logic in the bitstream: docs/system.md 7.4); today's checks docs/checks.md level-2
+line reverb (check-hdl-reverb-quick, check-mb87126-pkg), gates 1 / 2 level 3 (gate 2 now 334 words of the patch
+load); per-block synthesis retired: docs/checks.md "Retired", hdl/mb87126/README.md 3 (the figures as a record); the
+chorus two steps earlier on the chip: docs/mb87137.md "Pin-level interface", docs/mb87126.md (step s in slot s + 2),
+hdl/mb87126/README.md 1.3, hdl/mb87137/README.md 1.2; private: the briefs of the reverb reference and of the reverb
+block, the reverb block's design records (the first design on paper, the build), the last logs of gates 1 and 2, the
+review before the split.}

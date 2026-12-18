@@ -1,0 +1,99 @@
+# Findings B3 hit on purpose.
+# The patch of penvrace.txt (factory patch 1-1, upper partial 1 with P-ENV (+), levels +50, end level -50, time 4 = 1,
+# no vibrato). 42 notes, each sent a chosen time after a tick of timer 1 (`+tm1:<microseconds>`, an option of the
+# emulator's MIDI script): 0, 250, ... 10250 us, one tick period in steps of a quarter millisecond. The note start stores 00H into
+# penv_state[voice] at L:06CF and 80H at L:0773; a note whose two stores have a tick of timer 1 between them is
+# read by penv_voice (L:12A3) as "segment 0 running" and starts an octave down.
+# Not a coverage run. Run and read it (the memory watch shows the three accesses in order for every note):
+#   ($IROM, $EPROM: the images' places, python3 model/tools/need.py --path irom / eprom)
+#   build/d550emu --irom $IROM --eprom $EPROM --seconds 19 \
+#     --midi-in fw/cov/extra/penvsync.txt --watch CC30-CC3F --watch-log build/penvsync.watch
+#   python3 fw/cov/extra/penvsync.py build/penvsync.watch
+8.000 @build/fw-cov/p0.syx 50
+9.000 F0 41 00 14 12 00 00 04 01 7B F7
+9.100 F0 41 00 14 12 00 01 0B 00 00 14 14 14 01 64 64 64 64 00 27 F7
+9.200 F0 41 00 14 12 00 01 16 00 00 00 69 F7
+9.5000 +tm1:0 90 3C 64
+9.5800 80 3C 00
+9.7000 +tm1:250 90 3C 64
+9.7800 80 3C 00
+9.9000 +tm1:500 90 3C 64
+9.9800 80 3C 00
+10.1000 +tm1:750 90 3C 64
+10.1800 80 3C 00
+10.3000 +tm1:1000 90 3C 64
+10.3800 80 3C 00
+10.5000 +tm1:1250 90 3C 64
+10.5800 80 3C 00
+10.7000 +tm1:1500 90 3C 64
+10.7800 80 3C 00
+10.9000 +tm1:1750 90 3C 64
+10.9800 80 3C 00
+11.1000 +tm1:2000 90 3C 64
+11.1800 80 3C 00
+11.3000 +tm1:2250 90 3C 64
+11.3800 80 3C 00
+11.5000 +tm1:2500 90 3C 64
+11.5800 80 3C 00
+11.7000 +tm1:2750 90 3C 64
+11.7800 80 3C 00
+11.9000 +tm1:3000 90 3C 64
+11.9800 80 3C 00
+12.1000 +tm1:3250 90 3C 64
+12.1800 80 3C 00
+12.3000 +tm1:3500 90 3C 64
+12.3800 80 3C 00
+12.5000 +tm1:3750 90 3C 64
+12.5800 80 3C 00
+12.7000 +tm1:4000 90 3C 64
+12.7800 80 3C 00
+12.9000 +tm1:4250 90 3C 64
+12.9800 80 3C 00
+13.1000 +tm1:4500 90 3C 64
+13.1800 80 3C 00
+13.3000 +tm1:4750 90 3C 64
+13.3800 80 3C 00
+13.5000 +tm1:5000 90 3C 64
+13.5800 80 3C 00
+13.7000 +tm1:5250 90 3C 64
+13.7800 80 3C 00
+13.9000 +tm1:5500 90 3C 64
+13.9800 80 3C 00
+14.1000 +tm1:5750 90 3C 64
+14.1800 80 3C 00
+14.3000 +tm1:6000 90 3C 64
+14.3800 80 3C 00
+14.5000 +tm1:6250 90 3C 64
+14.5800 80 3C 00
+14.7000 +tm1:6500 90 3C 64
+14.7800 80 3C 00
+14.9000 +tm1:6750 90 3C 64
+14.9800 80 3C 00
+15.1000 +tm1:7000 90 3C 64
+15.1800 80 3C 00
+15.3000 +tm1:7250 90 3C 64
+15.3800 80 3C 00
+15.5000 +tm1:7500 90 3C 64
+15.5800 80 3C 00
+15.7000 +tm1:7750 90 3C 64
+15.7800 80 3C 00
+15.9000 +tm1:8000 90 3C 64
+15.9800 80 3C 00
+16.1000 +tm1:8250 90 3C 64
+16.1800 80 3C 00
+16.3000 +tm1:8500 90 3C 64
+16.3800 80 3C 00
+16.5000 +tm1:8750 90 3C 64
+16.5800 80 3C 00
+16.7000 +tm1:9000 90 3C 64
+16.7800 80 3C 00
+16.9000 +tm1:9250 90 3C 64
+16.9800 80 3C 00
+17.1000 +tm1:9500 90 3C 64
+17.1800 80 3C 00
+17.3000 +tm1:9750 90 3C 64
+17.3800 80 3C 00
+17.5000 +tm1:10000 90 3C 64
+17.5800 80 3C 00
+17.7000 +tm1:10250 90 3C 64
+17.7800 80 3C 00

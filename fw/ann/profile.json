@@ -1,0 +1,114 @@
+{
+ "assemble": {
+  "eprom": "$0-$ffff",
+  "irom": "$10000-$11fff"
+ },
+ "files": [
+  {
+   "hi": 8192,
+   "lo": 0,
+   "name": "irom.asm",
+   "view": "L"
+  },
+  {
+   "hi": 32768,
+   "lo": 8192,
+   "name": "main.asm",
+   "view": "L"
+  },
+  {
+   "hi": 49152,
+   "lo": 32768,
+   "name": "bank4.asm",
+   "view": "B4"
+  },
+  {
+   "hi": 49152,
+   "lo": 32768,
+   "name": "bank6.asm",
+   "view": "B6"
+  },
+  {
+   "hi": 8192,
+   "lo": 0,
+   "name": "eprom_low.asm",
+   "view": "E"
+  }
+ ],
+ "firmware": "Roland D-550 v1.02 (EPROM) with the mask ROM uPD78312G-022",
+ "format": "fwann 1",
+ "images": {
+  "eprom": {
+   "name": "D550-V1.02.bin",
+   "sha256": "38b43bcbb1a57bd0075dcef1461c33b81bb842f9692c1a2db7cbeafc8ab35d5e",
+   "size": 65536
+  },
+  "irom": {
+   "name": "D550-uPD78312G-022-irom.bin",
+   "sha256": "e8a1f8d79ce0917686ef5099500fba97df49a56901caffd343b275236b4a987a",
+   "size": 8192
+  }
+ },
+ "sources": {
+  "bank4.asm": "6593df428307fa81e51bd70b65afa5473f82066a8fa051776ae8d37c88f52ffe",
+  "bank6.asm": "aba8d2c1a5ed82027180b808edf5e8353cc140db10d753a83bea04273766fa6a",
+  "d550.asm": "7766c7cc23123068114e717b703e84afdabb0614e61470a5f8f0d2b066746ed5",
+  "d550.inc": "b8e1dc12c933e0ca2b55caa46b0a182cebb06cbe2e4bd5197afb46b6a573c13a",
+  "eprom_low.asm": "d2cbc05da478bdbcd088f4d35d1a27aace60e8d6c11d25343b4fda3dec8d32ba",
+  "irom.asm": "fd4d5462ec0b73e87221819321c0dd5c305cf63d5494e6fe7a604f4adfc0bdf1",
+  "main.asm": "66d44d70be59897623dbee6f0b5c41e658edbd07cff95fce1718dbe3d7ca7f9f",
+  "names.map": "3e461167ee4b8efeb7022d8b750f0e7bc8dd0a85436f2538490a3e7280b474d3",
+  "sessions.map": "fe7155671a4a63eb131146ee5a2edf741e76b2e1c54597d91a4fac41b63db7b2",
+  "shift.cfg": "aa60fa1422b7ad00c3fed8e2573dd0c257313992b2fcf99e8249426ebae552c1",
+  "shift.ref": "40079b1ec691fa646adc14ec75c3907d1d3aed569b412c105fe51c75c1016894"
+ },
+ "text_files": [
+  "d550.asm",
+  "d550.inc",
+  "names.map",
+  "sessions.map",
+  "shift.cfg",
+  "shift.ref"
+ ],
+ "top": "d550.asm",
+ "views": {
+  "B4": [
+   [
+    "eprom",
+    32768,
+    32768,
+    16384
+   ]
+  ],
+  "B6": [
+   [
+    "eprom",
+    49152,
+    32768,
+    16384
+   ]
+  ],
+  "E": [
+   [
+    "eprom",
+    0,
+    0,
+    8192
+   ]
+  ],
+  "L": [
+   [
+    "irom",
+    0,
+    0,
+    8192
+   ],
+   [
+    "eprom",
+    8192,
+    8192,
+    24576
+   ]
+  ]
+ }
+}

@@ -1,0 +1,20 @@
+{
+ "source": "the capture set 2026-12-07/ab-cal, take1 (model/tools/audio_out/ab_top.py)",
+ "note": "clone less D-550 in dB, each note's gain below 2 kHz removed, harmonics in 250 Hz bins above 15 375 Hz (the last bin of ab_treble_2026-12-07.json), only harmonics >= 15.0 dB above the note floor and the idle floor on all four channels",
+ "points": [
+  {
+   "hz": 15625,
+   "L": 4.233,
+   "R": 4.765,
+   "sd": 0.51,
+   "n": 11
+  },
+  {
+   "hz": 15875,
+   "L": 3.144,
+   "R": 3.701,
+   "sd": 0.186,
+   "n": 11
+  }
+ ]
+}

@@ -1,0 +1,35 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The boot ROM's decision after the flash CPU's "loaded", in the order it is made. Hand-drawn from hdl/boot/README.md 4
+% (the sequence and its order), 5 (what the player sees, the failure texts) and fw/boot/boot.asm (its header and the
+% decision `dc1`); docs/system.md 7.4 "Sequence". Our program only.
+\begin{tikzpicture}[x=1cm, y=1cm,
+    q/.style={chip, thin, minimum width=52mm, minimum height=7mm, font=\footnotesize\sffamily},
+    res/.style={chip, thin, minimum width=46mm, font=\footnotesize\sffamily, fill=faint!40}]
+  \node[q] (hr) at (0,2.3) {HyperRAM ready within about \SI{0.5}{s}?};
+  \node[q, fill=white] (poll) at (0,1.15) {show the flash CPU's progress until \enquote{loaded}\\[-1pt]
+    \scriptsize no time-out; then its result code and the keys};
+  \node[q] (k) at (0,0) {exactly CARD and COPY held?};
+  \node[q] (r) at (0,-1.1) {result 3--7 (the images or their directory)?};
+  \node[q] (l) at (0,-2.2) {loader asked for by the firmware?};
+  \node[q] (e) at (0,-3.3) {any other result but 0 (8: read back)?};
+  \node[q] (s) at (0,-4.4) {a save that did not complete (failure state)?};
+  \node[res, minimum height=27mm] (ld) at (6.4,-1.1) {the MIDI loader\\[-1pt]\scriptsize reason on the display; for 3--7 the code\\[-2pt]
+    \scriptsize once on MIDI OUT; leaves by \enquote{done}};
+  \node[res] (fl) at (6.4,-3.3) {failure $n$: stays in boot mode\\[-1pt]\scriptsize D14 blinks $n$ times, the display
+    names it,\\[-2pt]\scriptsize the code on MIDI OUT each cycle;\\[-2pt]\scriptsize 1: an interrupt or BRK at any time};
+  \node[res, fill=white] (dn) at (0,-5.7) {\enquote{done}: the instrument starts};
+  \draw[ctl] (hr) -- node[lbl, right] {yes} (poll);
+  \draw[ctl] (poll) -- (k);
+  \draw[ctl] (k) -- node[lbl, right] {no} (r);
+  \draw[ctl] (r) -- node[lbl, right] {no} (l);
+  \draw[ctl] (l) -- node[lbl, right] {no} (e);
+  \draw[ctl] (e) -- node[lbl, right] {no} (s);
+  \draw[ctl] (s) -- node[lbl, right] {no} (dn);
+  \draw[ctl] (k.east) -- node[lbl, above, pos=0.3] {yes} (ld.west |- k.east);
+  \draw[ctl] (r.east) -- node[lbl, above, pos=0.3] {yes} (ld.west);
+  \draw[ctl] (l.east) -- node[lbl, above, pos=0.3] {yes} (ld.west |- l.east);
+  \draw[ctl] (e.east) -- node[lbl, above, pos=0.3] {yes} (fl.west);
+  \draw[ctl] (hr.east) -- node[lbl, above, pos=0.15] {no: failure 2} (9.3,2.3) |- (fl.east);
+  \draw[ctl] (s.west) -- ++(-0.5,0) node[lbl, left, align=right] {yes: a message\\for \SI{2}{s}} |- (dn.west);
+\end{tikzpicture}

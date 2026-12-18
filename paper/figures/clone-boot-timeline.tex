@@ -1,0 +1,46 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The clone's boot on the board: the two resets and what runs between them. The times are the macros of
+% data/clone-boot-timeline.tex (paper/tools/fig_clone_boot_timeline.py, from one power-on's debug-port capture
+% of build dce8bc9f, outside the public tree: paper/tools/README.md); the rows and their meaning from hdl/boot/README.md 4, 5 and docs/system.md 7.1 (the
+% resets), 7.4.2 "The boot" (the flash CPU's order). The configuration's own time is not to scale.
+\begin{tikzpicture}[x=6.6cm, y=1cm, font=\scriptsize\sffamily]
+  \tikzset{seg/.style={draw, thin, minimum height=5mm, inner sep=0pt},
+           row/.style={font=\footnotesize\sffamily, anchor=east, inner sep=2pt},
+           tk/.style={font=\scriptsize\sffamily, anchor=north, inner sep=1pt},
+           rst/.style={accent2, line width=0.7pt}}
+  \pgfmathsetmacro{\fwend}{\bootTdone+\bootTfwtext}
+  % rows
+  \node[row] at (-0.16,0) {flash CPU};
+  \node[row] at (-0.16,-1) {main CPU};
+  % configuration (not to scale)
+  \fill[faint!40] (-0.15,-1.25) rectangle (0,0.25);
+  \node[align=center, font=\scriptsize\sffamily] at (-0.075,-0.5) {config-\\uration};
+  % the flash CPU's load
+  \draw[seg, fill=faint!40] (0,-0.25) rectangle (\bootTeprom,0.25);
+  \draw[seg, fill=accent!30] (\bootTeprom,-0.25) rectangle (\bootTpcma,0.25);
+  \draw[seg, fill=accent!30] (\bootTpcma,-0.25) rectangle node {PCM A} (\bootTpcmb,0.25);
+  \draw[seg, fill=accent!30] (\bootTpcmb,-0.25) rectangle node {PCM B} (\bootTrec,0.25);
+  \draw[seg, fill=accent!15] (\bootTrec,-0.25) rectangle node {\bootNrec{} card records, \SI{\bootTrecms}{ms} each}
+    (\bootTtone,0.25);
+  \draw[seg, fill=accent!30] (\bootTtone,-0.25) rectangle (\bootTloaded,0.25);
+  \node[lbl, anchor=north west] at (0.004,-0.28) {wait, mask ROM};
+  \node[lbl, anchor=south] at ({(\bootTeprom+\bootTpcma)/2},0.28) {EPROM};
+  \node[lbl, anchor=south east] at (\bootTloaded,0.28) {tone RAM};
+  % the main CPU: the boot ROM, then the firmware
+  \draw[seg] (0,-1.25) rectangle (\bootTlcd,-0.75);
+  \draw[seg, fill=white] (\bootTlcd,-1.25) rectangle node {boot ROM: progress on the display, polling the flash CPU}
+    (\bootTdone,-0.75);
+  \draw[seg, fill=faint!60] (\bootTdone,-1.25) rectangle node {firmware} (\fwend,-0.75);
+  \draw[ctl] (\bootTloaded,-0.25) -- node[lbl, right, pos=0.45] {loaded} (\bootTloaded,-0.75);
+  % the two resets
+  \draw[rst] (0,0.25) -- (0,-1.55);
+  \draw[rst] (\bootTdone,0.25) -- (\bootTdone,-1.55);
+  \node[lbl, accent2, anchor=north west, align=left] at (0,-1.55) {end of configuration: reset,\\boot mode, /EA forced low};
+  \node[lbl, accent2, anchor=north east, align=right] at (\bootTdone,-1.55) {\enquote{done}: reset, /EA free,\\the mask ROM's reset vector};
+  % time axis
+  \draw[thin] (0,-2.45) -- (\fwend,-2.45);
+  \foreach \x in {0,0.5,1,1.5} { \draw[thin] (\x,-2.45) -- ++(0,0.08); \node[tk] at (\x,-2.5) {\x\,s}; }
+  \draw[thin] (\fwend,-2.45) -- ++(0,0.08);
+  \node[tk, anchor=north west] at (\fwend,-2.5) {first text: \SI{\bootTtotal}{s}};
+\end{tikzpicture}

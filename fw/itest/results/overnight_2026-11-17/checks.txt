@@ -1,0 +1,53 @@
+final binary: c063b8594b87792a77cba840dc0988a2aead924c
+== rules2.py
+busan: 85 forms, period 84, pattern 84
+phase: 32 traces, period 32, pattern 32
+wait states: 12 traces, period and pattern 12
+step 2: 11 traces, period 11, pattern 11; timer 10 / 10
+step 3: 7 traces, period 7, pattern 7; timer 7 / 7
+step 4: 12 traces, agree 12
+step 5: macro service 4 traces, agree 4
+step 8: internal RAM 27 blocks, agree 27
+interrupt entry: agrees
+timer: agree 1646, differ 0, no rule 34
+== make check-cycle-timing
+baseline (two TM0 reads): 42 / 42 states
+1680 / 1680 forms agree within half a state per instruction (columns: emulator, chip, difference; resolution 6 / 32 states)
+== make check-remon check-hdl-decode check-hdl-remon
+ok   alive after the errors
+ok   chorus writes
+ok   reverb words
+ok   reverb handshake timeouts 0, resends 0, last F9BF 06
+ok   LA32 write
+ok   fx-log parser
+all passed
+g++ -O2 -std=c++17 -Wall -Wno-unused -Imodel/tools/dasm78k3/mame -Imodel/emu -Ibuild/emu -include emu.h -o build/hdl/dec78k3dump hdl/upd78312/tools/dec78k3dump.cpp model/emu/cpu78k3.cpp model/emu/cpu78k3_cycle.cpp model/emu/decode.cpp model/tools/dasm78k3/mame/upd78kd.cpp model/tools/dasm78k3/mame/upd78k3d.cpp
+312675 encodings, 69 timing forms, keys: none 162, c1 60, b1 15, b1c2 18
+hdl/upd78312/tb/tb_decode.vhd:129:5:@0ms:(report note): tb_decode: done
+327680 / 327680 encodings agree
+20000 instructions agree
+== itest: emulator against the chip (default mode)
+test 44 01 9D FE  XOR: regs: eb48ddd88dbdd1cfec1b32f113001538 / eb35ddd88dbdd1cfec1b32f113001538
+test 1821 0A 0E 0C A9  OR: ram: caacfb470bfc6f1d642b09fab55a9382aa2222ac5716d85cb5c51cde9d73e5350af7326be795bbeb0693fca200c60e70da80686213b53b91e362e924c7b0b856 / caacfb47fffc6f1d642b09fab55a9382aa222
+3708 / 3710 tests agree
+== firmware, 6 s in cycle mode
+tone RAM: 32746 non-zero bytes, 52 writes
+6.000 s emulated, cycle mode: 35118710 states, 11430927 fetches (233263 dropped), 0 resyncs, 0 access mismatches
+  not chip-measured: register-indirect access to internal memory             100910
+  not chip-measured: data read from the internal ROM                         89898
+  not chip-measured: 02 / 03 / 05 page register form in internal RAM / ROM (as SEL) 192389
+  not chip-measured: BTCLR / BFSET saddr / sfr                               6691
+  not chip-measured: MOV STBC / WDM,#byte                                    2
+  not chip-measured: BR / CALL through a register                            627
+  not chip-measured: SFR access in an instruction (3 states assumed)         9748
+0 untimed instructions, 4601362 instructions, PC=0E8E, MIDI bytes out: 0
+LA32 interrupts: 184
+reverb core overflows (step: writes):
+LA32 output peak 0, tone word peak 0 / 0, chorus input peak 0 (16-bit range 32767)
+EQ upper: low freq 15 gain 24, high freq 21 Q 8 gain 24
+EQ lower: low freq 15 gain 24, high freq 21 Q 8 gain 24
+MIDI bytes in: 0 of 0
+interrupts taken: 1607  PSW=0244 ISPR=00  IC: 47 47 C7 C7 06 07 07 07 00 C7 47 47 47 00 00 00 47 47
+LCD |I-11 ------------------    U: ----------|
+    | SEP-S   SP C7   Bal100    L: ----------|
+unmapped I/O accesses: F93F:6384

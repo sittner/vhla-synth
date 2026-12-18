@@ -1,0 +1,47 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The LA32's /INT pin, old rule against new, on the stage-5 board's first hang (run 1, captured 2026-12-06).
+% Drawn by hand from the stage-5 design record of the hang (private), section 1 (the clear by the CPU's write in frame clock 478 =
+% slot 4 clock 94, the next report's test in frame clock 488 = slot 5 clock 8: /INT high for 10 clocks) and section 3
+% (the new rule: /INT = INTF taken at every slot start), with docs/upd78312/cpu.md 6.9 (INTE0's noise remover: one
+% sample per CPU state = 16.4 clocks of 98.304 MHz, a level counts at the second equal sample). The phase of the
+% samples is arbitrary: no phase gives a 10-clock pulse two samples. x: frame clock (one unit = one 10.17 ns clock).
+\begin{tikzpicture}[x=0.95mm, y=1cm, font=\footnotesize\sffamily]
+  \def\lo{0} \def\hi{0.45}
+  % slot boundaries
+  \foreach \c/\l in {480/{slot 5, clock 0}, 576/{slot 6, clock 0}} {
+    \draw[grid] (\c,1.45) -- (\c,-4.1);
+    \node[lbl, anchor=south] at (\c,1.45) {\l};
+  }
+  % events
+  \draw[cycmark] (478,0.95) -- (478,-4.1);
+  \node[lbl, anchor=south east, align=right] at (478,0.95) {CPU write\\clears INTF};
+  \draw[cycmark] (488,0.95) -- (488,-4.1);
+  \node[lbl, anchor=south west, align=left] at (488,0.95) {test: a ramp has arrived,\\INTF set};
+  % INTF (high = a report pending)
+  \node[lane] at (462,0.2) {INTF};
+  \draw[sig] (464,\hi) -- (478,\hi) -- (478,\lo) -- (488,\lo) -- (488,\hi) -- (590,\hi);
+  % /INT, old rule: the pin follows INTF (falls in the test's clock)
+  \node[lane, align=right] at (462,-1.0) {/INT, old rule\\(pin = not INTF)};
+  \begin{scope}[yshift=-1.2cm]
+    \draw[sig, accent2] (464,\lo) -- (478,\lo) -- (478,\hi) -- (488,\hi) -- (488,\lo) -- (590,\lo);
+    \draw[{Stealth[length=1.2mm]}-{Stealth[length=1.2mm]}, accent2] (478,0.62) -- (488,0.62);
+    \node[lbl, accent2, anchor=west] at (489,0.62) {10 clocks (\SI{102}{ns})};
+  \end{scope}
+  % /INT, new rule: INTF taken at every slot start, raised at once by a clear
+  \node[lane, align=right] at (462,-2.4) {/INT, new rule\\(INTF at slot start)};
+  \begin{scope}[yshift=-2.6cm]
+    \draw[sig, accent] (464,\lo) -- (478,\lo) -- (478,\hi) -- (576,\hi) -- (576,\lo) -- (590,\lo);
+    \node[lbl, accent, anchor=south] at (527,\hi) {high until the next slot start: never less than 83 clocks};
+  \end{scope}
+  % INTE0's samples, one per CPU state
+  \node[lane, align=right] at (462,-3.85) {INTE0 samples\\(one per state)};
+  \foreach \i in {0,...,7} {
+    \pgfmathsetmacro{\t}{470+16.4*\i}
+    \draw[thin] (\t,-3.65) -- (\t,-4.05);
+  }
+  \node[lbl, accent2, anchor=north west, align=left] at (465,-4.2)
+    {old: one high sample, no edge;\\EXIF0 never set, the firmware waits for ever};
+  \node[lbl, accent, anchor=north west, align=left] at (528,-4.2)
+    {new: six high samples, then low:\\a falling edge, the report is taken};
+\end{tikzpicture}

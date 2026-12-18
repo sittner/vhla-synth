@@ -1,0 +1,31 @@
+# hdl/flash_cpu/tools/cycles.py: clocks of 10.17 ns in the cycle bench (fcpu_simdev: SPI = boot_spi, the
+# HyperRAM on an idle bus, or with the PCM's worst case beside it). a = a fixed image's load per byte, a2 = a
+# record's (two sinks) per byte, b = the compare per 16-bit word, c = a valid 5-pair log entry's work beside
+# its 32 bytes. Records = 65 x 32 KiB at a2; logs full = 65 x 1 016 entries x (32 a + c); compare = 16 384 b.
+# Bounds: a, a2 <= 81 (the slot store in 3.5 s: 0.825 us a byte), b <= 150 (32 KiB in 25 ms).
+core      build         pcm        a      a2       b       c   records      logs     store   compare
+neorv32   gcc-rv32i     off     54.5    56.5    36.5   687.2     1.22s     1.63s     2.86s    6.08ms
+neorv32   gcc-rv32i     on      54.5    57.6    48.0   704.2     1.25s     1.64s     2.89s    8.00ms
+neorv32   gcc-rv32ic    off     54.8    55.8    36.5   712.3     1.21s     1.66s     2.86s    6.08ms
+neorv32   gcc-rv32ic    on      54.8    56.0    48.0   768.8     1.21s     1.69s     2.91s    8.00ms
+neorv32   gcc-rv32e     off     54.5    56.5    42.5   684.2     1.22s     1.63s     2.86s    7.08ms
+neorv32   gcc-rv32e     on      54.5    57.6    48.0   704.3     1.25s     1.64s     2.89s    8.00ms
+neorv32   gcc-rv32ec    off     54.8    55.8    42.0   707.3     1.21s     1.65s     2.86s    7.00ms
+neorv32   gcc-rv32ec    on      54.8    56.0    48.0   768.2     1.21s     1.69s     2.91s    8.00ms
+neorv32   clang-rv32i   off     52.3    54.3    36.5   568.1     1.18s     1.51s     2.68s    6.08ms
+neorv32   clang-rv32i   on      52.3    56.0    48.0   576.3     1.21s     1.51s     2.72s    8.00ms
+neorv32   clang-rv32ic  off     53.3    55.3    37.0   592.2     1.20s     1.54s     2.74s    6.17ms
+neorv32   clang-rv32ic  on      53.3    56.0    48.0   608.2     1.21s     1.55s     2.77s    8.00ms
+neorv32   clang-rv32e   off     52.3    54.3    38.5   568.1     1.18s     1.51s     2.68s    6.42ms
+neorv32   clang-rv32e   on      52.3    56.0    48.0   576.5     1.21s     1.51s     2.72s    8.00ms
+neorv32   clang-rv32ec  off     53.3    55.3    38.5   594.2     1.20s     1.54s     2.74s    6.42ms
+neorv32   clang-rv32ec  on      53.3    56.0    48.0   608.0     1.21s     1.55s     2.77s    8.00ms
+# PicoRV32 v1.0: measured before the core was removed; not rerun.
+picorv32  gcc-rv32i     off     54.5    57.5    41.0   870.3     1.25s     1.76s     3.00s    6.83ms
+picorv32  gcc-rv32i     on      54.5    60.0    48.0   912.2     1.30s     1.78s     3.08s    8.00ms
+picorv32  gcc-rv32ic    off     54.8    63.5    41.0   895.4     1.38s     1.78s     3.15s    6.83ms
+picorv32  gcc-rv32ic    on      54.8    64.0    48.0   959.4     1.39s     1.82s     3.21s    8.00ms
+picorv32  clang-rv32i   off     56.3    59.3    41.0   720.3     1.28s     1.69s     2.98s    6.83ms
+picorv32  clang-rv32i   on      56.3    60.0    48.0   767.9     1.30s     1.73s     3.03s    8.00ms
+picorv32  clang-rv32ic  off     53.8    56.5    42.0   767.3     1.22s     1.67s     2.90s    7.00ms
+picorv32  clang-rv32ic  on      53.8    57.6    48.0   769.0     1.25s     1.67s     2.92s    8.00ms

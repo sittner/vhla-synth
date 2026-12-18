@@ -1,0 +1,24 @@
+final binary: a4acf5189817e18e0c6045f2a2d13e4bf6ba2623
+== rules2.py
+busan: 85 forms, period 84, pattern 84
+phase: 32 traces, period 32, pattern 32
+wait states: 12 traces, period and pattern 12
+step 2: 11 traces, period 11, pattern 11; timer 10 / 10
+step 3: 7 traces, period 7, pattern 7; timer 7 / 7
+step 4: 12 traces, agree 12
+step 5: macro service 4 traces, agree 4
+step 8: internal RAM 27 blocks, agree 27
+interrupt entry: agrees
+timer: agree 1646, differ 0, no rule 34
+== make check-cycle-timing
+baseline (two TM0 reads): 42 / 42 states
+1680 / 1680 forms agree within half a state per instruction (columns: emulator, chip, difference; resolution 6 / 32 states)
+== cmp_bus.py (all sets, -v): cmp_bus.txt
+713 / 784 traces agree in every cycle; 612213 / 615779 bus cycles agree
+== firmware, 6 s, cycle mode
+6.000 s emulated, cycle mode: 35118710 states, 11430927 fetches (233263 dropped), 0 resyncs, 0 access mismatches
+interrupts taken: 1607  PSW=0244 ISPR=00  IC: 47 47 C7 C7 06 07 07 07 00 C7 47 47 47 00 00 00 47 47
+LCD |I-11 ------------------    U: ----------|
+    | SEP-S   SP C7   Bal100    L: ----------|
+== make check-remon: all passed
+== not rerun (default mode and VHDL untouched: every change is under cycle_mode): itest 3708 / 3710, check-hdl-*

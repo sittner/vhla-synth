@@ -1,0 +1,23 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The A/B bench (the record of the A/B of 2026-12-07, private: "Set-up"; the bench tool's play --ab --dbg). Hand-drawn
+% from the record.
+\begin{tikzpicture}
+  \node[chip, minimum width=30mm, minimum height=12mm] (host) at (0,0) {bench host\\[-1pt]\scriptsize \texttt{play --ab}};
+  \node[chip, minimum width=34mm, minimum height=30mm] (umc) at (5.0,-0.2) {};
+  \node[font=\small\sffamily, anchor=north] at (umc.north) {audio interface};
+  \node[mem, minimum width=28mm, minimum height=6mm] (mo) at (5.0,0.55) {MIDI out};
+  \node[mem, minimum width=28mm, minimum height=6mm] (in12) at (5.0,-0.25) {inputs 1, 2};
+  \node[mem, minimum width=28mm, minimum height=6mm] (in34) at (5.0,-1.05) {inputs 3, 4};
+  \node[chip, minimum width=30mm, minimum height=12mm] (d550) at (10.4,1.2) {D-550\\[-1pt]\scriptsize stock firmware v1.02};
+  \node[chip, minimum width=30mm, minimum height=12mm] (clone) at (10.4,-1.4) {clone\\[-1pt]\scriptsize TE0890, DAC board};
+  \node[mem, minimum width=20mm, minimum height=6mm] (pl) at (5.0,-2.4) {USB serial};
+
+  \draw[ctl, <->] (host) -- node[lbl, above] {USB} (umc);
+  \draw[sigflow] (mo.east) -- ++(10mm,0) |- node[lbl, above, pos=0.75] {MIDI IN} ([yshift=2mm]d550.west);
+  \draw[sigflow] (d550.south) -- node[lbl, right] {THRU $\to$ IN (J2-1)} (clone.north);
+  \draw[sigflow] ([yshift=-2mm]d550.west) -- ++(-12mm,0) |- node[lbl, above, pos=0.75] {L, R} (in12.east);
+  \draw[sigflow] (clone.west) -- ++(-12mm,0) |- node[lbl, below, pos=0.75] {L, R} (in34.east);
+  \draw[ctl] (clone.south) |- node[lbl, below, pos=0.75] {debug stream (J2-19)} (pl.east);
+  \draw[ctl] (pl.west) -| node[lbl, below, pos=0.25] {USB} (host.south);
+\end{tikzpicture}

@@ -1,0 +1,129 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{Introduction}
+\label{ch:intro}
+
+The Roland D-50 (1987) and its rack version, the D-550, combine a short sampled attack with a synthesised sustain
+(\enquote{linear arithmetic} synthesis), and add a digital equaliser, chorus and reverb of their own. Inside is a
+small computer of its time: a 16-bit NEC microcontroller, the \upd{}, with \SI{8}{KiB} of mask ROM and a
+\SI{64}{KiB} program EPROM, and around it four custom or semi-custom chips: the \lathirtytwo{} sound generator, the
+reverb chip MB87126, the chorus chip MB87137 and the gate array IC28 that ties the CPU to the panel, the display and
+the reverb chip. Only the CPU has a public description. For the others, the service notes give a name and a line of
+text per pin \cite{roland-d550-sn}.
+
+This document describes how a working D-550 was taken apart in that sense: how each chip's behaviour was measured at
+its buses and pins, how the findings were written down as models that run, and how the whole instrument was rebuilt
+in an FPGA from those findings and compared with the original. The clone runs the instrument's own firmware, unchanged,
+on cores of the five chips; beside them a small processor of our own keeps the battery-backed memory in the
+configuration flash, so that the firmware needs no patch for it (\cref{ch:nvram}). A patched version of the firmware,
+made without publishing the firmware itself, exists as well (\cref{sec:fw-public}). The firmware is the strictest test there is: it has to find every chip where it expects
+it, answering in the time it allows, or the instrument stops. The aim was more than a working copy, though. Each
+chip chapter tries to say how the chip is built (its blocks, its state machine, its arithmetic), not only what it
+outputs, because a clone built from the chip's own structure can be judged against the chip, where a model fitted to
+its outputs can only be judged against the data it was fitted to.
+
+\section{What was known before}
+\label{sec:intro-before}
+
+Three bodies of public work made a start possible, and each is credited where it is used. Nuked-MT32
+\cite{nuked-mt32} contains nukeykt's model of the \lathirtytwo{}, read from John McMaster's photographs of the
+decapped die \cite{siliconprawn-la32} for the MT-32, which uses the same chip: its datapath, its tables and its
+resonance constants are his, and \cref{ch:la32} is about what the D-550 added to them. MAME \cite{mame} had a dump of
+the CPU's mask ROM from a D-50, a disassembler for the CPU family, and a D-50 driver with the memory map and the bank
+order; its CPU device for this family is a stub that does not execute \cite{mame-upd78k}. NEC's user manual and data
+sheet \cite{nec-upd78312a-um,nec-upd7831x-ds} describe the CPU's instruction set, its state counts, its peripherals
+and its bus timing at the pins. Roland's service notes \cite{roland-d550-sn,roland-d50-sn} give the schematic, the
+parts list and the pin tables, and the D-550's owner's manual and the MIDI implementation \cite{roland-d550-om,roland-d50-midi}
+what the instrument does from the outside. We found no public description of the inside of the reverb chip, the
+chorus chip or the gate arrays.
+
+\section{What this document adds}
+\label{sec:intro-adds}
+
+\begin{itemize}
+  \item \emph{The CPU's machine} (\cref{ch:cpu}): the states behind the pins, found from bus captures and the manual.
+    A timing model fitted to the captures reproduced them and failed as a design; it was replaced by a machine with
+    two clock phases, a three-byte prefetch queue and an internal-ROM fetch path, and a VHDL core written from the
+    manual's blocks, judged against the chip's stored records and function tests.
+  \item \emph{The \lathirtytwo{} as the D-550 uses it} (\cref{ch:la32}): nukeykt's model confirmed bit-exact on the
+    chip's own output words, the resonance constants and the modulation words checked one by one, a cycle table and
+    schedule of our own with a VHDL core whose arithmetic is transcribed from Nuked-MT32's, and a rule for the
+    interrupt pin that the test song forced.
+  \item \emph{The reverb chip} (\cref{ch:reverb}): a chip with no read port, reconstructed as a step machine from its
+    delay-memory bus, with its product rule, word width, saturation and output stage, and the finding that the chorus
+    returns inside its sums.
+  \item \emph{The chorus chip} (\cref{ch:chorus}): its delay lines and interpolation, an exact integer model, and a
+    read port that gave out the chip's own program ROM, whose words explained every timing measured before them and
+    became the blueprint of its core.
+  \item \emph{The gate array and the board} (\cref{ch:system,ch:gatearray}): IC28 as the CPU sees it, measured from
+    the CPU's side only, the board's nets traced on the schematic, and the analog output chain measured end to end.
+  \item \emph{The firmware and the emulator as instruments} (\cref{ch:firmware,ch:emulator}): a source that assembles
+    to the original bytes and the checks that make it evidence; its public form, an annotation that holds only our
+    names, comments and structure and rebuilds the source from the reader's own images, and a patch made on it, the
+    patched firmware SI1 with a card panel and MIDI commands for the clone's 64 cards (\cref{sec:fw-public}); and an
+    emulator that ran the firmware before any chip was measured and later judged the clone.
+  \item \emph{The clone} (\cref{ch:clone}): the five cores joined on a Spartan-7 module, with no firmware, PCM or user
+    data in its configuration file; the chips' own ROM contents, the chorus chip's program and the \lathirtytwo's
+    tables from Nuked-MT32's die reading, are held in the design, and the reverb chip's step ROM is our own
+    reconstruction. A boot ROM of our own watches the images being loaded, starts the instrument as from a power-on
+    of the original and, when the images are missing or broken, opens the loader over MIDI
+    (\cref{sec:clone-boot,sec:nv-loader}).
+  \item \emph{The battery RAM in flash} (\cref{ch:nvram}): a second processor beside the instrument that owns the
+    configuration flash, loads the images, keeps the tone RAM and 64 memory cards in a store that survives a power cut
+    at any point, and serves the MIDI loader; judged by a flash model with the residues of cut operations and by
+    power cuts on the board.
+  \item \emph{The validation} (\cref{ch:validation}): the clone judged on the board against references of our own,
+    by a board gate of 20 checks (\cref{sec:val-gate}), and then beside the D-550 on the same MIDI input; and the
+    checks as they stand, three levels with the clone on the board as the top judge (\cref{sec:val-checks}).
+\end{itemize}
+
+\section{How the evidence is weighed}
+\label{sec:intro-evidence}
+
+One distinction runs through every chapter. A \emph{judgement} compares something built from documented blocks, or
+from a chip's own rules, with an independent record: a capture, a function test, the instrument's output. A
+\emph{fit} was adjusted to the data it is then compared with, so its agreement shows how far the fitting went, not
+that the model is right. Fitted models were indispensable as tools (the emulator's cycle timing is one), but no claim
+in this document rests on a fit's agreement, and each fit is named as one where it appears (\cref{tab:val-claims}).
+Among the sources, the chip's own captures outrank every model, ours and others'; the manual is quoted before a
+structure is proposed; and where nothing decides a question, the simplest circuit of the time was taken and marked as
+open. Board connections carry how they are known: read from the schematic, traced on it, or measured
+(\cref{sec:sys-board}).
+
+\section{How to read this document}
+\label{sec:intro-read}
+
+\Cref{ch:method} describes the bench, the working rules and what went wrong; \cref{ch:system} is the map of the board
+that the later chapters refer to. \Cref{ch:firmware,ch:emulator} describe the two instruments that were not on the
+bench: the firmware read as evidence and the emulator that runs it. \Cref{ch:cpu,ch:la32,ch:reverb,ch:chorus,ch:gatearray}
+take the chips one by one; each opens with a block diagram of the chip as the chapter ends up describing it and
+follows the understanding from the outside in, including the readings that turned out wrong and what showed it.
+\Cref{ch:clone} joins the cores into an instrument and tells how it starts without the instrument's images in its
+configuration file, \cref{ch:nvram} adds the battery RAM kept in the flash and the loader, and \cref{ch:validation}
+judges the clone on the board, compares it with the original and gives the checks as they stand.
+\Cref{ch:conclusions} collects what is understood and what is open. \Cref{fig:intro-timeline} shows how the phases of
+the work overlapped; the chapters are ordered by the argument, not by the calendar.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/intro-timeline}}
+  \caption{The phases of the work, autumn 2026, from the repository's commits. A bar spans a phase from its first to
+  its last day; the work was done by one person directing AI coding agents (\cref{sec:sessions}).}
+  \label{fig:intro-timeline}
+\end{figure}
+
+\section{Ground rules}
+\label{sec:intro-rules}
+
+No Roland ROM, firmware or PCM content appears in this document. Firmware behaviour is described in words and figures,
+never as code, addresses, tables or texts; bus traces that would show Roland code have their data values blanked, and
+the others show the bench's own test programs. The contents of the chips' masks (the chorus program, the reverb
+types' records, the \lathirtytwo's tables) are described by their structure, never listed. No audio of factory
+patches or commercial music is shown; the measurements on such material are given as derived numbers only, and
+factory patches are named as the instrument shows them, by number and name. The document is licensed under CC BY-SA 4.0.
+\src{paper/outline.md "Project timeline", "Cross-cutting rules"; paper/README.md "Rules", "Style"; docs/system.md 0,
+7.4 (the flash CPU, the stock firmware saves); fw/ann/README.md; fw/patches/README.md; hdl/stage5/README.md 8.3
+(romcheck); hdl/la32 (the arithmetic from Nuked-MT32's la32.cpp, GPL-2.0-or-later); the phases' dates from the
+repository's history (private): the start, the monitor and the mask ROM, the state-level CPU VHDL withdrawn, the
+firmware source frozen, the assessment, the two-phase core, the boot from the flash, the hang fix, the board gate,
+the first A/B, the treble refit, the battery RAM in flash, the annotation and the patched firmware}

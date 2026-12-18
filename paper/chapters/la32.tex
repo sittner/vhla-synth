@@ -1,0 +1,597 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{The sound generator: \lathirtytwo}
+\label{ch:la32}
+
+The \lathirtytwo{} (Fujitsu MB87136A) is the only one of the D-550's custom sound chips that someone else had already opened. It is
+the same part, under the same Roland part number, as the sound generator of the older MT-32, the one in the PGA
+package (later MT-32 and D-50 boards carry a QFP part under another number), and for that instrument
+nukeykt had written Nuked-MT32 \cite{nuked-mt32}: an emulator whose \lathirtytwo{} model was derived from John
+McMaster's photographs of the decapped die \cite{siliconprawn-la32}. Our D-550 carries the same PGA part, so the
+model and our bench describe one chip, and where they disagree one of them is wrong. Its datapath, its exp and
+log-sine tables, its resonance constants and its reading of a slot as eight cycles of a shared adder are nukeykt's
+work, used here under its licence (GPL-2.0-or-later). This chapter is about what the D-550 added to it: how the
+D-550's firmware uses the chip, what the bench confirmed, the two places where the chip and the model disagreed, a
+cycle table and a VHDL core whose schedule, register allocation and control are ours while their arithmetic is
+transcribed from nukeykt's code, and a rule for the interrupt pin that neither the die-derived model nor any capture
+supplied. Each section says which part is whose. \Cref{fig:la32-block} is the chip as the chapter ends up describing it: its pins,
+and the blocks the model has and the bench confirmed, each marked with the section that establishes it.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/la32-block}}
+  \caption{The \lathirtytwo{} (IC31 on the D-550 board) as one chip. Pins and widths from the board's schematic; the
+  blocks are those of Nuked-MT32's model as this chapter checks them (the two ROM tables are nukeykt's die reading; they serve the ramps and both
+  generators, only the PCM link is drawn). All 32 partials share the datapath, one slot each per \SI{32}{kHz} frame; the CPU's port reaches the register
+  files and the status, and any word it writes clears the pending report. Numbers beside a block: the section that
+  establishes it.}
+  \label{fig:la32-block}
+\end{figure}
+
+\section{Starting point: Nuked-MT32's die-derived model}
+\label{sec:la32-start}
+
+The emulator's \lathirtytwo{} was Nuked-MT32's \texttt{la32.cpp} from the start, taken from the upstream
+repository at commit \texttt{53e7ed0}; with it the emulated D-550 played its first factory patch, 1-1 \enquote{Fantasia}, on the emulator's
+first day (\cref{ch:emulator}). It was chosen as the best available reference: Munt, the older MT-32 emulator, is a
+behavioural model fitted to output, while Nuked's model follows the die, and its author warned that some faults
+probably remain. Upstream went on after our first copy; our reference copy now stands at its commit
+\texttt{5b4e239}, and of the later upstream changes the two that touch the chip's own code were taken over.
+
+The first step of this chapter was to compare the code as it stands today with nukeykt's, line for line, so that the
+split between the two rests on the code and not on the documents. \Cref{tab:la32-diff} lists every difference. The
+arithmetic of a slot, the slot loop, the register decode and the three ROM tables are nukeykt's and unchanged; the
+tables were later moved into a header of their own so that a second model could share them, and they are equal
+to the original entry for entry (exp table, its interpolation table, log-sine table and the eight resonance constants).
+Of the changes, four adapt the model to the D-550 board (the coupling, the address width, the mix and the accumulator
+hook), one makes it reproducible, three were forced by the chip's measured behaviour, one by a hang of the clone, and
+two follow later upstream commits. One of those two is not backed by a measurement of ours: an even slot with the ring
+bit set adds nothing to the outputs. The D-550's firmware never sets the ring bit on an even slot and no capture has
+one, so neither the bench nor the instrument can decide it; we followed upstream and mark the rule as not measured by
+us.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.58\linewidth}p{0.38\linewidth}@{}}
+    \toprule
+    change against Nuked-MT32 & why \\
+    \midrule
+    MT-32 coupling (its CPU, MIDI, sample buffer) replaced by callbacks; the PCM address
+      space 20 bits wide, where the original returned 0 above \texttt{0x80000} & the D-550 board; its PCM ROM lies at
+      \texttt{0x40000}--\texttt{0xBFFFF} (\cref{sec:la32-pcm}) \\
+    all four output accumulators mixed and handed out (the MT-32 mixes
+      only two) & the D-550 uses outputs 0 and 2 on both sides \\
+    phase and ramp state cleared at start & renders were not reproducible \\
+    pan side A rounds like side B & DR-bus words (\cref{sec:la32-bench}) \\
+    ring operand from the previous frame & DR-bus words (\cref{sec:la32-bench}) \\
+    status byte with bit 6 set & status reads on the bench (\cref{sec:la32-regs}) \\
+    /INT a pin stepped at slot starts, separate from the flag & the stage-5 board's hang
+      (\cref{sec:la32-int}) \\
+    an even slot with the ring bit adds nothing to the accumulators; its output before the ring
+      stage still feeds the odd slot after it & taken from upstream \texttt{5dc6688}; not measured by us \\
+    the eight output sums clamped to 16 bits after slot 31, in the output mix & taken from upstream
+      \texttt{8998a09}; where the clamp acts: \cref{sec:la32-bench} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Every change of the emulator's \lathirtytwo{} against Nuked-MT32 (first copy \texttt{53e7ed0}, now
+  \texttt{5b4e239}), from a diff of the two sources and the list of differences kept in the model's header, in the
+  order they were made. Not listed: hooks that only report values (for the bench tools), the tables' move
+  into a shared header (unchanged values), and the upstream changes not taken (the output read from
+  the other accumulator bank, and the MT-32 board's own reverb and mix).}
+  \label{tab:la32-diff}
+\end{table}
+
+Of the first three \enquote{\lathirtytwo{} faults}, two were not faults of the model. The synth partials of
+\enquote{Fantasia} came out about \SI{1.8}{dB} louder than the instrument's; the difference was a low shelf of the reverb
+chip's per-tone EQ, which the emulator did not yet have. A held sawtooth recorded from the
+instrument showed 30 \enquote{phase steps} in \SI{58}{s}, pure time shifts of a few recurring sizes; they were audio
+blocks of about \SI{61}{ms} lost by the virtual machine's USB redirection, and recorded on the host the same tone had
+none (\cref{sec:wrong}). The third was ours to fix: the original leaves the phase and ramp memory
+uninitialised, so two renders of the same input differed until it was cleared.
+
+The three changes that the chip's measured behaviour forced (status bit 6, the ring operand of the previous frame,
+the rounding of pan side A) are prepared as a branch of a fork of Nuked-MT32, so that upstream can take them.
+
+Where the \lathirtytwo{} sits on the board is shown in \cref{fig:signal-chain}: the CPU writes its registers and
+takes its interrupt, the PCM ROM answers its sample reads, and its 16-bit output words go to the reverb chip's DR bus,
+which mixes them.
+\src{model/emu/la32/la32.h, la32.cpp against ref/Nuked-MT32 at 53e7ed0, then at 5b4e239 (a diff of the two sources);
+model/emu/la32/la32.h header (the list of differences; the upstream 5dc6688 and 8998a09's clamp taken);
+docs/project\_notes.md "Key findings", "Existing emulation work"; docs/la32\_registers.md "Held-tone phase steps:
+capture artifact", "Output routing", CTRL b5; private: the review before the split (the addendum on the PGA part), the
+plan of the split, 11.1, and the brief of the upstream fork's branch la32-chip-findings.}
+
+\section{Registers as the D-550 firmware writes them}
+\label{sec:la32-regs}
+
+The CPU sees the \lathirtytwo{} in a \SI{2}{KiB} window, folded by the board's decode into nine offset bits
+(\cref{tab:la32-regs}). Six register files hold one 16-bit word per partial for each of the 32 partials (the chip
+calls them slots; the firmware runs four groups of eight), written low byte first; the high byte commits the word.
+Four control bytes follow at \texttt{1C0}--\texttt{1C3}. Every read below \texttt{1C0} returns the interrupt status,
+and every word written clears a pending interrupt. The interrupt line is active low and goes to the CPU's INTE0 and to
+a port pin, which the handler tests first.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}lp{0.15\linewidth}p{0.32\linewidth}p{0.32\linewidth}@{}}
+    \toprule
+    offset & name & synth partial & PCM partial \\
+    \midrule
+    \texttt{000}--\texttt{03F} & file 0, ramp & filter cutoff (envelope) & level (envelope) \\
+    \texttt{040}--\texttt{07F} & file 1, WAVE & cutoff base, pulse width & start and loop address (\SI{4}{KiB} units) \\
+    \texttt{080}--\texttt{0BF} & file 2, ramp & level (envelope) & level of the second wave \\
+    \texttt{0C0}--\texttt{0FF} & file 3, PITCH & log frequency, about 4096 per octave; top nibble F: held in reset &
+      the same \\
+    \texttt{100}--\texttt{13F} & file 4, CTRL & resonance amount and gain index, waveform, ring, output, pan &
+      length codes, interpolation, ring, output, pan \\
+    \texttt{140}--\texttt{17F} & file 5, SMOOTH & per group of eight: targets for pulse width, cutoff and level
+      modulation; the chip slews its own working copies towards them & \\
+    \texttt{1C0}--\texttt{1C3} & control & \multicolumn{2}{p{0.64\linewidth}}{reset coupling of partial pairs
+      (\texttt{1C0}, \texttt{1C1}); PCM decode precision (\texttt{1C1} bit 6); level of a held ramp (\texttt{1C3})} \\
+    reads & status & \multicolumn{2}{p{0.64\linewidth}}{bit 7: a ramp of partial $p$ arrived (bits 4--0, bit 5 which
+      ramp); bit 7 clear: a PCM wave ended; bit 6 set on the chip} \\
+    \bottomrule
+  \end{tabular}
+  \caption{The \lathirtytwo's registers as the D-550 uses them. Offset = file $\times$ 64 + partial $\times$ 2 + byte.
+  The file layout and the control decode are Nuked-MT32's; the meanings per partial type are those found from the
+  firmware and on the bench (text).}
+  \label{tab:la32-regs}
+\end{table}
+
+The first reading of the map came from the firmware's writes in the emulator, through a decoder for the write log. It had the file layout right and three things wrong, which the bench through our monitor
+(\cref{sec:la32-bench}) showed: the firmware rewrites \texttt{1C0} and \texttt{1C1} at every patch change, from the
+two tones' structures, not only at start; a PITCH word with top nibble F holds its partial in reset for as long as it
+stands, not for one strobe; and for a synth partial file 0 is the cutoff and file 2 the level, the reverse of the
+names the decoder had given them. A probe of the reset coupling on the same bench confirmed nukeykt's decode of
+\texttt{1C0} / \texttt{1C1}: with the setting the firmware uses for structures without ring modulation, partial
+$v + 8$ takes its reset from partial $v$; with the setting for ring structures, partial $v + 1$ does, and the
+firmware allocates its partial pairs accordingly.
+
+The names of the fields were the second correction, and it came from the firmware's own code rather than from the
+bench: reading what computes each field showed that the WAVE high byte of a synth partial is a cutoff base computed
+from cutoff, bias and key follow (it had been called \enquote{resonance} after a bench tool's parameter name), that
+the resonance is in CTRL, and that the three SMOOTH targets of a group are pulse width, cutoff and level modulation.
+
+The status byte was the last part of the map to be measured. The monitor read it on the bench while the /INT pin was
+sampled every \SI{6.2}{\micro\second}, in four rounds of loaded test programs. Three statements of the model became measurements: a ramp that has arrived reports again until its own word is rewritten; a ramp written on the wrong side
+of its target arrives within about a frame; and a PCM wave reports its end only when the loop bit of its CTRL word is
+clear. Two things were new. The chip sets bit 6 in every report (a file-0 arrival of partial 16 read \texttt{D0H},
+the model gave \texttt{90H}), and a read with nothing pending does not return the last report but a changing value
+with bit 6 set. The firmware masks bit 6 away, so its meaning cannot matter to the instrument; the model and the clone
+set it as measured, and what it means is open.
+\src{docs/la32\_registers.md "Bus interface", "Interrupt status byte", "Register files", "Partial numbering in the
+D-550 firmware", "What the firmware does", "Output routing" (the write-log decoder, the monitor bench and pairprobe,
+the firmware source's reading, the status rounds); model/tools/la32/pairprobe.py; capture set 2026-11-29/ga-sw
+(A1--A4).}
+
+\section{PCM ROM format}
+\label{sec:la32-pcm}
+
+The PCM samples sit in two \SI{256}{KiB} mask ROMs. Our dumps were \SI{512}{KiB} each, every chip read twice, and the
+two halves matched the images MAME \cite{mame} catalogues for the D-50 and D-550. The sample format, as decoded,
+is the MT-32's (\cref{fig:la32-pcmword}), with no scrambling of address or data
+lines. The test for that was smoothness: every swap of two address bits or of the two bytes made the decoded signal
+rougher. A sample is a sign and a 14-bit logarithmic magnitude, 1024 steps per octave; the chip converts it with the
+same exp table as everything else, so the bit-exact path from sample to output is nukeykt's. Our own decoder, used
+only for listening, converts with a floating-point formula and is not bit-exact.
+
+\begin{figure}[htb]
+  \centering\small
+  \begin{bytefield}[bitwidth=1.9em]{16}
+    \bitheader[endianness=big]{0-15} \\
+    \bitbox{1}{0} & \bitbox{1}{$m_{13}$} & \bitbox{6}{$m_5 \ldots m_0$} &
+    \bitbox{1}{s} & \bitbox{1}{$m_{12}$} & \bitbox{6}{$m_{11} \ldots m_6$}
+  \end{bytefield}
+  \caption{One PCM sample word, odd byte (high) and even byte (low): sign $s$ and the 14-bit log magnitude $m$; bit 15
+  is always 0. The layout is the MT-32's; drawn from the repository's format notes.}
+  \label{fig:la32-pcmword}
+\end{figure}
+
+The firmware holds a table with one entry per wave: a length code (lengths are powers of two from 2048 samples up)
+and a start, which is bits 19--12 of the \lathirtytwo's PCM address. The starts place the ROM at \lathirtytwo{} byte
+addresses \texttt{0x40000}--\texttt{0xBFFFF}. Nuked's model, written for the MT-32's smaller ROM, returned zero above
+\texttt{0x80000}; the emulator's first change widened that (\cref{tab:la32-diff}). Every wave but one starts at a
+multiple of its own length, which is what the model's address generation needs: the high address bits come from the
+base, the low bits from the phase, $(\mathit{base} \wedge \mathit{mask}) \vee (\mathit{phase} \wedge
+\neg\mathit{mask})$. For the one exception that rule would play the wave from its aligned start, not from the
+table's; which the chip does was never measured.
+\src{docs/pcm\_rom.md; model/tools/d50pcm.py.}
+
+\section{Bench verification: bit-exact against the chip's output words}
+\label{sec:la32-bench}
+
+The first check against the chip used what was already on the bench: the reverb chip's DRAM, whose captures (\cref{ch:reverb}) contained the \lathirtytwo's output as tone input words. The relation turned out to be
+simple: tone input = coefficient $\times$ ($256 \cdot s + 255$), the 16-bit sample at bit 8 and the low byte all
+ones. With one partial sounding and the others muted, \num{3780} / \num{3780} samples were exact: a sawtooth at two
+pitches, a square at pulse width 60, a sawtooth through the resonant filter and two PCM waves, up to
+\SI{13}{s} after the note-on. Partials the firmware sets to level 0 were not silent; their leak
+matched the model for the lower tone and was one or two steps larger for one upper partial, which was later traced
+to state the replay could not reproduce, not to the arithmetic.
+
+The second check went to the chip's own output. The monitor (\cref{sec:monitor}) wrote the
+\lathirtytwo's registers directly, with nothing else writing them, and the scope captured the DR bus in segmented
+mode: one \SI{10}{\micro\second} segment at each frame sync, 500 consecutive frames per capture, two of the four
+words at a time. Each case silenced all partials, held its own, wrote their registers with the ramps at full speed
+(so that each sat exactly on its target) and released them with the PITCH write. A stand-alone build of the model
+then reproduced each captured word by an exact search over the 19 phase bits the synth path uses (all 26 for PCM). The
+question that started it, small words of the second partials in chord captures, was answered first: they are what
+the firmware writes, its level ramps end about \SI{22}{dB} and \SI{42}{dB} lower.
+
+Of 69 words, 68 came out exact over all 500 frames. The cases covered the synth wave and filter
+over cutoff, resonance, pulse width, level and pitch; every pan value; the output sum of paired partials; PCM in both
+modes; moving ramps; level 0 and the smoothing targets; and ring modulation of synth by synth and by PCM. Getting
+there took two changes to the model, both found where the chip and nukeykt's code disagreed:
+\begin{itemize}
+  \item \emph{Pan, side A rounds.} The pan stage splits a partial's output into two sides; side B already rounded,
+    side A truncated. The bus showed a 0 / +1 pattern in half the frames; with side A rounded as $(o \cdot
+    \mathit{pan} + 64) \gg 7$, a sawtooth through the resonant filter is 500 / 500.
+  \item \emph{The ring operand is one frame old.} A ring slot multiplies its own output with that of the slot before
+    it. In the model the partner's value was from the same frame; on the chip the ring output changes sign one frame
+    after the partner's sawtooth edge. With the previous frame's value the ring cases are exact
+    (\cref{fig:la32-words}b); with the same-frame value the same state fits one frame of 500.
+\end{itemize}
+
+\begin{figure}[htb]
+  \centering
+  \input{data/la32-words-counts}
+  \pgfplotsset{lawords/.style={width=0.96\linewidth, xmin=0, xmax=160, grid=major, grid style={faint},
+      tick label style={font=\scriptsize}, label style={font=\footnotesize}, legend cell align=left,
+      legend columns=-1, legend style={font=\scriptsize, draw=none, fill=none, at={(1,1.01)}, anchor=south east,
+      /tikz/every even column/.append style={column sep=2mm}},
+      title style={at={(0,1.01)}, anchor=south west, font=\footnotesize}},
+    lawdiff/.style={lawords, height=22mm, ymin=-400, ymax=400, ytick={-300,0,300}, ylabel={diff.}, restrict y to domain=-400:400,
+      unbounded coords=jump}}
+  \begin{tikzpicture}
+    \begin{axis}[lawords, name=a, height=40mm, ylabel={word}, xticklabels={}, title={(a) sawtooth, resonant filter}]
+      \addplot[only marks, mark=*, mark size=0.8pt, black] table[x=frame, y=hw, comment chars={\#}]
+        {data/la32-words-sres-lower1.csv};
+      \addlegendentry{chip (DR bus)}
+      \addplot[accent, thick] table[x=frame, y=model, comment chars={\#}] {data/la32-words-sres-lower1.csv};
+      \addlegendentry{model}
+    \end{axis}
+    \begin{axis}[lawdiff, at={(a.south)}, anchor=north, yshift=-1mm, name=ar, xticklabels={}]
+      \addplot[accent, thick] table[x=frame, y=dmodel, comment chars={\#}] {data/la32-words-sres-lower1.csv};
+    \end{axis}
+    \begin{axis}[lawords, at={(ar.south)}, anchor=north, yshift=-10mm, name=b, height=40mm, ylabel={word},
+        xticklabels={}, title={(b) ring slot, sawtooth $\times$ sawtooth}]
+      \addplot[only marks, mark=*, mark size=0.8pt, black] table[x=frame, y=hw, comment chars={\#}]
+        {data/la32-words-rss-lower2.csv};
+      \addlegendentry{chip (DR bus)}
+      \addplot[accent, thick] table[x=frame, y=model, comment chars={\#}] {data/la32-words-rss-lower2.csv};
+      \addlegendentry{model, previous-frame operand}
+      \addplot[accent2, dashed, thick] table[x=frame, y=nuked, comment chars={\#}] {data/la32-words-rss-lower2.csv};
+      \addlegendentry{same-frame operand}
+    \end{axis}
+    \begin{axis}[lawdiff, at={(b.south)}, anchor=north, yshift=-1mm, xlabel={frame (\SI{31.25}{\micro\second} each)}]
+      \addplot[accent, thick] table[x=frame, y=dmodel, comment chars={\#}] {data/la32-words-rss-lower2.csv};
+      \addplot[accent2, thick] table[x=frame, y=dnuked, comment chars={\#}] {data/la32-words-rss-lower2.csv};
+    \end{axis}
+  \end{tikzpicture}
+  \caption{\lathirtytwo{} output words on the DR bus (the bench run of 2026-11-15, partials written through the monitor; cases
+  s\_res, word out0-A, and r\_ss, word out2-B), against the model replayed from the fitted phases: the first 160 of 500
+  frames, and below each the chip less the model (clipped at $\pm 400$). (a) Exact in \lawordssreslowerbmodel{} /
+  \lawordssreslowerbn{} frames. (b) Exact in \lawordsrsslowercmodel{} / \lawordsrsslowercn{} frames (frame 0 is not
+  compared: the phase is set in mid-frame); the same state with Nuked-MT32's same-frame ring operand (dashed) matches
+  \lawordsrsslowercnuked{}, and differs most at the partner's edges.}
+  \label{fig:la32-words}
+\end{figure}
+
+Two leftovers remained, and neither was a rule of the chip. One ring word was off by one step in one frame of 500.
+The same pair of operands occurs four times in that capture and its repeat, and in the other three the chip gives
+the model's value; the word was clean on the bus, stable for \SI{250}{ns}. It was a single event on the chip or
+board, not a rule: 3999 of \num{4000} ring words are exact. The other was the smoothing slew, which a CPU program
+toggled while the scope recorded. Two captures had fitted 496 / 500; the cause was the fitting tool, which took its
+phase candidates from a list capped at 50 entries and so missed the true phase. With the cap removed all nine
+captures are exact, and the slew rule of the model (a step of about one 64th of the difference per frame, then
+$\pm 1$ into a limit cycle) is the chip's in both directions.
+
+One question needed audio instead of the bus. The model's output sum is 32 bits wide; the bus has 16. Among the
+last takes before the scope bench closed, a patch at full level played as sixteen-note chords on the instrument did
+not show what a wrapping sum would give: the wrapping render had peaks of 13.6 times the sustain's rms and
+sample-to-sample jumps of 16 to 20 times, the instrument 6.6 and 1.5 times. The clone saturates the word that leaves the chip: the scheduled reference and the
+core clamp the frame's sum at the output latch, not the running sum, so a word whose running sum left 16 bits within
+the frame and came back inside carries that sum (35 / 35 such words in the reference's overflow script). That is
+also where Nuked-MT32's later upstream clamp acts, on the eight sums after slot 31 (\cref{tab:la32-diff}). Whether
+the chip limits the running sum instead is open; it makes no difference below twice full scale.
+\src{docs/la32\_registers.md "Bit-exact check against the hardware", "DR bus words and the bench through the monitor",
+"Smoothing slew", "Open points"; where the clamp acts: docs/la32\_registers.md (check-la32 results, clamp\_place);
+capture sets 2026-11-12/la32 (DRAM check), 2026-11-15/la32 (DR bus through the monitor), 2026-11-29/final (chords at
+full level); private: the briefs of the LA32 verification and of the chorus and LA32 close.}
+
+\section{Resonance constants and the modulation words}
+\label{sec:la32-res}
+
+The resonance path of a synth partial has an 8-entry constant, selected by the top three bits of the CTRL word
+(\cref{tab:la32-res}). The firmware fills those bits from the resonance setting $R$: it writes $R + 1$ into bits
+12--8, so the index is $(R + 1) \gg 2$. The eight values are nukeykt's, read from the die
+\cite{nuked-mt32}; the question of this section was whether each of them is the chip's.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}cccp{0.55\linewidth}@{}}
+    \toprule
+    index (CTRL 15--13) & resonance $R$ & constant & pinned by \\
+    \midrule
+    0 & 0--2 & 127 & DR-bus synth sweep (126 fails two cases) \\
+    1 & 3--6 & 64 & audio fit (\cref{fig:la32-resfit}) \\
+    2 & 7--10 & 48 & audio fit \\
+    3 & 11--14 & 32 & audio fit \\
+    4 & 15--18 & 20 & audio fit \\
+    5 & 19--22 & 12 & firmware-driven DR-bus capture (11 or 13 fail) \\
+    6 & 23--26 & 8 & audio fit \\
+    7 & 27--30 & 4 & audio fit \\
+    \bottomrule
+  \end{tabular}
+  \caption{The resonance gain constants of Nuked-MT32's model \cite{nuked-mt32} (\texttt{la32.cpp}, the 8-entry
+  table indexed by CTRL bits 15--13), with the resonance settings the D-550's firmware maps to each index and the
+  measurement that confirmed each value on the D-550.}
+  \label{tab:la32-res}
+\end{table}
+
+Two of the constants were pinned by the bus captures: index 0 by the synth sweep (a value one lower fails two cases)
+and index 5 by a firmware-driven capture. The other six had never reached the chip in a capture. The stored audio
+takes were searched next, and they were not enough: two of the six were covered, index 2 only by partials
+\SI{26}{dB} or more under the mix, where a planted wrong constant left a difference of \SI{-68}{dB} or less in the
+render, and index 7 only bounded, to values between about half and double the model's. The model itself showed why.
+Doubling or halving one of the constants 1--4 moves a render's level by \SI{0.02}{dB} at most: in \texttt{la32.cpp}
+the constant multiplies the position inside the resonance segment, so it scales a decay of the resonance wave, which
+shows mainly at high resonance.
+
+A bench session was then built for that sensitivity, with MIDI and audio only and the
+stock firmware. One synth square partial at a fixed cutoff, everything else switched off; the resonance stepped
+through all 31 values by parameter messages, three notes each, and the whole script played three times on the
+instrument and once in the emulator. Before the bench, renders with each constant moved to a neighbour value had
+shown that indices 4, 6 and 7 move single harmonics by up to 1.6, 7 and \SI{12}{dB}, indices 1--3 by \SI{0.6}{dB}
+at most. Each
+note was taken line by line against the same take's notes at resonance 0--2, which share index 0 and so cancel the
+level offset and the analog response. The three takes then agreed to \SI{0.003}{dB} per line, against
+\SI{0.3}{dB} in level between the earlier stored takes; that made indices 1--3 decidable as well.
+
+\begin{figure}[htb]
+  \centering
+  \begin{tikzpicture}
+    \begin{axis}[width=0.62\linewidth, height=58mm, ymode=log, ymin=0.8, ymax=600,
+        xtick={1,2,3,4,6,7}, xmin=0.5, xmax=7.5, xlabel={gain index (CTRL bits 15--13)},
+        ylabel={rms line error / take spread}, grid=major, grid style={faint},
+        legend pos=outer north east, legend cell align=left,
+        legend style={font=\scriptsize, draw=none},
+        tick label style={font=\scriptsize}, label style={font=\footnotesize}]
+      \addplot[only marks, mark=*, mark size=1.8pt, accent] table[x=idx, y=r_model, comment chars={\#}] {data/la32-resfit.csv};
+      \addlegendentry{model (Nuked-MT32's value)}
+      \addplot[only marks, mark=triangle*, mark size=2pt, accent2] table[x=idx, y=r_lo, comment chars={\#}] {data/la32-resfit.csv};
+      \addlegendentry{lower index's value}
+      \addplot[only marks, mark=triangle*, mark size=2pt, accent2, mark options={rotate=180}] table[x=idx, y=r_hi, comment chars={\#}] {data/la32-resfit.csv};
+      \addlegendentry{higher index's value}
+      \addplot[only marks, mark=square, mark size=1.5pt, black] table[x=idx, y=r_dbl, comment chars={\#}] {data/la32-resfit.csv};
+      \addlegendentry{doubled}
+      \addplot[only marks, mark=o, mark size=1.7pt, black] table[x=idx, y=r_half, comment chars={\#}] {data/la32-resfit.csv};
+      \addlegendentry{halved}
+      \draw[cycmark] (axis cs:0.5,1) -- (axis cs:7.5,1);
+    \end{axis}
+  \end{tikzpicture}
+  \caption{The six resonance gain constants not pinned before, in the bench run of 2026-12-02 (MIDI and audio, stock
+  firmware, three takes of 93 notes): the rms difference between instrument and render over the harmonics a changed
+  constant moves, relative to the spread of the three takes (dashed line: 1). The render with Nuked-MT32's value fits
+  best for every index; the nearest wrong value fails by 9 to 250 times the spread. Index 5, pinned earlier, served as
+  the check of the method (not shown).}
+  \label{fig:la32-resfit}
+\end{figure}
+
+\Cref{fig:la32-resfit} is the result. For every index the model's value fits best, between 1.5 and 10 times the
+spread of the takes, and the nearest wrong value fails by 9 to 250 times. The constants are the chip's
+(\cref{tab:la32-res}); the confirmation is ours, the values are nukeykt's. Beyond the line levels, the strongest
+resonance line sat on the same harmonic on instrument and model at every resonance from 19 up, and the level drop the
+firmware applies as the resonance rises (\SI{0.375}{dB} per two steps) agreed to \SI{0.04}{dB} up to resonance 22. One stored
+take had suggested otherwise, with a resonance peak 2.1 semitones off; it did not come from the constants: that take
+had the tone's EQ boosted, and with flat EQ the peak sits where the model puts it.
+
+Two items of the last firmware bench list tested the SMOOTH words with the same means. The first asked
+whether the cutoff modulation word follows the same rule above its neutral value, up to the largest value the
+firmware writes (full aftertouch at the largest range). Factory patch 1-1, \enquote{Fantasia}, was reduced by parameter changes to one
+sawtooth partial at high resonance, and channel pressure stepped the word in 18 steps. The first reading said the
+model departed from the chip above three quarters of the range; a second look found the measure at fault: it took the strongest harmonic where the peak spans two within \SI{1}{dB}, and at the top step the model's
+resonance lay just under a lower harmonic in the digital words, just over it at the analog output. Measured as a
+resonance centre, the model is within 0.02 octave of the instrument in every step where the peak stands out, every
+harmonic above \SI{-40}{dB} within \SI{2.6}{dB}: 18 of 18 steps. The second asked whether the
+chip slews entries 1 and 2 as it slews entry 0 on the bus. A square LFO made the firmware jump the targets in one
+write; the edges of the level were \SIrange{8.12}{8.25}{ms} on the instrument and in the model, those of the cutoff
+slewed as well, within what the method could resolve.
+\src{docs/la32\_registers.md "Register files" (CTRL, SMOOTH), "Resonance constants and Doppler Organ against the
+stored audio takes", "Resonance gain on the bench"; model/emu/la32/la32\_rom.h (la32\_resrom), ref/Nuked-MT32
+la32.cpp (the constant table); index 0 from the synth sweep, index 5 from m\_res; the two SMOOTH items (K1 / K2) of
+the firmware bench list; capture sets 2026-12-02/resonance (fit\_move.json), 2026-12-06/k1, 2026-12-06/k2 (README.md
+each); private: the briefs of the resonance takes, the resonance bench and K1.}
+
+\section{A scheduled reference: from one-shot C to a cycle table}
+\label{sec:la32-sched}
+
+\texttt{la32.cpp} computes a slot in one call. Its comments number the steps \texttt{0} to \texttt{7}: nukeykt's
+reading of the die, a slot of eight cycles in which a shared adder and the ROMs do one step each, 32 slots and 256
+cycles per \SI{32}{kHz} frame. The bench can see only the 16-bit word per frame, so this placement was never measured,
+and before any VHDL it was set aside as a target. The clone's system clock is \SI{98.304}{MHz},
+which gives 96 clocks per slot: enough to put every look-up and every product one after the other through single
+resources, and so a machine of our own.
+
+Its first design on paper counted everything \texttt{la32.cpp} does per slot type and every value that lives from one slot to the
+next. Two results shaped the machine. Every product of the chip, including the resonance product and the ring
+product, is a 14-bit by 8-bit signed product: the model forms its 14 by 14 products as two 14 by 7 halves whose sum
+drops bits, and one full product would not be bit-equal. So one 14 $\times$ 8 multiplier covers them all, beside one
+adder of 27 bits. And there is no idle slot: a held or silent partial runs the same path with its data.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\begin{tikzpicture}\input{data/la32-slot}\end{tikzpicture}}
+  \caption{The cycle table of the scheduled reference: one slot of 96 clocks at \SI{98.304}{MHz}, a cell for each
+  clock in which some slot type uses the resource, split by the slot types that use it. Clocks 26--59 and 67--79 are
+  empty in every type and left out (dashed). The synth path ends in clock 25, the PCM path waits for its data until
+  clock 80; the back part (ring stage, pan, the two accumulator adds) is common. From \texttt{la32sim --table}.}
+  \label{fig:la32-slot}
+\end{figure}
+
+The table (\cref{fig:la32-slot}) has 101 entries. A second model, \texttt{la32sched.h}, executes it literally: each operation declares the resources it uses and the registers it reads and writes, and nothing
+is computed outside the table. A checker proves for all 30 slot types that every resource is used at most once per
+clock and that every value is written in an earlier clock of the slot before it is read; at run time every access is
+checked against its declaration and every value against its register's width. Run beside \texttt{la32.cpp}, the
+reference was compared after every slot and frame (accumulators, slot outputs, status, state words) over 16
+generated scripts of \num{56359} frames, over two firmware logs of \num{925868} and \num{445863} frames, and over the
+stored bus captures: no difference, and 83 / 84 captured words exact through both models, the one miss the single
+event above. Two planted faults, a log-sine entry one too large and the ring operand from the current frame, were
+caught with 418 and \num{66337} differences. Since the even-slot rule of \cref{tab:la32-diff} the
+same comparison still finds no difference, and the planted ring fault gives \num{55768} differences, fewer because the
+products of even ring slots no longer reach the sums; the planted faults are now a target of their own, run when the
+check is rewritten.
+
+Writing the table brought out what the one-shot model had left implicit. The sentence in our notes that described
+the ring operand as an output store \enquote{written at the end of each slot, read by the following slot} gives the
+same-frame value; the previous frame needs a store of two banks, one per frame parity, and the notes were
+corrected. With that store slot 0's ring partner is one slot old and every other slot's 33; whether the chip does
+the same in slot 0 cannot be decided, because the firmware never sets the ring bit there. For the same reason the
+rule taken from upstream for any even slot with the ring bit (the slot adds nothing to the outputs, its output before
+the ring stage still feeds the odd slot after it) rests on upstream's die reading alone. The pan product takes only
+the output's low 14 bits, so side A of a partial louder than $\pm 8191$ would wrap; the stored captures peak at
+\num{7777}, and the chip's behaviour there is open. Two rules had no measurement at all and became definitions of our
+own: a word counts from the clock of its high-byte write, and the timing of the interrupt pin (\cref{sec:la32-int}).
+\src{docs/la32\_registers.md "Structure (for the VHDL)", "The machine of our own", "Definitions of our own",
+"Findings about la32.cpp while writing this", "The scheduled reference" (the first design and the correction of the
+ring-store sentence), check-la32 results (the even ring slot and the ring fault's \num{55768} differences);
+model/tools/la32/la32sched.h, capfits.json; the planted faults as check-la32-plants (docs/checks.md level 3);
+private: the brief of the scheduled reference.}
+
+\section{The \lathirtytwo{} in VHDL}
+\label{sec:la32-vhdl}
+
+The VHDL core began, as every block of the clone did (\cref{sec:rules}), with a first design on paper:
+a control ROM of one micro-word per slot class (synth, PCM interpolating, PCM two-level) and clock, $3 \times 96 = 288$
+words; one bus per resource, with the temporaries sharing physical registers by a generated allocation; the memories
+and their ports. A generator writes the control ROM and the register allocation from the reference's table and refuses
+to build if one of its checks fails; the central one is a data-flow check, which proves that every value an operation
+reads in the core comes from the same producing operation as in the reference. The core's arithmetic is not ours:
+each operation of the table computes what \texttt{la32sched.h} computes, and that is \texttt{la32.cpp}'s arithmetic
+transcribed operation by operation, so the RTL carries nukeykt's arithmetic and licence (GPL-2.0-or-later)
+\cite{nuked-mt32}. Ours are the schedule, the allocation of the registers, the control ROM and the port rules below.
+A replay of the reference's dumps then compared the core with the reference slot for slot, every field of every
+slot: 18 / 18 cases, \num{30230} frames.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}lrrrrr@{}}
+    \toprule
+    & LUT & FF & RAMB18 & DSP48 & worst slack \\
+    \midrule
+    first design's estimate & \num{1250} & 850 & 3 & 1 & $\ge$ \SI{+1.5}{ns} \\
+    first build & \num{1383} & 984 & 3 & 1 & \SI{+0.57}{ns} \\
+    operand registers (merged) & \num{1407} & \num{1062} & 3 & 1 & \SI{+1.27}{ns} \\
+    collision rule & \num{1427} & \num{1092} & 3 & 1 & \SI{+1.58}{ns} \\
+    as it stands & \num{1479} & \num{1096} & 3 & 1 & \SI{+1.254}{ns} \\
+    bound & \num{1500} & \num{1100} & 3 (+1) & 1 & $\ge$ \SI{+1.2}{ns} \\
+    \bottomrule
+  \end{tabular}
+  \caption{The \lathirtytwo{} core out of context (Vivado, XC7S25, \SI{98.304}{MHz}), in the order of the builds
+  (the run of 2026-11-29, the run of 2026-11-29, the run of 2026-11-30, the run of 2026-12-06; the last row with the
+  /INT register and the even ring slot, the run of 2026-12-16). The first build started at \SI{-1.06}{ns}; the bound of \SI{+1.5}{ns} was lowered to \SI{+1.2}{ns} at
+  the merge. Per-block synthesis is otherwise retired, the synthesis that counts is that of the whole design
+  (\cref{ch:clone}); this one run is kept for the flip-flop bound.}
+  \label{tab:la32-syn}
+\end{table}
+
+Synthesis (\cref{tab:la32-syn}) was the harder judge. The first build missed timing by \SI{1.06}{ns}; physical
+optimisation, reading the memories and the multiplier through their output registers, a ramp test one clock behind
+its add and three output functions on one adder result bus brought it to \SI{+0.57}{ns}, short of the margin asked.
+The critical path was the adder with its operand multiplexers, not the exp stage that the first design had expected. Work on
+the build stopped there, since a missed bound is first attributed and reported, and a redesign planned before coding
+put operand registers in front of the adder, loaded a clock early, with late sources only where a value is made in the
+clock before: \SI{+1.27}{ns}. The core now stands at \num{1096} flip-flops against a bound of
+\num{1100}.
+
+The instrument writes the registers while the machine runs. A collision bench tested the CPU port that way: it made \num{4800} writes inside a slot, at the clocks where the machine reads the same word, and
+found a fault: a write in the clock of an interrupt test let the clear win and delayed the report by a frame,
+where the reference has the write first. The register file had passed in simulation only by the
+simulator's process order. The rule since: a CPU access counts as made after the machine's register-file access of
+its clock, and a comparator defers a colliding word by one clock. The deferred word meets nothing, because the
+machine never touches one address in two clocks running, provided the CPU port takes no two words in consecutive
+clocks; the \upd's bus cannot produce them (its writes are about 50 clocks apart), and a simulation assertion stops a
+run that does. Writing that port with two statements turned the register file into \num{3072} flip-flops in an early
+build of the joined system (\num{7366} LUT for the core); written as one statement, it is one block RAM again. The bench now runs its \num{5120} mid-slot writes at four PCM answer times: one clock behind the
+request, 22 clocks (the HyperRAM port serving the PCM alone), 37 and 50 clocks for the two words (that port's worst
+case), and in the deadline clocks themselves. With the /INT change of \cref{sec:la32-int}, the replay against the reference passes 19 / 19 cases,
+\num{30530} frames.
+
+\paragraph{The PCM port and no image.} The core asks for its two PCM words in clocks 6 and 8 of a slot and needs them
+by clocks 80 and 81, \SI{753}{ns} and \SI{743}{ns} later. When an answer comes does not change the result: an answer is
+only stored, and the word is decoded in its deadline clock with the control bits as they stand there, which is where
+the reference decodes it. The core never waits for the memory. A missed deadline keeps the last decoded word, zero
+from configuration, so a memory that never answers gives the output of an all-zero image: silence. An all-zero image
+gives silence too, an all-ones image a bounded noise (output words up to $\pm 3426$ in one test script). A run
+beside the collision bench checks all three cases against the reference. So the block never needs a Roland image to run, and
+nothing hangs without one; the PCM data are loaded at run time like every other image (\cref{ch:clone}).
+
+\paragraph{The tables in the design.} The control ROM, the register allocation and the exp and log-sine tables are
+written by the generator into one VHDL package, which is a committed source of the design: no build runs the
+generator, and a short check regenerates the package and requires it to be the committed file byte for byte. The
+tables in it are nukeykt's die reading, held in the design as the chip holds them; the schedule and the control ROM
+around them are ours.
+\src{hdl/la32/README.md 1.1--1.3, 2.1--2.3, 3, 4.2, 4.7, 4.9, 6, 7; the PCM deadline and the no-image cases
+hdl/la32/README.md 1.2, 2.3; the package and check-la32-pkg README 2.2, docs/checks.md line la32; the collision bench
+at four latencies check-hdl-la32-quick (level 2); the tables as chip logic in the bitstream: docs/system.md 7.4;
+credit: la32sched.h transcribes la32.cpp; private: the LA32 block's design records (the first design, the first
+build, the redesign), its brief, the last synthesis log and the replay's 19 / 19 (the baseline run's logs), the review
+before the split and the plan of the split, 10, 11.2.}
+
+\section{The /INT pin rule}
+\label{sec:la32-int}
+
+The clone's first long test with the stock firmware and a commercial song file ended in silence: on the stage-5 board
+the firmware stopped between \SI{50}{s} and \SI{56}{s} into the song, in three runs out of three
+(\cref{ch:validation}). The emulator, fed the same MIDI bytes at their logged times, ran within \SI{0.22}{ms} of the
+board and matched it write for write up to the stop. There the board had silenced a voice for a chord's note-on:
+four ramps sent to zero, the interrupt handler answering three of the arrivals; the fourth arrival was never answered.
+The firmware's note start waits for all four, with interrupts on and no time-out, and so waited for ever.
+
+The scheduled reference, fed every logged \lathirtytwo{} write at its logged clock, showed why. The handler's last write
+cleared the interrupt flag in slot 4, clock 94 of the frame; the fourth ramp's report set it again in slot 5, clock 8.
+Under the rule the clone then had, the line following the flag as it also does in nukeykt's model, /INT was high for
+10 clocks, \SI{102}{ns}. The CPU's external interrupt inputs have a digital noise remover
+\cite[178]{nec-upd78312a-um}; on INTE2 it was measured to sample the pin once per CPU state, 16.4 of these clocks, and
+to take a level at the second equal sample (\cref{ch:cpu}), and the clone's CPU gives INTE0 the same circuit. A pulse of 10
+clocks can make no edge, so the request was never raised, the flag never cleared, and no later report could come
+(\cref{fig:la32-int}). The second run stopped the same way after a high time of 21 clocks. The whole first run had 34
+such pulses under 16 clocks and 69 more under 33; all earlier ones were harmless, because a request from an earlier
+edge was still pending or the main code wrote again. The first one that came while the main code waited without
+writing was fatal.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/la32-int}}
+  \caption{The stage-5 board's first hang (captured 2026-12-06), from the reference replaying the logged writes: a clear by
+  the CPU in slot 4, clock 94 and the next report in slot 5, clock 8 (clocks of \SI{98.304}{MHz}). Under the old rule
+  /INT is high for 10 clocks, less than one sample of INTE0's noise remover; under the new rule it stays high to the
+  next slot start. The sample phase is arbitrary.}
+  \label{fig:la32-int}
+\end{figure}
+
+The CPU side is the documented chip; the \lathirtytwo's pin timing was a definition of our own, never measured (the
+bench items that would have measured it had been dropped as inaudible, and the bench was closed). A real D-550 with
+that pin would hang the same way within minutes of chords, because the firmware's handler answers one report per
+entry and relies on every new report making an edge the CPU sees. The fix is the simplest circuit that gives that
+margin: /INT is a register that takes the flag at every slot start and is raised at once by every clear. It moves no
+report by more than one slot (\SI{1}{\micro\second}), and /INT is never high for less than 83 clocks
+(\SI{845}{ns}, five CPU states) between a clear and the next report. The first statement of the bound said 86
+clocks, the shortest seen on the test bench; the bound comes from the last interrupt test of a slot, in the core's
+clock 12, and was corrected to 83.
+
+The fault was reproduced in simulation: the CPU core and the \lathirtytwo{} core joined in
+simulation at the real clock ratio, running a program shaped like the firmware's handler with 31 arrivals pending, so
+that a clear falls at every distance in front of a test. With the old rule 6 of 8 rounds hung; with the new rule all 8
+were answered, 425 falls of /INT, each taken as an edge. Three earlier versions of that program were wrong, and each
+was found in the bench's own log before the design was judged. On the board the new build played the whole song twice
+from a reboot without a stop. The emulator had never met the case because its interrupt input
+took every rise of the flag as an edge; it was then given the same pin and the CPU's noise remover on its interrupt
+inputs.
+
+Two questions stay open. Why the board did not hang at the song's 28 program changes, where many ramps arrive at once,
+is plausible from the capture (the arrivals there are spread out) but not shown. And whether the chip steps its pin
+by the slot, by the frame or by a time is not known: nukeykt's model has an interrupt flag and no pin, and we
+decided to keep the slot step and not to trace the die for it now.
+\src{docs/la32\_registers.md "Definitions of our own" (/INT step); hdl/la32/README.md 1.2; docs/upd78312/cpu.md 6.9;
+hdl/stage5/README.md 7.4, 9.1a; private: the stage-5 design record of the hang, 1--5, and the project's status record
+(the decision on the /INT pin).}

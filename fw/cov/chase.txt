@@ -1,0 +1,24 @@
+# chase on (key mode Dual), notes through the chase queue; after bend range -12 and +12 with pressure and bender at full: both limits of the bend word (run to 18 s)
+# written by fw/cov/mkscripts.py
+8.000 @build/fw-cov/p0.syx 50
+9.500 F0 41 00 14 12 00 03 1A 0C 00 57 F7
+10.600 90 3C 64
+11.100 80 3C 00
+10.800 90 40 64
+11.300 80 40 00
+11.000 90 43 64
+11.500 80 43 00
+11.200 90 48 64
+11.700 80 48 00
+12.000 90 3C 64
+12.100 D0 7F
+12.200 E0 00 00
+12.400 F0 41 00 14 12 00 03 1B 18 4A F7
+12.500 D0 7E
+12.600 E0 7F 7F
+12.800 D0 00 E0 00 40
+12.900 80 3C 00
+14.200 90 30 64
+14.500 80 30 00
+14.400 90 37 64
+14.700 80 37 00

@@ -1,0 +1,30 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The bench (docs/tools.md "The bench host", "Hardware vs. emulator capture", "Scope / logic analyser";
+% fw/remon/README.md). The state of the bench's last form: all devices on one single-board computer reached over ssh.
+\begin{tikzpicture}
+  % the instrument (left column)
+  \node[chip, minimum width=40mm, minimum height=52mm] (d550) at (0,0) {};
+  \node[font=\small\sffamily, anchor=north] at (d550.north) {D-550 main board};
+  \node[mem, minimum width=30mm] (sock) at (0,1.4) {IC22 socket (EPROM)};
+  \node[mem, minimum width=30mm] (cpu)  at (0,0.4) {CPU µPD78312};
+  \node[mem, minimum width=30mm] (fx)   at (0,-0.6) {LA32, reverb, chorus};
+  \node[mem, minimum width=30mm] (out)  at (0,-1.8) {outputs, MIDI};
+  % the instruments (middle column)
+  \node[chip, minimum width=36mm] (emu)   at (6.2,1.4)  {EPROM emulator\\[-1pt]\scriptsize stock firmware or our monitor};
+  \node[chip, minimum width=36mm] (scope) at (6.2,-0.1) {scope + logic analyser\\[-1pt]\scriptsize 4 analog, 16 digital inputs};
+  \node[chip, minimum width=36mm] (audio) at (6.2,-1.8) {audio interface\\[-1pt]\scriptsize 4 line inputs, MIDI in / out};
+  % host and development machine (right column)
+  \node[chip, minimum width=26mm] (host) at (11.2,-0.1) {bench host\\[-1pt]\scriptsize single-board computer};
+  \node[chip, minimum width=26mm] (dev)  at (11.2,1.9) {development\\[-1pt]machine};
+
+  \draw[ctl] (emu.west) -- node[lbl, above] {image} (sock.east);
+  \draw[ctl] (cpu.east) -- ++(12mm,0) |- ([yshift=1.5mm]scope.west);
+  \draw[ctl] (fx.east) -- ++(12mm,0) |- ([yshift=-1.5mm]scope.west);
+  \node[lbl, align=center] at (3.25,-1.15) {probes, one\\wiring at a time};
+  \draw[sigflow, <->] (out.east) -- node[lbl, above] {L / R, MIDI} (audio.west);
+  \draw[ctl] (emu.east) -| node[lbl, above, pos=0.25] {USB} ([xshift=-4mm]host.north);
+  \draw[ctl] (scope.east) -- node[lbl, above] {USB} (host.west);
+  \draw[ctl] (audio.east) -| node[lbl, below, pos=0.25] {USB} (host.south);
+  \draw[ctl, <->] (dev.south) -- node[lbl, right] {ssh} ([xshift=0mm]host.north -| dev.south);
+\end{tikzpicture}

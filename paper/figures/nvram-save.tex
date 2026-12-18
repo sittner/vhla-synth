@@ -1,0 +1,38 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% One save on the board, t = 0 the firmware's last store into the window. Drawn by hand from the times measured on
+% the board's power cuts with the final program (bitstream 2d3464fd): the stage-5 design record of the power-cut campaign (private), 1
+% ("The record save on the board [M]": cancel 2017; pages 2025-2121, 0.75 ms each; header about 2121; the old slot's
+% pre-programming 2122-2168; its erase proper to about 2238; the signing at about 2238. The entry: mark and body at
+% about 2019, the compare 14.7 ms); the quiet time 2 s: docs/system.md 7.4.2 "The save". 2000-2250 ms to scale.
+\begin{tikzpicture}[x=0.052cm, y=1cm, font=\scriptsize\sffamily]
+  \tikzset{seg/.style={draw, thin, minimum height=5mm, inner sep=0pt, anchor=west},
+           wr/.style={seg, fill=accent!45}, rd/.style={seg, fill=faint!60}, er/.style={seg, fill=accent2!35},
+           tk/.style={font=\scriptsize\ttfamily, anchor=north, inner sep=1pt}}
+  % the quiet time, shortened
+  \draw[thin] (-40,1.2) -- (-12,1.2); \draw[thin, dashed] (-12,1.2) -- (-4,1.2); \draw[thin] (-4,1.2) -- (0,1.2);
+  \node[anchor=south] at (-26,1.25) {last store, then 2\,s quiet};
+  \draw[thick] (-40,1.05) -- (-40,1.35); \node[tk] at (-40,1.0) {0};
+  % the axis, 2000-2250 ms
+  \draw[->, thin] (0,-1.45) -- (255,-1.45) node[anchor=west] {ms};
+  \foreach \t in {0,50,100,150,200,250} { \draw (\t,-1.45) -- (\t,-1.55); \pgfmathtruncatemacro{\l}{2000+\t}\node[tk] at (\t,-1.55) {\l}; }
+  % entry
+  \node[anchor=east] at (-6,0.6) {an entry};
+  \node[rd, minimum width=0.052*18.5cm] at (0,0.6) {};
+  \node[wr, minimum width=0.052*1.5cm] at (18.5,0.6) {};
+  \node[anchor=west] at (22,0.6) {snapshot and the whole compare, then the taken mark and the body (0.2\,ms each)};
+  % record
+  \node[anchor=east] at (-6,-0.6) {a record};
+  \node[rd, minimum width=0.052*17cm] at (0,-0.6) {};
+  \node[wr, minimum width=0.052*1cm] at (17,-0.6) {};
+  \node[wr, minimum width=0.052*96cm] at (25,-0.6) {128 data pages, 0.75\,ms each};
+  \node[wr, minimum width=0.052*1cm] at (121,-0.6) {};
+  \node[er, minimum width=0.052*46cm] at (122,-0.6) {pre-program};
+  \node[er, minimum width=0.052*70cm] at (168,-0.6) {erase proper};
+  \node[wr, minimum width=0.052*1.2cm] at (238,-0.6) {};
+  \draw[<-, thin] (17.5,-0.85) -- ++(0,-0.25) node[anchor=north] {cancel};
+  \draw[<-, thin] (121.5,-0.85) -- ++(0,-0.25) node[anchor=north] {header: the commit};
+  \draw[<-, thin] (238.6,-0.35) -- ++(0,0.3) node[anchor=south] {signing};
+  \draw[decorate, decoration={brace, amplitude=3pt}] (122,-0.25) -- node[above=2pt] {the old slot's erase} (238,-0.25);
+  \draw[decorate, decoration={brace, amplitude=3pt}] (25,-0.25) -- node[above=2pt] {into a clean slot} (121,-0.25);
+\end{tikzpicture}

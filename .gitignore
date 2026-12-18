@@ -1,0 +1,49 @@
+# Copyright (C) 2026 Sascha Ittner
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Large binaries that are never in git (ROM dumps, captures): a check that needs one names it (docs/checks.md,
+# "Inputs outside the public tree")
+/assets
+# your own ROM dumps (docs/checks.md, "Inputs outside the public tree")
+/roms
+/local.mk
+/captures/**/*.bin
+/captures/**/*.sr
+
+
+# build output
+build/
+*.o
+*.wav
+__pycache__/
+
+# the assembler's build products (its tree is built with its own Makefile)
+/asm/asl-current/**/*.o
+/asm/asl-current/**/*.d
+/asm/asl-current/*.rsc
+/asm/asl-current/*.msh
+/asm/asl-current/alink
+/asm/asl-current/asl
+/asm/asl-current/mkdepend
+/asm/asl-current/p2bin
+/asm/asl-current/p2hex
+/asm/asl-current/pbind
+/asm/asl-current/plist
+/asm/asl-current/rescomp
+/asm/asl-current/tex2doc
+/asm/asl-current/tex2html
+/asm/asl-current/doc_*/*.aux
+/asm/asl-current/doc_*/*.daux
+/asm/asl-current/doc_*/*.haux
+/asm/asl-current/doc_*/*.dtoc
+/asm/asl-current/doc_*/*.htoc
+/asm/asl-current/doc_*/*.toc
+/asm/asl-current/doc_*/*.idx
+/asm/asl-current/doc_*/*.ind
+/asm/asl-current/doc_*/*.ilg
+/asm/asl-current/doc_*/*.log
+/asm/asl-current/doc_*/*.out
+/asm/asl-current/doc_*/*.pdf
+/asm/asl-current/doc_*/*.html
+/asm/asl-current/doc_*/*.doc
+*.lst
+*.p

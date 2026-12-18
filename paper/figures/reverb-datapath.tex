@@ -1,0 +1,47 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The reverb chip as a step machine: the blocks of the inferred machine and of the VHDL core.
+% Drawn by hand from docs/mb87126.md "Reference as a step machine" (the first design on paper, 3. Registers and widths) and
+% hdl/mb87126/README.md 1.1, 4.2-4.5. The blocks are our inference from the buses, not a die reading.
+\begin{tikzpicture}[x=1mm, y=1mm, every node/.append style={minimum width=21mm}]
+  % control (top row)
+  \node[chip] (port) at (0, 30) {word port\\[-1pt]\scriptsize from IC28};
+  \node[mem]  (cw)   at (30, 30) {coefficient / address\\[-1pt]\scriptsize 128 $\times$ (14 + 14)};
+  \node[chip] (cnt)  at (60, 30) {step counter $s$\\[-1pt]\scriptsize frame counter $n$};
+  \node[mem]  (rom)  at (96, 30) {control ROM\\[-1pt]\scriptsize 128 rows};
+  \node[chip] (add)  at (0, 12) {$(a + n) \bmod 2^{14}$};
+  % data path (middle row)
+  \node[mem]  (dram) at (0, 0) {DRAM 16\,K $\times$ 24\\[-1pt]\scriptsize IC1--6};
+  \node[chip] (bus)  at (31, 0) {data bus\\[-1pt]\scriptsize DR23--DR0};
+  \node[chip] (opr)  at (59, 0) {6 operand\\[-1pt]registers};
+  \node[chip] (mul)  at (87, 0) {multiplier\\[-1pt]\scriptsize $x \cdot m \cdot 4^{e}$, shift};
+  \node[chip] (adr)  at (115, 0) {adder\\[-1pt]\scriptsize carry-in: $q < 0$};
+  \node[chip] (acc)  at (143, 0) {5 accu-\\[-1pt]mulators};
+  \node[chip] (sat)  at (171, 0) {saturator\\[-1pt]\scriptsize $\pm 2^{23}$};
+  % outside the chip (bottom row)
+  \node[analog] (ext) at (24, -28) {\lathirtytwo{} words,\\[-1pt]chorus output};
+  \node[chip]   (dc)  at (171, -28) {DAC bus\\[-1pt]register};
+  \node[analog] (out) at (143, -28) {PCM54 + IC11,\\[-1pt]chorus input};
+
+  \draw[ctl] (port) -- (cw);
+  \draw[ctl] (cnt) -- (cw);
+  \draw[ctl] (cnt) -- (rom);
+  \draw[ctl] (cw.south) |- node[lbl, above, pos=0.75] {$a$} (add.east);
+  \draw[ctl] (cnt.south) ++(0,0) |- (add.north east);
+  \draw[ctl] (cw.south east) -- node[lbl, right, pos=0.45] {$e$, $m$} (mul.north west);
+  \draw[ctl, dashed] (rom.east) -| node[lbl, above, pos=0.25] {selects, enables (one row per step)} (acc.north);
+  \draw[ctl] (add) -- (dram);
+  \draw[sigflow, <->] (dram) -- (bus);
+  \draw[sigflow] (ext.north) -- node[lbl, left] {refresh slots} (ext.north |- bus.south);
+  \draw[sigflow] (bus) -- (opr);
+  \draw[sigflow] (opr) -- (mul);
+  \draw[sigflow] (mul) -- (adr);
+  \draw[sigflow] (adr) -- (acc);
+  \draw[sigflow] (acc) -- (sat);
+  \draw[sigflow] (sat) -- (dc);
+  \draw[sigflow] (dc) -- (out);
+  \draw[sigflow] (opr.south) |- ++(0,-6) -| node[lbl, below, pos=0.25] {plain term} (adr.south);
+  \draw[sigflow] (sat.south west) ++(2,0) |- ++(0,-10) node[lbl, below, pos=0.5] {} -| ([xshift=5mm]bus.south);
+  \node[lbl] at (100, -18.5) {store: to memory, the DAC bus, or an operand register};
+  \draw[sigflow] (sat.north) |- ++(0,8) -| node[lbl, above, pos=0.25] {held sums as operands} (mul.north);
+\end{tikzpicture}

@@ -1,0 +1,7 @@
+# Copyright (C) 2026 Sascha Ittner
+# SPDX-License-Identifier: GPL-3.0-or-later
+# latexmk settings for the paper (make paper)
+$pdf_mode = 4;            # LuaLaTeX
+$out_dir = '../build/paper';
+$lualatex = 'lualatex -interaction=nonstopmode -halt-on-error -file-line-error %O %S';
+$bibtex_use = 2;          # biber, and remove its files on clean

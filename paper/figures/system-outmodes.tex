@@ -1,0 +1,72 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+% The four output modes of the D-550 as routings: the two tones' dry sound and chorus into the reverb chip's left and
+% right dry sums, the reverb's input and output, the two outputs. Drawn by hand from docs/firmware.md "Every
+% parameter, from its byte to the words" (the tables "The dry levels and the chorus return by key mode and output
+% mode" and "The reverb's input and output by output mode"); docs/mb87126.md "Output stage" for the sums.
+% Gains are shown only as relative factors (1, 1/2), never as the firmware's coefficient values.
+% Usage: \input inside a figure; defines \sysoutmode{TITLE}{EDGES} and draws the four modes in a 2 x 2 grid.
+\newcommand{\sysoutmode}[2]{%
+\begin{tikzpicture}[x=1cm, y=1cm, font=\scriptsize\sffamily,
+    tone/.style={mem, minimum width=11mm, minimum height=6mm},
+    cho/.style={draw, thin, minimum width=7mm, minimum height=4.5mm, inner sep=1pt, fill=white},
+    sum/.style={draw, circle, inner sep=0.5pt, minimum size=4mm},
+    rv/.style={chip, minimum width=12mm, minimum height=9mm},
+    w/.style={-{Stealth[length=1.4mm]}, accent, thick},
+    c/.style={-{Stealth[length=1.4mm]}, accent!60, densely dashed},
+    g/.style={font=\tiny\sffamily, inner sep=0.5pt, fill=white}]
+  \node[tone] (u) at (0, 1.6) {upper};
+  \node[tone] (l) at (0, 0) {lower};
+  \node[cho] (cu) at (1.35, 2.25) {ch};
+  \node[cho] (cl) at (1.35, -0.65) {ch};
+  \node[sum] (dr) at (2.7, 1.6) {$+$};
+  \node[sum] (dl) at (2.7, 0) {$+$};
+  \node[rv] (rv) at (4.1, 0.8) {reverb};
+  \node[sum] (or) at (5.5, 1.6) {$+$};
+  \node[sum] (ol) at (5.5, 0) {$+$};
+  \node[anchor=west, align=left] at (5.8, 1.6) {UPPER\\(R)};
+  \node[anchor=west, align=left] at (5.8, 0) {LOWER\\(L)};
+  \draw[w] (dr) -- (or);
+  \draw[w] (dl) -- (ol);
+  \draw[c] (u) |- (cu);
+  \draw[c] (l) |- (cl);
+  #2
+  \node[anchor=north west, font=\footnotesize\sffamily\bfseries] at (-0.6, 2.85) {#1};
+\end{tikzpicture}}%
+\begin{tabular}{@{}c@{\hspace{6mm}}c@{}}
+\sysoutmode{mode 1}{%
+  \draw[w] (u) -- node[g, pos=0.4] {$\tfrac12$} (dr);
+  \draw[w] (u) -- node[g, pos=0.25] {$\tfrac12$} (dl);
+  \draw[w] (l) -- node[g, pos=0.25] {$\tfrac12$} (dr);
+  \draw[w] (l) -- node[g, pos=0.4] {$\tfrac12$} (dl);
+  \draw[c] (cu) -| (dr); \draw[c] (cu.east) -- (dl);
+  \draw[c] (cl) -| (dl); \draw[c] (cl.east) -- (dr);
+  \draw[w] (dr) -- node[g] {$\tfrac12$} (rv);
+  \draw[w] (dl) -- node[g] {$\tfrac12$} (rv);
+  \draw[w] (rv) -- node[g] {1} (or); \draw[w] (rv) -- node[g] {1} (ol);}
+&
+\sysoutmode{mode 2}{%
+  \draw[w] (u) -- node[g, pos=0.4] {1} (dr);
+  \draw[w] (l) -- node[g, pos=0.4] {1} (dl);
+  \draw[c] (cu) -| (dr);
+  \draw[c] (cl) -| (dl);
+  \draw[w] (dr) -- node[g] {$\tfrac12$} (rv);
+  \draw[w] (dl) -- node[g] {$\tfrac12$} (rv);
+  \draw[w] (rv) -- node[g] {1} (or); \draw[w] (rv) -- node[g] {1} (ol);}
+\\[3mm]
+\sysoutmode{mode 3}{%
+  \draw[w] (u) -- node[g, pos=0.4] {1} (dr);
+  \draw[w] (l) -- node[g, pos=0.4] {1} (dl);
+  \draw[c] (cu) -| (dr);
+  \draw[c] (cl) -| (dl);
+  \draw[w] (dr) -- node[g] {1} (rv);
+  \draw[w] (rv.east) -| node[g, pos=0.3, below=1pt] {$\tfrac12 + \tfrac12$} (or);}
+&
+\sysoutmode{mode 4}{%
+  \draw[w] (u) -- node[g, pos=0.4] {1} (dr);
+  \draw[w] (l) -- node[g, pos=0.4] {1} (dl);
+  \draw[c] (cu) -| (dr);
+  \draw[c] (cl) -| (dl);
+  \draw[w] (dl) -- node[g] {1} (rv);
+  \draw[w] (rv.east) -| node[g, pos=0.3, above=1pt] {$\tfrac12 + \tfrac12$} (ol);}
+\end{tabular}

@@ -1,0 +1,74 @@
+<!-- Copyright (C) 2026 Sascha Ittner -->
+<!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
+# A Roland D-550 in an FPGA
+
+The D-550's digital part rebuilt in VHDL from the chips' behaviour, measured on a real instrument: the LA32 sound
+generator, the reverb and chorus chips, the gate array and the bus, the boot path, the flash CPU that keeps the
+battery RAM, the audio output; and the research behind it.
+
+- `hdl/`: the chips and the glue (`la32`, `mb87126`, `mb87137`, `d550`, `hyperram`, `audio_out`, `vol_pot`), the
+  boot path (`boot`), the flash CPU (`flash_cpu`), the stages up to the instrument (`stage5`).
+- `model/emu/`: the emulator's board and chips (the CPU is the µPD78312 repository's); `model/sys/`: the emulator
+  joined with the flash CPU's host build; `model/tools/`: the chips' models and the measurement tools.
+- `fw/boot/` (the boot ROM: the only program of ours in the bitstream), `fw/flash/` (the flash CPU's program),
+  `fw/ann/` and `fw/patches/` (the firmware as an annotation over your own images, and patches against it),
+  `fw/cov/` (the emulator's coverage run scripts).
+- `docs/`: the research documents; `paper/`: the research document; `docs/checks.md`: the checks.
+- `vhdl78312/`: the CPU repository, a submodule: the µPD78312 core, its emulator CPU, the Python machine, the CPU's
+  tests and the chip's measurements; ASL (our fork, with the 78K/3 fixes) is its submodule `vhdl78312/asm/asl-current`.
+  Nothing of it is copied here: the Makefile and the programs reach it through that folder (`CPU` in the Makefile,
+  `model/tools/cpuroot.py` for the programs), and a document that names a CPU file writes the folder in front.
+  NEORV32 and Nuked-MT32 come from upstream (submodules).
+
+## The CPU repository and the D-550
+
+The CPU repository is a generic µPD78312 core: beside its README's note on where it started, it names no instrument.
+The board it calls "the test board" (`vhdl78312/docs/upd78312/test-board.md`) is the D-550's main board, and its
+chip is the D-550's µPD78312G-022. What the CPU's documents once argued from the D-550's firmware and board, the
+monitor's procedure on the instrument, and how this repository uses the core's additions (the internal ROM's second
+port, the wait input) are in `docs/cpu-d550.md`. The system emulator the CPU repository's tools ask for (`SYS_EMU`)
+is this repository's `build/d550emu`; the Makefile sets it. The CPU's gates read the mask ROM image under the
+generic name of the input `irom` (`docs/checks.md`); some tools here still read the same dump under its D-550 name
+(a link of one name to the other is enough).
+
+## What is not in it, and why
+
+Roland's ROM images (the firmware EPROM, the CPU's mask ROM, the PCM ROMs), the firmware as source and the factory
+data are Roland's: they are not here, and no bitstream contains them. The tools read them from your own instrument's
+dumps and stop with a message where an image is needed. The manufacturers' documents are not here either; our
+documents cite them by title and page. The raw bench captures are not in git.
+
+## What to bring
+
+GNU make, Python 3 (3.11 or later; NumPy for the models), a C++17 compiler (g++), GHDL with its mcode and GCC back
+ends (`ghdl`, `ghdl-gcc`), a RISC-V GCC for the flash CPU's program (`riscv64-unknown-elf-gcc`), LuaLaTeX with
+latexmk and biber for the paper, AMD Vivado for the bitstream. Your own dumps go where `model/tools/need.py`'s table
+`INPUTS` puts them (the table in `docs/checks.md`, "Inputs outside the public tree": the EPROM and the mask ROM,
+the PCM ROMs, the factory patch bank) and the stored bench captures. A third input, for the CPU's quick
+tier `check-hdl-cpu-quick` and the emulator's cycle checks: the chip's function-test data in `build/itest` (the
+packed instruction tests `batches.json` and the chip's results `res_dev.json`, made by running the CPU repository's
+instruction tests on a real µPD78312 through its monitor: `vhdl78312/fw/itest/README.md`, and the CPU repository's
+README, "What to bring"). Without them the checks that need them end with `SKIP <target>: needs ...`, which names
+the place. Your inputs and `build/` stay in this folder, also for the CPU repository's programs run from here.
+
+## First commands
+
+    git submodule update --init           # the CPU repository, NEORV32, Nuked-MT32
+    git -C vhdl78312 submodule update --init   # ASL, our fork, in the CPU repository
+    cp vhdl78312/asm/asl-current/Makefile.def.tmpl vhdl78312/asm/asl-current/Makefile.def   # ASL's build settings
+    make -C vhdl78312/asm/asl-current asl p2bin   # the patched assembler, once (about a minute)
+    make check-hdl-ga-keys                # a chip block's bench (the gate array's key returns)
+    make check-fw-ann-images              # with your images: the annotated source and the patches regenerate
+    make check-level2                     # every level-2 line; a line whose input is missing says NOT RUN
+
+## Licence
+
+Copyright (C) 2026 Sascha Ittner. The code and the data of this repository are under the GNU General Public License,
+version 3 or any later version (`LICENSE`); the documents (`docs/`, the README files, the research document in `paper/`)
+are under Creative Commons Attribution-ShareAlike 4.0 (`LICENSES/CC-BY-SA-4.0.txt`). The LA32 files that come
+from Nuked-MT32 or are transcribed from it are under GPL-2.0-or-later; the flash CPU is NEORV32's, under BSD-3-Clause, whose notice goes
+with every bitstream; `NOTICE.md` lists each third-party part, its licence and what we changed, and `REUSE.toml` the
+files that carry no header of their own. Not in this repository: Roland's ROM images (firmware, mask ROM, PCM), the
+firmware as source and factory data, because they are Roland's: the tools read them from the user's own instrument
+and stop with a message where an image is needed; and the manufacturers' documents, which our documents cite by
+title and page.

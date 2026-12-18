@@ -1,0 +1,298 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{The emulator as reference model}
+\label{ch:emulator}
+
+Before any chip was measured, the firmware ran. The emulator \texttt{d550emu} executes the D-550's own mask ROM and
+EPROM on a model of the board and logs everything the code does to the chips: every \lathirtytwo{} register write,
+every word to the effect ports, every byte to the display and to MIDI out. It was written first from the vendor's
+manuals and from others' published work, then corrected chip by chip as the bench measured each one, and it served
+three purposes in turn: an instrument for reading the firmware, a summary of what had been measured, and the judge
+that the FPGA clone was held against. This chapter tells how it was built, how far it can be trusted, and where it
+still differs from the instrument and from the clone.
+\src{docs/firmware.md "Emulator", "Reproducibility"; docs/tools.md "The firmware against another gate array";
+docs/emu-clone-differences.md; docs/system.md 8.2; private: the briefs of the emulator's defaults, the string exit and
+the effect chips' serial line.}
+
+\section{Built on others' work}
+\label{sec:emu-built}
+
+Two pieces of published work made a first version possible within a day. MAME \cite{mame} has a disassembler for
+NEC's 78K/3 family, to which the \upd{} belongs, and Nuked-MT32 \cite{nuked-mt32} has a model of the \lathirtytwo{} derived from the
+die. MAME's 78K/3 \emph{CPU device}, however, is a stub: its execution loop loads the reset vector and stops, with a
+note that the core is still to be written \cite{mame-upd78k}. The emulator's CPU is therefore our own. Every
+instruction is decoded by MAME's disassembler, linked in unchanged apart from the fixes below; our decoder parses its
+text into operands, so that instruction lengths and operand fields are MAME's by construction; and the execution
+follows the operation of each instruction as transcribed from NEC's data sheet and user manual
+\cite{nec-upd7831x-ds,nec-upd78312a-um}. The \lathirtytwo{} is Nuked-MT32's \texttt{la32.cpp}, adapted to the D-550
+board; \cref{tab:la32-diff} in \cref{ch:la32} lists every change to it. The board around them (memory map, bank
+window, the gate array's ports, the display, the panel matrix) was written from the service notes and the firmware's
+own accesses; the order of the banks behind the window follows MAME's D-50 driver.
+
+The first runs show the order in which the pieces came together. The firmware booted through the mask ROM into
+its main loop, with 458 interrupts and about \num{170000} \lathirtytwo{} writes in ten million instructions. With
+timers, the reverb and display handshakes and a display model, it reached the play screen; with the \lathirtytwo{}
+model and a corrected bank map, a factory patch sent by MIDI, 1-1 \enquote{Fantasia}, played. A monitor EPROM of our own that dumps the mask
+ROM (\cref{sec:monitor}) was also run in the emulator, where it returned the mask ROM it had been given.
+
+MAME's disassembler needed four fixes (\cref{tab:emu-mame}). One was a type error found when it was built on its own;
+one came from reading the firmware; two came from the chip. The CPU's function tests, \num{3710} generated
+instructions run on the real \upd{} through the monitor with their registers, flags and memory dumped, first agreed
+with the emulator in \num{3594} cases. Six findings came out of the differences: the two decoder faults, three faults
+of our own execution (shifts by zero change no flag; MULUW writes its first operand before AX; PUSHU and POPU take the
+PSW in place of RP5), and one the emulator leaves out (the 01-prefixed forms that address FEH / FFH read a prefetched
+byte, not the PSW); after the fixes \num{3677} agreed. Later chip
+measurements corrected more of our reading of the manual, each in the emulator and in the functional VHDL core of the time at once: BRK
+takes its vector from 003EH whatever the table position flag says, and the plain \upd{} decodes the opcodes
+\texttt{09~80}--\texttt{97} differently from the \upd{}A (both forms are selectable, the plain chip's by default).
+All four fixes in \cref{tab:emu-mame} are still absent from MAME's current source; they are published on a branch of
+our fork of MAME, from which they are offered upstream.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.52\linewidth}p{0.44\linewidth}@{}}
+    \toprule
+    change against MAME's \texttt{upd78k3d.cpp} & found by \\
+    \midrule
+    MOVW \texttt{!addr16,rp} / \texttt{rp,!addr16}: the register printed by name, where an integer was
+      passed to \texttt{\%s} & the standalone build (it crashed with \texttt{printf}; MAME's own formatter printed a number) \\
+    branch opcodes 86H / 87H are BP / BN, not BN / BP & the firmware's loops; in every other pair the odd
+      opcode tests the flag set, and the ASL assembler agrees \\
+    \texttt{05~C9} is DECW SP: bit 0 selects, not bit 4 & the chip's function tests \\
+    \texttt{08~80}--\texttt{87} / \texttt{90}--\texttt{97} are SET1 / CLR1 of a saddr bit, as for an sfr; BF /
+      BT are A0H--B7H & the chip's function tests \\
+    \bottomrule
+  \end{tabular}
+  \caption{Every change of the emulator's decoder against MAME's 78K/3 disassembler (BSD-3-Clause, by AJR), from a diff of
+  the vendored file against its first import and of the four places against MAME's current source.}
+  \label{tab:emu-mame}
+\end{table}
+
+\Cref{fig:emu-blocks} shows the emulator as it stands. The \lathirtytwo{} model sets the pace: it computes one slot at
+a time, and after each slot the CPU runs until it has caught up, \num{46.875} CPU states per \SI{32}{kHz} sample. The
+reverb and chorus chips are no longer behavioural models but our own chip models, the same ones the clone's blocks
+are judged against (\cref{sec:reverb-machine,sec:chorus-rom}).
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/emulator-blocks}}
+  \caption{The emulator \texttt{d550emu} as built: MAME's decoder and Nuked-MT32's \lathirtytwo{} (adapted) inside our
+  CPU, board and effect-chip models. Inputs and logs are those of its command line.}
+  \label{fig:emu-blocks}
+\end{figure}
+\src{model/emu/decode.h, decode.cpp, cpu78k3.cpp (heads); model/tools/dasm78k3/README.md; a diff of
+model/tools/dasm78k3/mame against its first import and against MAME master src/devices/cpu/upd78k/upd78k3d.cpp,
+upd78k3.cpp (read 2026-12-07); docs/firmware.md "Emulator"; the forks' branch upd78k3-disasm-fixes (private: the
+plan of the split, 6).}
+
+\section{Reproducibility}
+\label{sec:emu-repro}
+
+An emulator used as a reference must give the same output for the same input, or no difference it shows can be
+trusted. The first renders did not: the first notes of two runs of the same script differed slightly. The cause was
+in the \lathirtytwo{} model, which left its phase and ramp memory uninitialised; once it was cleared, renders became
+bit-identical from run to run, and a memory checker found nothing else uninitialised.
+
+Reproducibility was then kept as a rule rather than a property. When a default changed, the old behaviour stayed
+reachable as an option, so that a comparison made before could be made again: the CPU's fast timing and the
+\lathirtytwo's wider output sum, which had been readings of the bench, and also the behavioural reverb and chorus
+fitted to audio, which had never been the chips'. Only the frame-based reverb core that was the default between them
+no longer makes sound; it is kept as the reference against which a check holds the step machine word for word. Two
+uses depend on this. Until its freeze, the firmware's commented source was tested by assembling it with padding
+inserted at chosen places and running both builds through the same scripts (\cref{sec:fw-source}): every
+\lathirtytwo{}, display, MIDI and effect log had to be equal, which only means something if an unpadded run equals
+itself. And an emulator change can be shown to change nothing it should not: modelling the CPU's reception errors,
+for instance, left the coverage runs of the time, none of which has an overrun, byte for byte unchanged.
+\src{docs/firmware.md "Reproducibility", the defaults table, "Reception errors"; model/emu/d550.cpp (the options
+--reverb-behavioural, --chorus-float, --reverb-check, --fast); docs/checks.md "Retired" (check-fw-shift).}
+
+\section{Cycle mode and its fit to the chip}
+\label{sec:emu-cycle}
+
+At first the emulator timed each instruction by the manual's table: a state count per instruction form, plus the
+fetch and data accesses by the manual's formula. This \emph{fast mode} is an estimate, since the table describes neither
+the prefetch queue nor the order in which fetches and data cycles share the bus. When the bus captures of
+\cref{ch:cpu} became available, a second timing was built: the \emph{cycle mode} turns each executed instruction into
+a micro-program with its real addresses and data and runs it state by state through a model of the bus unit and the
+queue. It was fitted to the captures: at first \num{314} of \num{380} whole captures agreed in every cycle, together
+with all \num{1680} instruction forms timed on the chip through the monitor, each within half a state (the
+manual's table reached \num{1343} of them); after a bench round aimed at the remaining cases and the corrections that followed, \num{716} of
+\num{784}. The \num{68} traces that still differ are kept as a list with their counts, and the check passes only when
+exactly those differ, by exactly those counts. Classes of timing that no capture covered are counted by the emulator and listed at the end of every run.
+
+The fit was good enough to be mistaken for an understanding. The cycle model's vocabulary (instructions that take no
+time, a bus unit that looks ahead, an execution unit that runs several steps in one state) described the measured
+timing, not a machine, and a hardware design ported from it had to be withdrawn (\cref{sec:wrong}). The CPU's
+machine was then derived on paper and tested directly against the chip (\cref{ch:cpu}). The cycle mode stayed in the
+emulator, as what it is: a summary of the measurements, accurate where they reach.
+
+What the cycle mode's agreement means has to be said plainly: very little about the chip. A model with enough free
+terms can be made to match any set of measurements, and this one was made to; its counts show how far the fitting
+went, not that the model is right. Where it is run on code that no capture covered, the stock firmware, it differs
+from the instrument by a percent or a few, and that difference has no cause the model could name: it is where the
+fitted vocabulary runs out, which is why it is listed as open rather than explained
+(\cref{sec:emu-diff}). The claim of a logic- and cycle-exact CPU rests elsewhere: on the machine of \cref{ch:cpu},
+built from the manual's documented blocks and judged state by state against the chip's captures, and on the core
+built from it. Against that machine the emulator is not a reference; it is a tool for running the firmware.
+
+The timing still mattered for listening. A patch whose two tones play the same partials, \enquote{Doppler Organ} (4-2 of Roland's library bank PN-D50-05), sounded wrong in the
+fast mode, with lines \SIrange{7}{9}{dB} off, because the second tone started a few milliseconds late and the two met
+at another phase; in the cycle mode every strong line agreed with the instrument's recording within about
+\SI{1}{dB}. That decided it: the cycle mode became the default.
+
+\src{docs/firmware.md "Emulator" (CPU timing, --fast); docs/system.md 3.5, 7.3.5; docs/la32\_registers.md
+"Resonance constants and Doppler Organ against the stored audio takes", step 3; hdl/upd78312/tools/cmp\_bus\_known.txt
+(the 68 known traces: 716 / 784); docs/emu-clone-differences.md C16; private: the project's logbook (314 / 380;
+"State-level CPU VHDL withdrawn"), the brief of the emulator's defaults.}
+
+\section{The board model}
+\label{sec:emu-board}
+
+Of the board, the emulator first knew only what the firmware asks of it. The gate array IC28, which carries the
+reverb chip's serial port and the display's send, was modelled as a guess that let the firmware run: a status byte
+that reads busy for a set time after each write, a fixed answer time, a fixed time per display byte. The guess was
+good enough for the firmware to boot and play. A bench round measured the
+gate array as the CPU sees it, through small programs run by the monitor: \num{32} logs of reads, writes and request
+flags. The guessed model reproduced none of them.
+
+The board model that replaced it was written as the simplest circuit that gives every log
+(\cref{ch:gatearray}): two report latches with an interrupt line to the CPU, one report returned and cleared per read
+of the status port, a new edge for the next; a write that clears the status bits but not the line; a parity check
+that refuses and drops a wrong word; the answer at the next frame start plus \SI{25.5}{\micro\second}; the display
+send at \SI{23}{\micro\second} plus \SI{62.5}{\micro\second} per byte up to the last buffer address written; the empty
+card slot reading F8H. It reproduces \num{32} of \num{32} logs, and it became the specification of the clone's gate
+array block, whose second gate replays the same \num{32} cases.
+
+The effect chips followed the same course from behaviour to chip. Their first models were fitted to audio; they were
+replaced by models of the chips' own programs, the reverb chip's step machine and the chorus chip's ROM interpreter,
+which are the references of the clone's blocks word for word (\cref{ch:reverb,ch:chorus}).
+\src{docs/system.md 4.1, 7.6, 7.7; docs/tools.md "The firmware against another gate array"; docs/firmware.md defaults
+table; private: the brief of the board model (Goal, Result: 32 / 32, the old model 0 / 32).}
+
+\section{The emulator as an instrument}
+\label{sec:emu-instrument}
+
+Most of what is known about the firmware (\cref{ch:firmware}) was read with the emulator's help. Its logs are
+designed for questions about code: a memory watch lists every data access of the CPU to a range of addresses with the
+instruction that made it; a call statistic keeps a shadow call stack and gives, per routine, the number of calls,
+the stack it needs and its time; a mark gives the distance in time between executions of one instruction, such as one
+pass of the main loop; a coverage log lists every executed instruction and every transfer the code does not spell
+out. The coverage of 42 scripted runs checks the statically traced source in both directions: every executed address
+must be an instruction start of the source, and every computed transfer the emulator saw must be in the trace. The
+trace itself needs no entry point from the emulator; the file for such entries is empty.
+
+The emulator also runs the firmware against hardware that does not exist. Options make the reverb port refuse chosen
+words, the chorus chip stay busy, writes to the tone RAM or the card fail, or the gate array answer at another time;
+the firmware's error messages for the effect chips and its handling of a refused reverb word (\cref{ch:firmware})
+were read this way. The bench's own programs were rehearsed the same way: the monitor runs in the emulator behind the
+same host tool, so a bench round's test lists and its tools were tried before the instrument was touched.
+
+Two later uses made the emulator a judge. On the clone's board, the firmware runs on the FPGA with a debug stream
+that carries every write the design makes; the emulator is fed the same MIDI bytes at the same crystal cycles, with
+the clone's inputs where the two would otherwise differ (the A/D converter's two battery channels at 99H, as the
+clone ties them, where the emulator's default is 0; the empty card the clone mounts at power-on), and the two are
+compared exactly on what does not depend on CPU timing: MIDI out, the tone RAM writes as a sequence, the
+power-on set-up, and at quiet points the display, the LEDs, every \lathirtytwo{} register but the time-sampled ones,
+the reverb's \num{128} steps and the chorus's registers. Timing-dependent sequences are printed, not judged, since the
+cycle mode is only within a few percent of the chip; on the passing build they differed by at most
+\SI{2.5}{\percent} (the port P0's changes by \SI{6.7}{\percent}). The audio is judged against our chip references, not the emulator (\cref{ch:validation}). The same
+comparison located the clone's first hang: fed the board's logged MIDI bytes, the emulator ran within
+\SI{0.22}{ms} of the board and matched it write for write up to the point where the board stopped
+(\cref{sec:la32-int}).
+
+The emulator starts at the CPU's reset with the images in place. It has neither the clone's boot phase nor the
+flash CPU that keeps the battery RAM and the cards (\cref{ch:clone}), and no volume control. For what needs them, a
+second build joins the emulator, unchanged, with the flash CPU's program compiled for the host: it runs the whole
+instrument as the clone does, card commands included, and the patched firmware of \cref{ch:firmware} is tested on
+it.
+
+The other use prepared the comparison with the real instrument. Before the A/B recordings, the analysis was proved
+offline on fake takes, with the emulator standing in for both units: two renders of the same script started a fraction
+of a second apart, the clone's channels at other gains, noise at the measured floors. On three such takes the
+analysis found nothing where nothing was planted, among \num{48353} spectral lines, and found exactly the planted
+\SI{-2}{dB} line and \SI{3}{cent} detuning where they were.
+\src{docs/firmware.md "Emulator" (memory watch, call statistics, gate array options, memory card); docs/firmware.md
+Tools (fwcov.py, fwtrace.py entries); docs/tools.md "The firmware against another gate array", "Gate array and LA32
+bench round" (gabench.py emu, remon.py --emu); docs/system.md 8.2; docs/emu-clone-differences.md 0;
+hdl/stage5/tools/s5ref.py (AN\_D550, --card); hdl/stage5/README.md (the A/D converter's inputs); Makefile and
+model/sys/d550sys.cpp (build/d550sys); fw/patches/README.md "Tests"; private: the stage-5 design record of the hang,
+the review before the split (the board's top level), the record of the A/B of 2026-12-07 ("The offline proof").}
+
+\section{Where emulator, instrument and clone differ}
+\label{sec:emu-diff}
+
+Once the clone ran, every behaviour of the emulator was compared with the clone's documents, row by row, and each
+difference was put into one of four classes (\cref{tab:emu-diff}): a deliberate choice of the clone; a real
+disagreement, decided by whichever side has the chip's evidence; a place where the emulator has chip evidence the
+clone lacks; and no difference at all. The survey covered the gate array and board, the \lathirtytwo, the CPU and its
+peripherals, both effect chips and the audio output.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.2\linewidth}p{0.48\linewidth}p{0.25\linewidth}@{}}
+    \toprule
+    class & examples & state \\
+    \midrule
+    real disagreement, the chip decides & string instructions not interruptible; serial transmit timing; the chorus
+      chip's take of a written word; the default reverb model; the \lathirtytwo's /INT and the CPU's input noise
+      remover; port reads of input pins & emulator corrected \\
+     & the complement check of the protected registers; interrupt flags read one instruction late; the cycle mode's
+      \SIrange{1}{4}{\percent} & open \\
+    emulator has the chip's evidence & the interrupt priority scan (the clone builds only its two-state phase); macro
+      service and context switching & clone: not built \\
+    deliberate clone choice & HyperRAM wait states; the panel's shift register; undefined opcodes as NOPs; the boot
+      and reset sequence; the battery RAM kept in flash; the empty card mounted at power-on; the volume control; the
+      audio interpolator; a fixed frame offset of the reverb words; two chorus writes before one take & kept \\
+    no difference & the reverb port's answer time; display content; the card status; the received MIDI bytes;
+      the \lathirtytwo's status byte and output saturation; the plain \upd's \texttt{09~80}--\texttt{97}; the A/D
+      converter (with the clone's inputs); the output high pass; the gate array's interrupt release (a definition of
+      ours in both) & -- \\
+    \bottomrule
+  \end{tabular}
+  \caption{The emulator against the clone, by class (selection; the survey has 53 rows). \enquote{The chip decides}
+  means that one side had the chip's evidence (a capture, a bench record or the manual) and the other followed it.}
+  \label{tab:emu-diff}
+\end{table}
+
+The first class is where the emulator was wrong, and in most corrected cases a stored capture or record of the chip
+decided, not the clone's design. The emulator ran a string instruction to completion, while the chip leaves after a
+complete element when a request is pending and restarts the string on return; bus captures of two bench sets showed
+the exit cycle by cycle, and the corrected emulator now reproduces them, with the old behaviour kept as
+the fault its check must catch. Its serial transmitter moved a byte to the shifter at once; the chip's records of the
+first start bit and the transmit flag against the baud-rate generator's write, \num{48} of \num{48}, now hold in the
+emulator. The chorus took every written word at once; the write-timing records of all \num{63} registers, \num{27915}
+writes, showed a take rule tied to the chip's coefficient fetches, which the emulator now applies. The reverb was a
+frame-based core with one fix; the chip's DRAM and DAC captures had been reproduced only by the step machine, which is
+now the emulator's only reverb. The CPU's interrupt inputs, with their noise remover, came from the CPU's INTE2
+captures. Three corrections rest on no capture. The port reads follow the manual's port rule and the schematic. The
+\lathirtytwo's /INT, stepped at slot starts, is the clone's own definition, taken over so that the emulator meets the
+case whose absence had hidden the clone's hang (\cref{sec:la32-int}). And the gate array's interrupt line behind a
+read of its status port is a definition of ours, because what the original does there was never measured and can no
+longer be: every such read holds the line high for \num{32} crystal cycles, longer than the CPU's input takes for
+noise (three system clocks, \num{24} crystal cycles \cite{nec-upd78312a-um}), so that a report arriving just behind
+the read still gives a new edge; the clone and the emulator have the same rule.
+
+The emulator is not the chip's equal either. Its timing is a fit, within \SIrange{1}{4}{\percent}; it does not yet
+check the complement byte of the protected-register writes, which the clone's core does after the manual; and a flag
+set by a peripheral inside an instruction is seen by a read of its register only from the next instruction on, a
+difference that the serial check makes visible (\num{33} of \num{48} polls agree) but that the firmware, which takes
+that flag by interrupt, never meets. In the other direction the emulator models the CPU's interrupt priority scan,
+measured on the chip, of which the clone builds only the two-state phase; there the emulator is the closer of the two.
+
+Some differences are kept on purpose and are not reached by the firmware. The clone's chorus chip holds one pending
+write: of two writes committed before one take, the later wins, where the emulator writes both. Neither was measured
+on the chip, and the firmware's writes are about \SI{13}{\micro\second} apart, longer than any run of coefficient
+fetches, so it never meets the case.
+
+The emulator is therefore neither the instrument nor the clone. It runs the instrument's firmware on models that are
+right where they have been measured, and it says where they have not: the cycle mode counts the unmeasured timing
+classes of every run, and the survey lists every remaining difference with its evidence. That made it useful as a
+judge in the clone's work, and the instrument itself remains the final judge (\cref{ch:validation}).
+\src{docs/emu-clone-differences.md (classes; 0, A--H; rows A1, A16, C1, C2, C3, C7, C8, C13, C14, C16, C17, D1, E2, E5;
+its rows A14, C5, C11, C12 and F1 are stale, the design's documents below decide); hdl/d550/README.md 1.2 "INT2's
+release" (T\_REL = 32); hdl/upd78312/README.md 4.6 (09 80--97: the chip's rows, 09 83 / 87 / 93 / 97 a four-byte
+NOP), 16.1 (the scan counter's phase), 17 (the A/D converter); hdl/stage5/README.md (A/D inputs);
+hdl/audio\_out/README.md and model/emu/d550.cpp (the high pass, pole $1-1/256$, \SI{19.93}{Hz}); hdl/mb87137/README.md
+4.4 (one write latch); docs/upd78312/cpu.md 3.2.2, 6.8, 6.9; private: the review before the split (the board's glue
+and top level), the briefs of the string exit, the effect chips' serial line and the emulator's alignment with the
+clone.}

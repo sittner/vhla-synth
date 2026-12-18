@@ -1,0 +1,252 @@
+% Copyright (C) 2026 Sascha Ittner
+% SPDX-License-Identifier: CC-BY-SA-4.0
+\chapter{Method and bench}
+\label{ch:method}
+
+The work had one object, a working D-550, and one goal, a clone that behaves like it. Between the two stood four
+custom or semi-custom chips without public documentation (the \lathirtytwo, the reverb chip MB87126, the chorus chip
+MB87137 and the gate array IC28), one documented microcontroller whose documentation stops at the pins, and a firmware
+of about \SI{72}{KiB} that knows how all of them are meant to be used. This chapter describes the bench, the rules the
+work followed, how results were checked, and what went wrong. The chip chapters refer back to it.
+
+\section{The bench and its host}
+\label{sec:bench}
+
+\Cref{fig:bench} shows the bench in its final form. The D-550's program EPROM (IC22) is socketed; an EPROM emulator
+in its place holds either the stock firmware or a monitor program of our own (\cref{sec:monitor}). A mixed-signal
+oscilloscope provides four analog channels and sixteen logic-analyser inputs (\enquote{pods}); a four-input USB audio
+interface records the instrument's outputs and carries its MIDI connection. All devices hang on one small bench host,
+reached over ssh from the development machine, where every tool runs.
+
+\begin{figure}[htb]
+  \centering
+  \resizebox{\linewidth}{!}{\input{figures/bench}}
+  \caption{The bench in its final form. Before it, the scope and the EPROM emulator were USB devices of the
+  development virtual machine and the audio interface hung on its host; both arrangements cost results
+  (\cref{sec:wrong}). Once the bench was taken down, every question about the instrument's chips rested on stored
+  captures.}
+  \label{fig:bench}
+\end{figure}
+
+Two measurement paths came out of this set-up. The \emph{audio path} plays the same MIDI test into the instrument and
+into the emulator (\cref{ch:emulator}), records both and compares them; patches are sent to the instrument's temporary
+area and read back before every recording. The \emph{bus path} records the board's digital buses with the logic
+analyser: the reverb chip's DRAM and DAC buses, the chorus chip's SRAM, the \lathirtytwo's output words and the CPU's
+multiplexed bus, each with its own probe wiring.
+
+A third path, simplest of all, was used whenever it sufficed: MIDI in, audio out, with the stock firmware. It needs no
+probe and no change to the instrument, and it remained available after the scope bench was closed, until the whole
+bench, MIDI and audio included, was taken down.
+
+The FPGA board of the clone (\cref{ch:clone}) got a small bench of its own after that. A Raspberry Pi switches the
+board's \SI{5}{V} supply and drives its power-fail input, which the power-cut tests of the battery-backed memory need,
+and it holds the board's two USB-serial adapters, one for MIDI and one for the debug stream that the board gate
+judges (\cref{sec:checks}); the JTAG cable that loads the bitstream stays on the development machine. Passed through
+to the development virtual machine, the adapters delivered a damaged debug stream (\cref{tab:wrong}); on the Pi the
+capture is whole.
+\src{docs/tools.md "The bench host", "Hardware vs. emulator capture", "Scope / logic analyser"; hdl/stage5/README.md 5
+("Wiring for the board gate": the adapters on another machine, the power-cut bench); private: the project's status
+record (the bench taken down), the board's procedure for the flash CPU, the move of the board gate's ports to a
+single-board computer (PASS with the link's damage 0).}
+
+\section{Our own monitor EPROM}
+\label{sec:monitor}
+
+Most of what is in the later chapters could not have been measured with the stock firmware alone: it writes the chips
+only as the instrument needs them, never with a test value, and it gives no access to the CPU. A monitor
+of our own therefore took the EPROM's place \src{fw/remon/README.md}. It speaks a small SysEx protocol over MIDI and does three
+jobs: it dumps the CPU's internal mask ROM; it writes any register of the \lathirtytwo, the chorus and the reverb port
+with the same handshakes the firmware uses, with nothing else writing to the chips; and it loads and runs code on the
+real CPU and returns the results. Through it ran the chorus timing benches, the custom reverb programs, the
+\lathirtytwo{} replays, the CPU's \num{3710} instruction tests and the gate-array round. The same monitor, unchanged,
+was later the first program to run on the FPGA clone (\cref{ch:clone}).
+
+Its first job settled a question of provenance: the mask ROM read from the instrument's own CPU was identical to the
+dump that MAME \cite{mame} had published for the D-50's CPU, which the emulator had used from the first day.
+
+\section{Probe wirings and the bus captures}
+\label{sec:probes}
+
+The scope has sixteen digital inputs, the CPU's bus alone has more lines than that. The CPU captures therefore went
+through a series of probe sets, each a choice of what to see; the records name them w14 to w17 in order. The first took
+five of the address/data lines, A12, ALE, /RD and /WR; the second all eight AD lines; the third added /RESET; the
+fourth, w17, four of the high address lines and, on two analog channels, ALE and A8 as voltages. Every capture carries a probe-identity check: the tool verifies from the
+recorded data itself that each channel is the line it should be (sequential reads must show the image's bytes, the
+high address bits must match known addresses, the analog ALE must agree with its pod); a capture that fails the check is not interpreted. \Cref{fig:cpubus-q18r} in \cref{ch:cpu} is a window of one such capture.
+
+Two practical rules came from this. Leads are moved as rarely as possible: a bench round is planned on the wiring that
+is on, and tests are grouped by the one lead each would move. And the stored captures are searched before any new
+measurement is asked for: bench time was scarce, disk space was not.
+
+\section{Working rules}
+\label{sec:rules}
+
+The rules below were not set at the start; each was written down after something had gone wrong without it.
+
+\paragraph{Datasheet first.} Before a structural hypothesis about a chip, read what its vendor documented and quote it.
+For the CPU this decided more than once between two readings of a capture: the manual's \enquote{two-phase internal
+clock}, its 16-bit ALU and its shortest instruction of three states rule out whole families of explanations.
+
+\paragraph{Captures outrank models.} A model is a summary of measurements and a judge, not a source of truth. When a
+model and the chip disagree, the model is questioned first; when two models disagree, a capture decides.
+
+\paragraph{The simplest circuit of its time.} A hypothesis about how a chip does something is first stated as the
+simplest circuit a mid-1980s design team would have built, then tested. The question of how the CPU fetches from its internal
+ROM was closed this way (\cref{ch:cpu}).
+
+\paragraph{Depth only where it changes the logic.} A question is pursued only if its answer changes a state, a wire, a
+count or a rule of the chip. Analog effects (crystal start-up, the exact voltage of a pulse) and fractions of a clock
+are recorded and parked.
+
+\paragraph{The question, not the answer.} A question is put with its evidence, never with the answer expected: work
+asked to match the emulator's trace will match it, and teach nothing about the chip.
+
+\paragraph{Models are judges, not blueprints.} The FPGA design is written from the chips' documented blocks: every
+block starts with a first design on paper, an inventory by hand of registers, buses and states, before any code, and the
+reference models only judge the result.
+
+Before the FPGA work began, a review sorted everything still unknown into three classes
+(\cref{tab:classes}). The table is the working rule in its most concrete form: it says, per open question, whether the
+clone has to reproduce it, may treat it as a parameter, or leaves it out.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.2\linewidth}p{0.75\linewidth}@{}}
+    \toprule
+    class & examples \\
+    \midrule
+    reproduce exactly & the CPU's state counts, its three-byte queue, the scan counter; the reverb and chorus products,
+      rounding and saturation; the \lathirtytwo's adders, tables and multiplier; the serial interface's sampling; the
+      timer chain \\
+    take as a parameter & interrupt-controller delays of one to three flip-flops; the mask-ROM fetch rules; serial
+      latencies; the reverb chip's answer time; the LCD's byte time \\
+    leave out & the PSW read latch; ALE pulses and fractional analog delays; crystal start-up; the serial wire between
+      IC28 and the reverb chip; unused chorus program words \\
+    \bottomrule
+  \end{tabular}
+  \caption{The three classes of remaining unknowns, from the assessment before the FPGA work. \enquote{Leave
+  out} means no effect on what the firmware or a listener can observe, or nothing on the bench could decide it.}
+  \label{tab:classes}
+\end{table}
+\src{hdl/*/README.md 1; private: the assessment before the FPGA work (1, 3, 6).}
+
+\section{Models and checks}
+\label{sec:checks}
+
+Every result was kept as an executable check: a model replays the stored captures and counts agreements, and a make
+target reruns it. Over four weeks the checks grew into a large machinery of gates, planted faults (a deliberate
+error that a gate must catch), stamps recording which input a gate had last passed, and tiers deciding which gate runs
+when. At the end every one of the \num{1088} commit messages was read to find out which checks had
+actually caught a fault (\cref{tab:finders}).
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.5\linewidth}p{0.26\linewidth}p{0.16\linewidth}@{}}
+    \toprule
+    fault & found by & cost of the finder \\
+    \midrule
+    \lathirtytwo{} /INT high for only 10--21 clocks; the firmware hangs after about a minute & playing a song on the
+      board & minutes \\
+    wide data cycle to external memory not split into two byte cycles & review against the manual & one review \\
+    interrupt request withdrawn between take and acknowledge & review & one review \\
+    address one state late on the external bus & review & one review \\
+    three instruction-class faults (CALLT, an index form, a PSW bit) & instruction gate against the manual & seconds \\
+    POPU with one post bit (22 tests) & the chip's own function tests & minutes on the board \\
+    prescaler state after the clock switch & reset captures of the real chip & under a minute \\
+    negative slack in two macro primitives & synthesis timing & minutes \\
+    \bottomrule
+  \end{tabular}
+  \caption{Design faults in the clone and what found them (selection; the full table has eleven rows). Not one fault was
+  found by a multi-hour comparison against our own reference models, by a rerun of planted faults, or by a check of
+  the documents.}
+  \label{tab:finders}
+\end{table}
+\src{docs/checks.md; private: the review of the checks (1-5).}
+
+The pattern is clear enough to state as a rule. Real faults came from three sources: comparison with the real thing
+(the chip's reset captures, its function tests, the manual's instruction definitions, the firmware playing music on
+the board); review in a fresh context; and synthesis timing. Long comparisons against our own references, checks of
+the checkers and checks of documents used most of the effort and found nothing. The planted-fault machinery, moreover, had
+reported several broken gates as working.
+
+The check scheme was cut down accordingly, to three levels. The first is the top judge, the clone itself: the build of
+the bitstream (timing met, the pins, and the check that no ROM content of the instrument is in it), and the board
+gate, which loads the bitstream into the FPGA board, plays a fixed MIDI session into the firmware, compares what the
+firmware wrote to the chips with the emulator's run of the same session, and the audio, word for word, with the sound
+chips' reference models fed with the board's own writes (\num{19} checks). Beside them
+stands the A/B against the real D-550, the only check against the instrument, rerun when the audio path changes and
+not per bitstream. The second level is the merge set: for each folder a change touches, its short line of checks,
+each of which must name the real fault it would catch, all of them within about ten minutes (one line, the joined boot
+in simulation, takes about twelve). The third level is everything else, diagnostics run on demand: when the first
+level fails and the fault must be found, or when a change rewrites the inside of a block. A planted fault is run once,
+when a check is written or its checker rewritten, to show that the check fails with its own message; it is not rerun
+after design changes. A check whose input lies outside the public tree (a ROM image, a capture) says so and ends as
+not run, which counts neither as a pass nor as a fail. The multi-hour comparisons, the recurring plant runs, the
+synthesis of each block alone, the checks of documents and the stamps were retired.
+
+One more class of fault showed only when every check was run once from a fresh copy of the repository: four checks had
+passed in the long-used tree only because its build folder already held a file that none of their prerequisites
+named, and failed or could not run without it. A fresh tree is the test for this class. The checks as they stand,
+with the board gate, are given in full in \cref{sec:val-gate,sec:val-checks}.
+\src{docs/checks.md (levels 1--3, "Inputs outside the public tree", "Retired", rules 1 and 3; the level-2 table: the
+joined boot about 12 min); hdl/stage5/README.md 6.3, 6.4 (the board gate's judge), 10 (19 / 19); private: the
+baseline run's level-2 log (check-hdl-stage5-join 713~s), the plan of the split, 11.2 ("Four of these are one
+class"), the review of the checks.}
+
+\section{Records}
+\label{sec:sessions}
+
+The work was done by one person directing AI coding agents (Anthropic's Claude). Its records are in the repository:
+each chip and each block of the clone has its document, which states what is known, how, and what is open, with the
+steps that led there kept beside it; the commit history says what was changed and which checks ran.
+\src{docs/checks.md "Records"; hdl/*/README.md; docs/system.md; private: the blocks' design records, the assessment
+before the FPGA work (7).}
+
+\section{What went wrong}
+\label{sec:wrong}
+
+The dead ends are part of the result: each changed a rule above. \Cref{tab:wrong} collects them; the chip chapters tell
+each one in its place.
+
+\begin{table}[htb]
+  \centering\small
+  \begin{tabular}{@{}p{0.12\linewidth}p{0.44\linewidth}p{0.37\linewidth}@{}}
+    \toprule
+    where & what & lesson \\
+    \midrule
+    audio path & \enquote{Jumps} in the chorus LFO and \enquote{phase steps} in a held \lathirtytwo{} tone: audio blocks of
+      \SIrange{60}{66}{\milli\second} lost by the virtual machine's USB redirection & record on the host; a click
+      check gates every recording session \\
+    reverb model & a \enquote{0.885 level factor} in the hall reverb: a wrong chip-clock ratio & model the measurement
+      chain, not only the chip \\
+    reverb bus & reverb words \enquote{wrap in 20 bits}: a probing artefact; the word saturates in 24 & look at raw samples
+      before writing a rule \\
+    CPU core & state-level CPU VHDL ported from the emulator's fitted timing: up to ten micro-steps per state, a
+      \SI{940}{MB} netlist; withdrawn the same day & a fitted model is a summary, not a machine; test the machine
+      against the chip \\
+    CPU & the PSW read latch: four capture sets, no rule found & set a stop rule before the first capture \\
+    CPU tools & \enquote{NMI takes 8.45 states plus wait}: the tool's time axis & cross-check a tool's axis on a known
+      edge \\
+    CPU core & a CPU core transcribed from the Python machine: state-equal, but \num{9288} LUTs and \SI{-55.6}{ns} slack &
+      design from the documented blocks \\
+    board gate & first board gate, \num{12} of \num{18} checks passed: a debug capture damaged by the virtual machine's USB
+      pass-through, judged as if whole & protect the record before judging it; record where the device is (as in the
+      first row) \\
+    \lathirtytwo{} test & \enquote{model fault} in a \lathirtytwo{} modulation test: the peak picker failed & check the analysis on
+      the model's own output first \\
+    \bottomrule
+  \end{tabular}
+  \caption{Dead ends and corrections, in the order in which they occurred.}
+  \label{tab:wrong}
+\end{table}
+\src{the rows in the order of their dates (the audio path, the reverb model, the reverb bus, the CPU core, the PSW latch,
+the NMI time, the transcribed core, the board gate, the \lathirtytwo{} test); docs/mb87137.md "Capture artifacts";
+hdl/stage5/README.md 5 (the board gate's ports on a single-board computer: the damaged capture's cause, the virtual
+machine's USB pass-through); capture set 2026-12-06/k1 (README.md); private: the project's logbook ("State-level CPU
+VHDL withdrawn", "q58 and the stop rule"), the assessment before the FPGA work (6), the transcribed core (9 288 LUT,
+WNS -55.6 ns) in the repository's history, the stage-5 design record of the diagnosis (the damaged capture).}
+
+The most expensive of them was the state-level CPU design: the CPU's timing had been fitted in the emulator to \num{784} captures with
+good agreement, and the fitted vocabulary (instructions that take no time, look-ahead, retroactive edits) was then
+taken for a description of the machine. What replaced it, a machine on paper with one micro-word per state, tested
+directly against the chip's captures, is the subject of \cref{ch:cpu}.
