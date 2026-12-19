@@ -49,13 +49,11 @@ jobs:
           path: out/
           if-no-files-found: error
 
-  draft:
-    if: github.event_name == 'push'
+  # everything the draft holds, in one folder; also on a pull request, so that only the last step is new at a tag
+  files:
     needs: [paper, source]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    permissions:
-      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -63,15 +61,39 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: in
+      - name: Collect the files
+        run: |
+          mkdir -p release/files
+          find in -name 'd50-research.pdf' -type f -exec cp {} "release/files/d50-research-$VERSION.pdf" \;
+          find in -name '*-source.tar.gz' -type f -exec cp {} release/files/ \;
+          cp NOTICE.md LICENSES/*.txt release/files/
+          python3 hdl/vhla_synth/tools/release.py notes "$VERSION" > release/notes.md
+          ls -l release/files
+          test "$(head -c 5 "release/files/d50-research-$VERSION.pdf")" = "%PDF-"
+          gzip -t "release/files/vhla-synth-$VERSION-source.tar.gz"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push'
+    needs: files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
       - name: Make the draft
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          mkdir out
-          find in -name 'd50-research.pdf' -type f -exec cp {} "out/d50-research-$VERSION.pdf" \;
-          find in -name '*-source.tar.gz' -type f -exec cp {} out/ \;
-          cp NOTICE.md LICENSES/*.txt out/
-          test -s "out/d50-research-$VERSION.pdf" && test -s "out/vhla-synth-$VERSION-source.tar.gz"
-          python3 hdl/vhla_synth/tools/release.py notes "$VERSION" > notes.md
           pre=; case $VERSION in *-*) pre=--prerelease;; esac
-          gh release create "$VERSION" --draft $pre --verify-tag --title "vhla-synth $VERSION" --notes-file notes.md out/*
+          gh release create "$VERSION" --draft $pre --verify-tag --title "vhla-synth $VERSION" \
+            --notes-file release/notes.md release/files/*

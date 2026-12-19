@@ -198,7 +198,7 @@ def files(build, out, want):
     with open(f'{name}-build.txt', 'w') as f:
         f.write(f'vhla-synth {tag}\n\n'
                 f'build identity   {bid} (the running design sends it on the debug port)\n'
-                f'device           XC7S25-1FTGB196C (Trenz TE0890)\n'
+                f'device           xc7s25ftgb196-1 (Trenz TE0890)\n'
                 f'tool             {tool}\n'
                 f'bitstream        SHA-256 {sha(bit)}\n'
                 f'timing           met: worst setup slack {setup:+.3f} ns, worst hold slack {hold:+.3f} ns\n'
