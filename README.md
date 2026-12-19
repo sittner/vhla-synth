@@ -42,8 +42,9 @@ documents cite them by title and page. The raw bench captures are not in git, ex
 ## What to bring
 
 GNU make, Python 3 (3.11 or later; NumPy for the models), a C++17 compiler (g++), GHDL with its mcode and GCC back
-ends (`ghdl`, `ghdl-gcc`), a RISC-V GCC for the flash CPU's program (`riscv64-unknown-elf-gcc`), LuaLaTeX with
-latexmk and biber for the paper, AMD Vivado for the bitstream. Your own dumps go where `model/tools/need.py`'s table
+ends (`ghdl`, `ghdl-gcc`), a RISC-V GCC for the flash CPU's program (`riscv64-unknown-elf-gcc`; its size check
+`flash-fw-sizes` also builds it with clang and lld), `tclsh` for `check-s5cut`, LuaLaTeX with latexmk and biber for
+the paper, AMD Vivado for the bitstream. Your own dumps go where `model/tools/need.py`'s table
 `INPUTS` puts them (the table in `docs/checks.md`, "Inputs outside the public tree": the EPROM and the mask ROM,
 the PCM ROMs, the factory patch bank) and the stored bench captures. A third input, for the CPU's quick
 tier `check-hdl-cpu-quick` and the emulator's cycle checks: the chip's function-test data in `build/itest` (the

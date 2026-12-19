@@ -77,6 +77,20 @@ status, no `|| true`, no `-` prefix; a runner that prints FAIL exits non-zero, a
 patch, no instruction, no frame) fails. The form for a bench whose output is trimmed:
 `bench > out; rc=$$?; tail -3 out; test $$rc -eq 0`.
 
+## Continuous integration
+
+`.github/workflows/checks.yml` runs the checks that need no ROM image, no capture of yours and no Vivado, in a Debian 13
+container (its GHDL is 5.0.1, the version the gates were run with; the workflow's first step lists the packages):
+
+| When | What |
+|---|---|
+| every pull request, every push to `main` | the tree: `check-headers`, `check-split-map`, `check-public-machine`, `check-live-paths`, `check-need-lines`, `check-public-imports`; the committed tables: `check-la32-pkg`, `check-mb87126-pkg`, `check-mb87137-pkg`; the flash CPU: `check-flash-fw-host`, `flash-fw-sizes`, `check-hdl-fcpu`, `check-romcheck5`, `check-s5cut`; the short simulations: `check-hdl-ga-keys`, `check-hdl-ga-hyper`, `check-hdl-ga-int2`, `check-hdl-vol`, `check-hdl-hyperram-quick`, `check-hdl-reverb-quick`, `check-hdl-chorus-gate2`, `check-hdl-audio-gate1` |
+| every push to `main`, or started by hand | also `check-hdl-cpu-quick`, `check-hdl-audio-volume`, `check-hdl-stage5-unit`, `check-hdl-stage5-join`, each in its own job |
+
+Not run there, so run them here before a merge that touches their folders: the level-2 checks that read the ROM images or
+Vivado's reports (next section: they say NOT RUN without them), and level 1. The CPU core's own checks run in the CPU
+repository's workflow. `.github/workflows/paper.yml` builds the research document.
+
 ## Inputs outside the public tree
 
 The public tree holds no ROM image, no firmware source, no bench capture. A check that needs one (your own ROM dumps,
