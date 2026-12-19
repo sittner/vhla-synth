@@ -1116,6 +1116,21 @@ else
 endif
 	@grep "^vhla_synth: " $(S5_OUT)/vivado.out | tee $(S5_REP)/summary.txt; ls -l $(S5_OUT)/vhla_synth_top.bit
 	$(if $(BIT_ROMCHECK),,@echo "bitfile: WARNING: not checked for Roland data, the images are missing: $(BIT_MISSING)")
+# A release (hdl/vhla_synth/README.md 13): the tag's workflow makes a draft with the document and the sources; release
+# adds the bitstream built here. release-files checks everything and writes the files into build/release, release also
+# uploads them to the tag's draft. Both refuse a tree that is not the tag's, a bitstream that is not these sources',
+# Roland data in it, and a build without a passed board gate. The check for Roland data is made again here
+REL = hdl/vhla_synth/tools/release.py
+NEED_release-files = $(N_NEO) $(BIT_IMAGES)
+release-files: need/release-files $(S5_PRE) $(FCPU_BIN) build/boot/s1_eprom.bin $(S5_PCM)
+	@test -f $(S5_OUT)/vhla_synth_top.bit || { echo "release: no bitstream, run make bitfile"; exit 1; }
+	rm -rf build/release
+	python3 hdl/vhla_synth/tools/romcheck5.py --fcpu $(FCPU_BIN) $(S5_OUT)/brams.txt $(S5_OUT)/vhla_synth_top.bit $(S5_ROMS) \
+	  > $(S5_OUT)/romcheck.txt; rc=$$?; tail -1 $(S5_OUT)/romcheck.txt; test $$rc -eq 0
+	python3 $(REL) files $(S5_OUT) build/release $$(python3 hdl/vhla_synth/tools/buildid.py "" $(S5_ID_DEP))
+release: release-files
+	python3 $(REL) upload build/release
+.PHONY: release release-files
 # the flash files (offline, write_cfgmem: no hardware): flash_data (the firmware's data area), flash_data_blank,
 # flash_full (vhla_synth_top.bit at 0 and the data)
 flash-images: build/boot/flash_s5.bin build/boot/flash_s1_blank.bin
@@ -1221,8 +1236,13 @@ board-song:
 # paper builds from the committed extracts in paper/data; paper-data regenerates them from the stored captures in
 # (not in git: paper/tools/inputs.sh) and must leave them unchanged unless a script or its source changed.
 PAPER_SRC := $(wildcard paper/*.tex paper/*.sty paper/*.bib paper/bib/*.bib paper/chapters/*.tex paper/figures/*.tex paper/data/*)
+# PAPER_VERSION=v0.1.0: the title page names the version instead of "Draft" (paper/tools/version.sh)
+PAPER_VERSION ?=
 paper: build/paper/d50-research.pdf
-build/paper/d50-research.pdf: $(PAPER_SRC)
+.PHONY: FORCE
+build/paper/version.tex: FORCE
+	@sh paper/tools/version.sh $@ "$(PAPER_VERSION)"
+build/paper/d50-research.pdf: $(PAPER_SRC) build/paper/version.tex
 	@mkdir -p build/paper/chapters
 	cd paper && latexmk -silent main.tex
 	cp build/paper/main.pdf $@

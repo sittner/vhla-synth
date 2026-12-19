@@ -90,7 +90,8 @@ container (its GHDL is 5.0.1, the version the gates were run with; the workflow'
 
 Not run there, so run them here before a merge that touches their folders: the level-2 checks that read the ROM images or
 Vivado's reports (next section: they say NOT RUN without them), and level 1. The CPU core's own checks run in the CPU
-repository's workflow. `.github/workflows/paper.yml` builds the research document.
+repository's workflow. `.github/workflows/paper.yml` builds the research document, `.github/workflows/release.yml` drafts a release
+from a tag (`hdl/vhla_synth/README.md` 13).
 
 ## Inputs outside the public tree
 

@@ -8,7 +8,7 @@ its validation against the instrument. English.
 
 ## Build
 
-    make paper        # build/paper/d50-research.pdf (LuaLaTeX, biber, latexmk)
+    make paper        # build/paper/d50-research.pdf (LuaLaTeX, biber, latexmk); PAPER_VERSION=v0.1.0: on the title page
     make paper-data   # regenerate paper/data from the stored captures: runs tools/data-*.sh (inputs: tools/README.md)
     make paper-clean
 

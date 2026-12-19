@@ -662,3 +662,24 @@ says "Folded", with the reason where it is not.
 18. **The joined simulation runs the boot in parts** (7.6): the real program to 4 096 EPROM bytes; the boot to done
     with a test program; no PCM request behind done; the whole power-on (`jfull`) only by hand on the compute host.
     Removes it: a faster simulator, or the board.
+
+## 13. Making a release
+
+A release has two halves: GitHub makes what needs no Vivado, the machine with Vivado and the board adds the bitstream.
+
+1. On the commit of `main` to release: `make bitfile ROMCHECK=required`, then `make board-gate`. A passed gate leaves
+   `gate.json` beside the bitstream (the build identity, the bitstream's SHA-256, the checks); the next build and the
+   next gate remove it.
+2. Tag that commit `vX.Y.Z` (or `vX.Y.Z-rcN` for a trial) and push the tag. `.github/workflows/release.yml` makes a
+   **draft** release with the research document (its title page names the version), the licences and the complete
+   sources with the submodules the build needs.
+3. With the tag checked out: `make release`. It looks for Roland data in the bitstream once more, writes the bitstream,
+   its record and two of Vivado's reports (without the host's name) into `build/release`, and uploads them and
+   `SHA256SUMS` to the draft. `make release-files` does the same without the upload.
+4. Read the draft on GitHub and publish it there by hand.
+
+`make release` (`tools/release.py`) stops when the tree or a submodule is changed or not at the tag, when the bitstream's
+build identity is not the one of these sources, when the timing is not met, when an image for the Roland check is
+missing or the check fails, when no board gate passed with this very bitstream loaded into the RAM, when a file names
+the machine or its user, and when the release is published already. It uploads only the files it names: the flash
+images (`make flash-images`) hold your ROM images and are never among them.
