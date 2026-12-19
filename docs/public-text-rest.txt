@@ -1,4 +1,4 @@
-# The public set's text hits that stay (model/tools/pubscan.py, make check-public-text): one line per class, file and
+# The public set's text hits that stay (model/tools/pubscan.py check): one line per class, file and
 # ---- decided rest: data that names its input by design (factory-data piece): 68 hits in 23 lines
 # a recorded result keyed by the capture's path as the CPU machine names it (gate1.py --write-base writes it; a new key
 # is a new run); the MIDI scripts' `@FILE` line the emulator's script reader sends (the run's input; fw/cov/bulkload1.txt

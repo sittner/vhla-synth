@@ -467,9 +467,11 @@ _CODE_TOKS = {}
 _READS = {}
 GLOB_PRIVATE = set()          # need_lines() fills it with the private files
 # the tools that name private places by design and the lists they read (the need mechanism's table of where each input
-# comes from, the split map and its reader, the text scanner and its rest list, this tool): not followed
+# comes from, the split map and its reader, the text scanner and its rest list, this tool; the CPU repository's
+# captures.py, which every need line runs and which fills its own capture sets from its archive): not followed
 NEED_TOOLS = {'model/tools/need.py', 'model/tools/splitmap.py', 'model/tools/pubscan.py', 'model/tools/livepaths.py',
-              'model/tools/treedata.py', 'docs/split-map.txt', 'docs/public-text-rest.txt'}
+              'model/tools/treedata.py', 'docs/split-map.txt', 'docs/public-text-rest.txt',
+              'vhdl78312/model/tools/captures.py'}
 CODE_EXT = ('.py', '.sh', '.tcl')
 
 

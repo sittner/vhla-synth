@@ -14,7 +14,10 @@ N_NEO   = hdl/ext/neorv32/rtl/core/neorv32_package.vhd
 # the system emulator the CPU repository's tools run the monitor in (model/tools/cpuroot.py sys_emu: fw/remon,
 # fw/itest, fw/periph, the emulator CPU's serial and A/D checks): the D-550's emulator
 export SYS_EMU ?= $(CURDIR)/build/d550emu
-L2_LINES   += fw-ann-images la32 int d550 hyperram boot reverb chorus-audio audio-volume vol stage5 flash fcpu
+L2_LINES   += live split public-machine fw-ann-images la32 int d550 hyperram boot reverb chorus-audio audio-volume vol stage5 flash fcpu
+L2_live     = check-live-paths check-need-lines check-public-imports
+L2_split    = check-split-map
+L2_public-machine = check-public-machine
 L2_fw-ann-images = check-fw-ann-images
 L2_la32     = check-la32-pkg check-hdl-la32-quick check-la32
 L2_int      = check-hdl-stage5-int check-emu-int
@@ -28,6 +31,45 @@ L2_vol      = check-hdl-vol
 L2_stage5   = check-hdl-stage5-quick check-hdl-stage5-unit check-hdl-stage5-join check-s5cut check-romcheck5
 L2_flash    = check-flash-fw-host flash-fw-sizes
 L2_fcpu     = check-hdl-fcpu check-fcpu-rfcheck
+
+# ---- this tree's own checks of its files, names and need lines ------------------------------------------------------
+# the live set's check (docs/checks.md level 2; model/tools/livepaths.py): every path a live target (make -n -B over
+# every target) or a script it reaches names exists, and docs/checks.md names no target that does not; nothing
+# private, seconds. `livepaths.py dead DIR` lists what nothing live reads
+check-live-paths:
+	python3 model/tools/livepaths.py check
+.PHONY: check-live-paths
+# the need lines of the public targets (docs/checks.md "Inputs outside the public tree"; livepaths.py needs): for every
+# target docs/checks.md names, each path outside the public tree that its tree's recipes, its prerequisites, the
+# programs its recipes run or the C / C++ sources of the programs it builds name is in a need line of that tree, and
+# need/<target> is the first prerequisite of every target that has one; nothing private, seconds. The planted fault:
+# make check-need-lines NEED_PLANT=NEED_check-fw= (a need line taken away) must fail
+check-need-lines:
+	python3 model/tools/livepaths.py needs $(NEED_PLANT)
+.PHONY: check-need-lines
+# the imports of the public trees (livepaths.py imports; docs/checks.md level 2): no public program (map side cpu, clone,
+# both) imports or runs a private one, no program of the CPU repository one of the side clone; in a tree without the
+# private files also no import that resolves to nothing there. Seconds, nothing private. The self-test plants an
+# import of a private module, of a module of the side clone from a CPU file and a run of a private script
+check-public-imports:
+	python3 model/tools/livepaths.py imports --selftest
+	python3 model/tools/livepaths.py imports
+.PHONY: check-public-imports
+# the split map as data (the rules model/tools/splitmap.py reads): every tracked path is placed
+# on one side (cpu, clone, both, fork, private) by exactly one rule (or one override), no rule is stale; seconds,
+# nothing private
+check-split-map:
+	python3 model/tools/splitmap.py selftest
+	python3 model/tools/splitmap.py check
+.PHONY: check-split-map
+# the public set's text, the class machine (model/tools/pubscan.py): no host, address, user, home or session path in a
+# public file; a hit not in docs/public-text-rest.txt fails; seconds, nothing private. The other classes (private
+# places, project shorthand, factory data by name) are run by hand: pubscan.py check
+check-public-machine:
+	python3 model/tools/pubscan.py selftest
+	python3 model/tools/pubscan.py check --class machine
+.PHONY: check-public-machine
+
 build/irom_dump/dump78312.bin: fw/irom_dump/dump78312.asm $(CPU)/model/tools/aslcheck.py build/dasm78k3
 	@mkdir -p build/irom_dump
 	$(ASL) -q -L -i $(ASLINC) -olist build/irom_dump/dump78312.lst -o build/irom_dump/dump78312.p $<
@@ -254,7 +296,9 @@ build/chbench_map/chord_fx.txt: build/d550emu
 	python3 model/tools/d50syx.py temp $(N_SYX) 0 --copy-upper --set 417=50 --set 35=100 --set 99=100 --set 227=100 --set 291=100 --set 407=36 -o build/chbench_map/p11.syx > /dev/null
 	printf "10.0 @build/chbench_map/p11.syx 50\n13.0 90 3C 7F\n13.01 90 40 7F\n13.02 90 43 7F\n" > build/chbench_map/chord.txt
 	build/d550emu --irom $(N_IC25) --eprom $(N_EPROM) --seconds 16 --midi-in build/chbench_map/chord.txt --la32-log build/chbench_map/chord.la32 --fx-log $@ > /dev/null 2>&1
-NEED_check-reverb-captures = $(N_SYX) $(N_EMU) assets/captures $(addprefix model/tools/ramprog/,$(addsuffix _program.json,t5 t5eqb t5eqc t5type11 t5type15))
+# (each set by name: their parent folder is there as soon as the CPU repository's captures.py has unpacked its own set)
+N_RVCAP = $(addprefix assets/captures/,2026-11-12/dram 2026-11-12/dac 2026-11-13/fp 2026-11-15/reverb)
+NEED_check-reverb-captures = $(N_SYX) $(N_EMU) $(N_RVCAP) $(addprefix model/tools/ramprog/,$(addsuffix _program.json,t5 t5eqb t5eqc t5type11 t5type15))
 check-reverb-captures: need/check-reverb-captures build/d550emu build/chbench_map/chord_fx.txt
 	python3 model/tools/ramprog/rvcheck.py captures
 	python3 model/tools/ramprog/rvcheck.py faults-captures
@@ -654,16 +698,14 @@ check-la32-k1: need/check-la32-k1 build/la32sim build/d550emu
 .PHONY: check-la32 check-la32-plants check-la32-captures check-la32-k1
 
 # The four chip-data packages are sources of the design, committed under their blocks' rtl/ (the chorus program ROM,
-# the reverb's control ROM, the LA32's control and ROM tables, this core's tables). write-chip-pkgs writes all four
+# the reverb's control ROM, the LA32's control and ROM tables, the CPU core's tables). write-chip-pkgs writes all four
 # from their generators' sources (after a change of a source); check-<block>-pkg requires each to be what its
 # generator gives, byte for byte
-write-chip-pkgs: build/hdl/ucode_rom.txt
+# (the CPU's by its own repository's write-upd78312-pkg, which mk/cpu.mk makes a prerequisite)
+write-chip-pkgs:
 	python3 hdl/mb87137/tools/gen_rom.py model/tools/ramprog/mb87137_rom.txt hdl/mb87137/rtl/mb87137_rom_pkg.vhd
 	python3 hdl/mb87126/tools/gen_rom.py hdl/mb87126/rtl/mb87126_rom_pkg.vhd
 	python3 hdl/la32/tools/gen_ctl.py hdl/la32/rtl/la32_gen_pkg.vhd
-	python3 $(CPU)/hdl/upd78312/tools/gen_core.py $(C3_W)/pkg > /dev/null
-	cp $(C3_W)/pkg/upd78312_tab_pkg.vhd $(CPU)/hdl/upd78312/rtl/upd78312_tab_pkg.vhd
-.PHONY: write-chip-pkgs
 # emulator cycle mode (model/emu/busq.h, cpu78k3_cycle.cpp) against the chip: the stored bus captures cycle by cycle,
 # and the timer measurements of all forms. Both need the chip data in build/itest (git-ignored, fw/itest/README.md).
 # the traces known to differ are listed (set, test, cycle counts, sites); the check passes on exactly that list.
