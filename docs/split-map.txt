@@ -13,7 +13,7 @@ model/tools/{livepaths,splitmap,pubscan}.py clone    the checks of this tree's p
 docs/checks.md                     clone    the clone repository's check rules
 docs/public-text-rest.txt          clone    the text check's listed rest
 hdl/{la32,mb87126,mb87137,d550,boot,hyperram,audio_out,vol_pot,flash_cpu}/ clone    the chips, the glue, the boot ROM, the battery RAM block
-hdl/{stage1,stage2,boardtest}/ clone    the build stages before the instrument
+hdl/{stage1,boardtest}/ clone    the test designs before the instrument
 hdl/vhla_synth/{rtl,tb,reports}/   clone    the full design: the instrument
 hdl/vhla_synth/tools/*                 clone    the full design: the instrument's tools
 hdl/vhla_synth/{README.md,PARTS.md,build.tcl,base.xdc,audio.xdc,vhla_synth.xdc} clone    the full design: the instrument
@@ -48,6 +48,7 @@ docs/tools.md                      clone    the measurement tools' manual
 docs/{firmware,firmware-findings,firmware-ram,firmware-versions,firmware-sfr-use}.md clone    the firmware documents
 paper/                             clone    the research document, part of the clone repository
 .github/workflows/paper.yml         clone    the CI job that builds the research document
+.github/workflows/release.yml       clone    the CI job that drafts a release
 .github/workflows/checks.yml        clone    the CI jobs that run the checks without ROM images
 @cpu vhdl78312/                    the CPU repository, this repository's submodule: a cpu path P is vhdl78312/P here
 vhdl78312                          cpu      the CPU repository, a submodule (its own map places its files)

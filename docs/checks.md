@@ -90,7 +90,8 @@ container (its GHDL is 5.0.1, the version the gates were run with; the workflow'
 
 Not run there, so run them here before a merge that touches their folders: the level-2 checks that read the ROM images or
 Vivado's reports (next section: they say NOT RUN without them), and level 1. The CPU core's own checks run in the CPU
-repository's workflow. `.github/workflows/paper.yml` builds the research document.
+repository's workflow. `.github/workflows/paper.yml` builds the research document, `.github/workflows/release.yml` drafts a release
+from a tag (`hdl/vhla_synth/README.md` 13).
 
 ## Inputs outside the public tree
 
@@ -148,7 +149,7 @@ up to three cuts, `SEEDS=50000`; the compute host), run when the program's flash
 (`fw/flash/README.md` "The judge"), the CPU's full gates, `check-hdl-cpu-itest`, the periph benches, `check-hdl-ga-gate1/2/3`,
 `check-hdl-la32-gate1`, the reverb, chorus and audio gates, `check-hdl-hyperram`, `check-hdl-stage1-boot`,
 `check-hdl-synth-fw`, `make board-song` with `--stop-on-hang` (a whole song without a stop: out of level 1, since
-the hang it found is solved; the song itself stays as a listening test, `s5song.py`), `check-hdl-stage2-unit`, the model-against-capture checks and the emulator checks
+the hang it found is solved; the song itself stays as a listening test, `s5song.py`), the model-against-capture checks and the emulator checks
 (`check-cycle-*`, `check-emu-extint`, `check-gabench`, `check-remon`).
 
 The plants (rule 3), each its own target in no aggregate, run once when its check or checker is written or rewritten:
@@ -160,10 +161,9 @@ The plants (rule 3), each its own target in no aggregate, run once when its chec
 ## Retired (delete the targets; git keeps them)
 
 - **Stages 2 to 4** (superseded by stage 5, now `hdl/vhla_synth`): every target, top level, chain bench and
-  their tools are deleted (`stage2-sim`, `check-hdl-stage2`, `check-hdl-stage3-quick` / `-chain`,
+  their tools are deleted (`stage2-sim`, `check-hdl-stage2`, `check-hdl-stage2-unit`, `check-hdl-stage3-quick` / `-chain`,
   `check-hdl-stage4-quick` / `-chain`, `stage3-logs` no longer exist). What the full design uses of them
-  (`vhla_synth_clkgen`, `vhla_synth_snd`, `vhla_synth_audio`, the PCM images) is in its folder and tested by its gates; `check-hdl-stage2-unit`
-  stays live.
+  (`vhla_synth_clkgen`, `vhla_synth_snd`, `vhla_synth_audio`, the PCM images) is in its folder and tested by its gates.
 - **Multi-hour runs with no catch**: `check-hdl-la32-gate2` (3 h), `check-hdl-audio-gate2-music` (5.4 h),
   `check-hdl-cpu-gates-xp4`, `check-emu-int-song` (the board song covers it), `check-fw-shift`, `check-machine` (a
   verification aid, not part of the design).

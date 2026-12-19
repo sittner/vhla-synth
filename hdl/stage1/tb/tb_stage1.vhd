@@ -49,9 +49,6 @@
 -- HyperRAM 110000H, its 2000-FFFF in mem_eprom; PCM A at 040000H): wrong bytes; a write of the CPU's into the HyperRAM
 -- in boot mode (else); a fetch (the CPU's PC) outside the boot ROM (0000-0FFF) while boot = 1; D14's rises in a
 -- failure state.
--- STAGE = 2 (hdl/stage2/README.md 7): the same bench around stage2_core (the LA32 joined, by a component: stage 1's
--- build needs no stage-2 source); PCM B too (PCMBF at 080000H), each PCM image PCM_LEN bytes long; the LA32's /INT
--- falls at the LA32 and at the CPU's P2.1 (SUM INT0).
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
@@ -74,10 +71,7 @@ entity tb_stage1 is
     MROMF   : string := "mrom.bin";
     EPROMF  : string := "eprom.bin";
     PCMAF   : string := "pcma.bin";
-    STAGE   : natural := 1;                            -- 1: stage1_core, 2: stage2_core (hdl/stage2)
-    PCMBF   : string := "";                            -- PCM B's image ("": none loaded)
-    PCM_LEN : natural := 8192;                         -- the bytes of each PCM image the boot loads
-    BUILD_ID : std_logic_vector(31 downto 0) := x"5157AB1E"   -- stage 2's build identity in simulation
+    PCM_LEN : natural := 8192                          -- the bytes of the PCM image the boot loads
   );
 end entity;
 
@@ -126,27 +120,6 @@ architecture sim of tb_stage1 is
   signal pin_rwds : std_logic;
   signal dbg : core_dbg_t;
   signal f7s : natural := 0;                           -- F7H bytes received
-  signal dbg2 : std_logic_vector(7 downto 0) := x"FF";  -- stage 2: 0 the LA32's /INT, 1 P2.1 at the CPU, 2 its ce
-  signal int0_falls, p21_falls : natural := 0;
-  component stage2_core is
-    generic (FAULT : natural := 0; BUILD_ID : std_logic_vector(31 downto 0) := x"00000000");
-    port (
-      clk, rst, rst_cfg, xtal_ce, step_ce : in std_logic;
-      done, boot : out std_logic;
-      boot_leds : out std_logic_vector(1 downto 0);
-      spi_sck, spi_cs_n, spi_mosi : out std_logic;
-      spi_miso, rxd : in std_logic;
-      txd : out std_logic;
-      lcd_d : out std_logic_vector(7 downto 0);
-      lcd_rs, lcd_e : out std_logic;
-      hr_cs_n, hr_rst_n, hr_ck_en, hr_dq_oe, hr_rwds_oe, hr_rwds_a, hr_rwds_b : out std_logic;
-      hr_dq_a, hr_dq_b : out std_logic_vector(7 downto 0);
-      s_rwds : in std_logic_vector(5 downto 0);
-      s_dq : in std_logic_vector(47 downto 0);
-      ok : out std_logic;
-      dbg : out core_dbg_t;
-      dbg2 : out std_logic_vector(7 downto 0));
-  end component;
   signal ncyc : natural := 0;                          -- clocks since time 0
 
   -- results of the monitors (read by the summary)
@@ -183,37 +156,24 @@ begin
     port map (clk => clk, locked => locked, restart => done_p, rst => rst, rst_cfg => rst_cfg, xtal_ce => xtal_ce,
               step_ce => step_ce);
   u_pads : entity work.vhla_synth_pads port map (clk => clk, rxd_pin => rxd_pin, rxd => rxd);
-  g_s1 : if STAGE = 1 generate
-    u_core : entity work.stage1_core
-      generic map (FAULT => FAULT)
-      port map (clk => clk, rst => rst, rst_cfg => rst_cfg, xtal_ce => xtal_ce, step_ce => step_ce, done => done_p,
-                boot => boot, boot_leds => boot_leds, spi_sck => spi_sck, spi_cs_n => spi_cs_n, spi_mosi => spi_mosi,
-                spi_miso => '1', rxd => rxd, txd => txd,
-                lcd_d => lcd_d, lcd_rs => lcd_rs, lcd_e => lcd_e, hr_cs_n => hr_cs_n, hr_rst_n => hr_rst_n,
-                hr_ck_en => hr_ck_en, hr_dq_oe => hr_dq_oe, hr_rwds_oe => hr_rwds_oe, hr_rwds_a => hr_rwds_a,
-                hr_rwds_b => hr_rwds_b, hr_dq_a => hr_dq_a, hr_dq_b => hr_dq_b, s_rwds => s_rwds, s_dq => s_dq,
-                ok => ok, dbg => dbg, key_scan => key_scan, key_ld_n => key_ld_n, key_clk => key_clk, key_q => key_q,
-                fc_mrom_we => fc_mrom_we, fc_mrom_wa => fc_mrom_wa, fc_mrom_wd => fc_mrom_wd, fc_mrom_ra => fc_mrom_ra,
-                fc_mrom_rq => fc_mrom_rq, fc_mrom_h => fc_mrom_h, fc_ep_a => fc_ep_a, fc_ep_we => fc_ep_we,
-                fc_ep_d => fc_ep_d, fc_ep_q => fc_ep_q, fc_nv_req => fc_nv_req, fc_nv_we => fc_nv_we,
-                fc_nv_n2 => fc_nv_n2, fc_nv_addr => fc_nv_addr, fc_nv_wdata => fc_nv_wdata, fc_nv_be => fc_nv_be,
-                fc_nv_ack => fc_nv_ack, fc_nv_valid => fc_nv_valid, fc_nv_rdata => fc_nv_rdata,
-                fc_hr_ready => fc_hr_ready, fc_chan_a => fc_chan_a, fc_chan_wr => fc_chan_wr, fc_chan_rd => fc_chan_rd,
-                fc_wdata => fc_wdata, fc_chan_rdata => fc_chan_rdata, fc_card_base => "000000", fc_card_mnt => '0',
-                fc_card_wrt => '0', fc_settings => x"02", fc_reboot => fc_reboot, fc_hold => '0',
-                fc_cnt_tone => open, fc_cnt_card => open);
-  end generate;
-  g_s2 : if STAGE = 2 generate
-    u_core : stage2_core
-      generic map (FAULT => FAULT, BUILD_ID => BUILD_ID)
-      port map (clk => clk, rst => rst, rst_cfg => rst_cfg, xtal_ce => xtal_ce, step_ce => step_ce, done => done_p,
-                boot => boot, boot_leds => boot_leds, spi_sck => spi_sck, spi_cs_n => spi_cs_n, spi_mosi => spi_mosi,
-                spi_miso => '1', rxd => rxd, txd => txd,
-                lcd_d => lcd_d, lcd_rs => lcd_rs, lcd_e => lcd_e, hr_cs_n => hr_cs_n, hr_rst_n => hr_rst_n,
-                hr_ck_en => hr_ck_en, hr_dq_oe => hr_dq_oe, hr_rwds_oe => hr_rwds_oe, hr_rwds_a => hr_rwds_a,
-                hr_rwds_b => hr_rwds_b, hr_dq_a => hr_dq_a, hr_dq_b => hr_dq_b, s_rwds => s_rwds, s_dq => s_dq,
-                ok => ok, dbg => dbg, dbg2 => dbg2);
-  end generate;
+  u_core : entity work.stage1_core
+    generic map (FAULT => FAULT)
+    port map (clk => clk, rst => rst, rst_cfg => rst_cfg, xtal_ce => xtal_ce, step_ce => step_ce, done => done_p,
+              boot => boot, boot_leds => boot_leds, spi_sck => spi_sck, spi_cs_n => spi_cs_n, spi_mosi => spi_mosi,
+              spi_miso => '1', rxd => rxd, txd => txd,
+              lcd_d => lcd_d, lcd_rs => lcd_rs, lcd_e => lcd_e, hr_cs_n => hr_cs_n, hr_rst_n => hr_rst_n,
+              hr_ck_en => hr_ck_en, hr_dq_oe => hr_dq_oe, hr_rwds_oe => hr_rwds_oe, hr_rwds_a => hr_rwds_a,
+              hr_rwds_b => hr_rwds_b, hr_dq_a => hr_dq_a, hr_dq_b => hr_dq_b, s_rwds => s_rwds, s_dq => s_dq,
+              ok => ok, dbg => dbg, key_scan => key_scan, key_ld_n => key_ld_n, key_clk => key_clk, key_q => key_q,
+              fc_mrom_we => fc_mrom_we, fc_mrom_wa => fc_mrom_wa, fc_mrom_wd => fc_mrom_wd, fc_mrom_ra => fc_mrom_ra,
+              fc_mrom_rq => fc_mrom_rq, fc_mrom_h => fc_mrom_h, fc_ep_a => fc_ep_a, fc_ep_we => fc_ep_we,
+              fc_ep_d => fc_ep_d, fc_ep_q => fc_ep_q, fc_nv_req => fc_nv_req, fc_nv_we => fc_nv_we,
+              fc_nv_n2 => fc_nv_n2, fc_nv_addr => fc_nv_addr, fc_nv_wdata => fc_nv_wdata, fc_nv_be => fc_nv_be,
+              fc_nv_ack => fc_nv_ack, fc_nv_valid => fc_nv_valid, fc_nv_rdata => fc_nv_rdata,
+              fc_hr_ready => fc_hr_ready, fc_chan_a => fc_chan_a, fc_chan_wr => fc_chan_wr, fc_chan_rd => fc_chan_rd,
+              fc_wdata => fc_wdata, fc_chan_rdata => fc_chan_rdata, fc_card_base => "000000", fc_card_mnt => '0',
+              fc_card_wrt => '0', fc_settings => x"02", fc_reboot => fc_reboot, fc_hold => '0',
+              fc_cnt_tone => open, fc_cnt_card => open);
   -- the key matrix: a return line low where a pressed key's scan line is low (docs/firmware.md "The key matrix"):
   -- CARD 11H (S2 / R1), COPY 1BH (S3 / R3), EDIT 08H (S1 / R0)
   key_ret(1) <= '0' when KEYS >= 1 and key_scan(2) = '0' else '1';
@@ -257,10 +217,6 @@ begin
       writeline(output, o);
       write(o, "SUM INT2 " & integer'image(int2_falls) & " P22 " & integer'image(p22_falls));
       writeline(output, o);
-      if STAGE = 2 then
-        write(o, "SUM INT0 " & integer'image(int0_falls) & " P21 " & integer'image(p21_falls));
-        writeline(output, o);
-      end if;
       write(o, "SUM HR violations " & integer'image(dev_mem.violations));
       writeline(output, o);
       write(o, "SUM PCM req " & integer'image(pcm_reqs) & " valid " & integer'image(pcm_vals));
@@ -477,7 +433,6 @@ begin
     variable mr : bmem_t(0 to 8191);
     variable ep : bmem_t(0 to 65535);
     variable pa : bmem_t(0 to PCM_LEN - 1);
-    variable pb : bmem_t(0 to PCM_LEN - 1);
     variable o : line;
     variable nw, nc : natural := 0;
     procedure load(f : string; m : out bmem_t) is
@@ -602,7 +557,6 @@ begin
         hw(ep, 0, 16#2000#, 16#110000#);
         prog(16#11#);
         hw(pa, 0, PCM_LEN, 16#040000#);
-        if PCMBF'length > 0 then hw(pb, 0, PCM_LEN, 16#080000#); end if;
         prog(16#12#);
         -- the read-back through the same ports
         for i in 0 to 4095 loop                          -- the mask ROM: the word at an H without a write
@@ -620,7 +574,6 @@ begin
         end loop;
         hr(ep, 0, 16#2000#, 16#110000#);
         hr(pa, 0, PCM_LEN, 16#040000#);
-        if PCMBF'length > 0 then hr(pb, 0, PCM_LEN, 16#080000#); end if;
         b_wrong <= nw; b_checked_n <= nc; b_checked <= true;
       end if;
       prog(16#45#);                                    -- a card record, then a record written (the texts' numbers)
@@ -639,7 +592,6 @@ begin
   begin
     for i in stg'range loop stg(i) := 255; end loop;
     load(MROMF, mr); load(EPROMF, ep); load(PCMAF, pa);
-    if PCMBF'length > 0 then load(PCMBF, pb); end if;
     if rst_cfg /= '0' then wait until rst_cfg = '0'; end if;
     if SB = 0 then wait; end if;
     one_boot;
@@ -659,8 +611,6 @@ begin
   -- ---- INT2 ------------------------------------------------------------------------------------------------------------
   process (dbg.int2_n) begin if falling_edge(dbg.int2_n) then int2_falls <= int2_falls + 1; end if; end process;
   process (dbg.p2_2) begin if falling_edge(dbg.p2_2) then p22_falls <= p22_falls + 1; end if; end process;
-  process (dbg2(0)) begin if falling_edge(dbg2(0)) then int0_falls <= int0_falls + 1; end if; end process;
-  process (dbg2(1)) begin if falling_edge(dbg2(1)) then p21_falls <= p21_falls + 1; end if; end process;
 
   -- ---- the LCD: the HD44780U's write timing and its DDRAM ------------------------------------------------------------
   lcd : process

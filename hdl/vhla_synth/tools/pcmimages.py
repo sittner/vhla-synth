@@ -4,9 +4,7 @@
 """The PCM images for the flash (hdl/vhla_synth/PARTS.md 9): the D-50's two PCM ROMs as the boot loads them.
 
   pcmimages.py OUTDIR      writes OUTDIR/s2_pcma.bin, s2_pcmb.bin (each 256 KiB: the chip; the PCM dumps are 512 KiB
-                          dumps of a 256 KiB chip read twice, docs/pcm_rom.md: both halves are checked equal) and
-                          s2_pcma8k.bin, s2_pcmb8k.bin (their first 8 KiB: the joined simulation's flash image, whose boot
-                          would take hours with the whole ROMs)
+                          dumps of a 256 KiB chip read twice, docs/pcm_rom.md: both halves are checked equal)
 
 The ROMs are flash data only: no PCM byte is in the bitstream (romcheck probes them)."""
 import os
@@ -16,7 +14,6 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 ROMS = {'a': os.path.join(ROOT, 'roms', 'pcm', 'D50-PCM-ROM-A-IC30.bin'),
         'b': os.path.join(ROOT, 'roms', 'pcm', 'D50-PCM-ROM-B-IC29.bin')}
 CHIP = 0x40000
-SIM = 0x2000
 
 
 def main(out):
@@ -26,8 +23,7 @@ def main(out):
         if len(d) != 2 * CHIP or d[:CHIP] != d[CHIP:]:
             sys.exit(f'pcmimages: {f} is not a 256 KiB chip read twice ({len(d)} bytes)')
         open(os.path.join(out, f's2_pcm{k}.bin'), 'wb').write(d[:CHIP])
-        open(os.path.join(out, f's2_pcm{k}8k.bin'), 'wb').write(d[:SIM])
-    print(f'pcmimages: {out}/s2_pcma.bin, s2_pcmb.bin (256 KiB each), s2_pcma8k.bin, s2_pcmb8k.bin (8 KiB each)')
+    print(f'pcmimages: {out}/s2_pcma.bin, s2_pcmb.bin (256 KiB each)')
 
 
 if __name__ == '__main__':

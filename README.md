@@ -9,13 +9,12 @@ battery RAM, the audio output; and the research behind it.
 **State:** the D-550's own firmware runs on the design on a Trenz TE0890 module (Spartan-7 `xc7s25`), with MIDI, the LCD
 and sound through an I2S DAC board; the board gate compares such a session with the emulator and the chips' models
 (`hdl/vhla_synth/README.md` 9, 10). There is no finished instrument yet: the carrier board (keys, LEDs, card, MIDI
-and audio connectors) does not exist, the parts above hang on a breadboard. No ready bitstream is in git: you build it with
-Vivado and load your own ROM images beside it.
+and audio connectors) does not exist, the parts above hang on a breadboard. No ready bitstream is in git: take a release's or
+build it with Vivado, and load your own ROM images beside it.
 
 - `hdl/`: the chips and the glue (`la32`, `mb87126`, `mb87137`, `d550`, `hyperram`, `audio_out`, `vol_pot`), the
   boot path (`boot`), the flash CPU (`flash_cpu`), the full design (`vhla_synth`, the top level that becomes the
-  bitstream) and what is left of the stages before it (`stage1`, a test design that runs the monitor;
-  `stage2`, a unit check).
+  bitstream) and the test design that runs the monitor (`stage1`).
 - `model/emu/`: the emulator's board and chips (the CPU is the µPD78312 repository's); `model/sys/`: the emulator
   joined with the flash CPU's host build; `model/tools/`: the chips' models and the measurement tools.
 - `fw/boot/` (the boot ROM: the only program of ours in the bitstream), `fw/flash/` (the flash CPU's program),
@@ -69,6 +68,9 @@ With the assembler built (the first four lines below) and Vivado installed, `mak
 `~/xilinx/2026.1`. No ROM image goes into the bitstream, so none is needed to build it; with your images in place the
 build also proves that no byte run of them is in it (`make bitfile ROMCHECK=required` insists on that proof). To play,
 the module's flash needs your images: `make flash-images`, then `make flash-data` (`hdl/vhla_synth/README.md` 8, 9).
+
+A release on GitHub has a ready bitstream, the research document as a PDF and the complete sources in one archive (GitHub's own
+"Source code" archives lack the submodules). How a release is made: `hdl/vhla_synth/README.md` 13.
 
 ## First commands
 

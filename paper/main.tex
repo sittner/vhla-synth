@@ -25,7 +25,10 @@
 \subtitle{How the CPU, the LA32 sound generator, the reverb and chorus chips and the instrument as a whole were
 measured, modelled and rebuilt in an FPGA}
 \author{Sascha Ittner}
-\date{Draft, \today}
+% a release's build names its version (make paper PAPER_VERSION=v0.1.0, .github/workflows/release.yml)
+\newcommand{\paperdate}{Draft, \today}
+\InputIfFileExists{../build/paper/version.tex}{}{}
+\date{\paperdate}
 
 \begin{document}
 \frontmatter

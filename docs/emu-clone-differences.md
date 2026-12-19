@@ -62,8 +62,8 @@ There are two references.
 | B2 | Status read with nothing pending returns the last report, bit 7 still set (la32.cpp). | INTV, the same (la32 README 1.2). | Chip returns 6FH / 5DH / 60H / 62H with bit 7 = 0 [C A1/A4]. | (=) shared deviation from the chip; the firmware reads E000 only while /INT is low. |
 | B3 | Status bit 6 set: `0xc0 \| i`, `0x40 \| …` (la32.cpp). | The same. | [C] D0H / 51H. | (=) |
 | B4 | Output saturated to 16 bits in `Machine::mix` (d550.cpp; `LA32_SUM` switch). | `la_word` saturated in the LA32. | [C] bench "no wrap"; the running sum vs only the outgoing word is [O]. | (=) under defaults. |
-| B5 | CR1 bit 6 is applied as in la32.cpp (between slots). | Read when the PCM word arrives (HyperRAM latency), not at clocks 81/82; a 1C1 write in that gap acts one frame later than in the reference (stage2 README 11 item 5). | [O]. | (a); the firmware never changes bit 6 after init. |
-| B6 | PCM space outside the ROMs is zero. | Whatever the HyperRAM holds (stage2 11 item 8). | — | (=) never read. |
+| B5 | CR1 bit 6 is applied as in la32.cpp (between slots). | Read when the PCM word arrives (HyperRAM latency), not at clocks 81/82; a 1C1 write in that gap acts one frame later than in the reference. | [O]. | (a); the firmware never changes bit 6 after init. |
+| B6 | PCM space outside the ROMs is zero. | Whatever the HyperRAM holds (`docs/system.md` 6.2). | — | (=) never read. |
 
 ### C. CPU core and peripherals (cpu.md ch. 7, vhdl78312/hdl/upd78312 README 6)
 

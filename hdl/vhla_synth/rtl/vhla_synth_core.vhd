@@ -151,7 +151,7 @@ architecture rtl of vhla_synth_core is
   constant D550_BUSY : std_logic_vector(3 downto 0) := "0000";
   signal a_gain : unsigned(16 downto 0);
 begin
-  -- ---- the CPU's /RESET (as stage2_core) ----------------------------------------------------------------------------
+  -- ---- the CPU's /RESET ---------------------------------------------------------------------------------------------
   process (clk)
   begin
     if rising_edge(clk) then

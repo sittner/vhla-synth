@@ -1,0 +1,99 @@
+# Copyright (C) 2026 Sascha Ittner
+# SPDX-License-Identifier: GPL-3.0-or-later
+# A release tag (vX.Y.Z, vX.Y.Z-rcN) on main: a draft release with the research document, the licences and the complete
+# sources (hdl/vhla_synth/README.md 13). The bitstream needs Vivado and the board: `make release` adds it to the draft.
+# A person publishes it. A pull request that changes this builds the same files and makes no release.
+name: release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  pull_request:
+    paths: ['.github/workflows/release.yml', 'hdl/vhla_synth/tools/release.py']
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-rc0' }}
+
+jobs:
+  paper:
+    uses: ./.github/workflows/paper.yml
+    with:
+      version: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-rc0' }}
+
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+      - name: The assembler's submodule
+        run: git -C vhdl78312 submodule update --init
+      - name: The tag must be on main
+        if: github.event_name == 'push'
+        run: git merge-base --is-ancestor HEAD origin/main
+      - run: python3 hdl/vhla_synth/tools/release.py source "$VERSION" out
+      - name: The archive unpacks to a tree whose make knows the build
+        run: |
+          mkdir unpacked && tar -xzf out/*-source.tar.gz -C unpacked --strip-components=1
+          test -f unpacked/SOURCE.txt
+          make -C unpacked -n bitfile > /dev/null
+      - uses: actions/upload-artifact@v7
+        with:
+          name: source
+          path: out/
+          if-no-files-found: error
+
+  # everything the draft holds, in one folder; also on a pull request, so that only the last step is new at a tag
+  files:
+    needs: [paper, source]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: in
+      - name: Collect the files
+        run: |
+          mkdir -p release/files
+          find in -name 'd50-research.pdf' -type f -exec cp {} "release/files/d50-research-$VERSION.pdf" \;
+          find in -name '*-source.tar.gz' -type f -exec cp {} release/files/ \;
+          cp NOTICE.md LICENSES/*.txt release/files/
+          python3 hdl/vhla_synth/tools/release.py notes "$VERSION" > release/notes.md
+          ls -l release/files
+          test "$(head -c 5 "release/files/d50-research-$VERSION.pdf")" = "%PDF-"
+          gzip -t "release/files/vhla-synth-$VERSION-source.tar.gz"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release/
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push'
+    needs: files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          pre=; case $VERSION in *-*) pre=--prerelease;; esac
+          gh release create "$VERSION" --draft $pre --verify-tag --title "vhla-synth $VERSION" \
+            --notes-file release/notes.md release/files/*

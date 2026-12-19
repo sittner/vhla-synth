@@ -31,6 +31,8 @@ Makefile's S5_OUT. Built on boardflash.py (the load, the reboot from the flash, 
       firmware check, which then says that the firmware is not proved
 """
 import argparse
+import hashlib
+import json
 import os
 import re
 import sys
@@ -458,6 +460,7 @@ def judge_files(dbgfile, mofile, quick=False, eprom=None, tone=TONE, out=None):
           f'the design)' if first_fail and VOID in first_fail[0] else '') +
           (f' ({PRECOND}: the board started on patch {out["start_patch"][0]}, not {out["start_patch"][1]}; not a '
            f'verdict on the design)' if first_fail and out and out.get('start_patch') else ''))
+    out['count'] = n
     return n[0] == n[1], first_fail
 
 
@@ -861,12 +864,12 @@ def flash(path, verify=False):
 LINK_TRIES = 3
 
 
-def judged_session(a, tag, bid, load=None, quick=False):
+def judged_session(a, tag, bid, load=None, quick=False, out=None):
     """one session (the bitstream loaded into the FPGA's RAM, or a reboot from the flash) and its checks. A void
     capture is not a verdict on the design: one the link damaged, one whose session could not keep the plan's bound
     (stopped at once), one with a quiet point too near the input. Each is repeated, together at most LINK_TRIES
     sessions, and every attempt is printed; when every one was void the run ends VOID (all for timing, with each try's
-    delay) or FAIL (the link). Returns (ok, lines)."""
+    delay) or FAIL (the link). Returns (ok, lines); out (a dict): gets the judged session's checks (count: passed, all)."""
     lines, tries = [], []
     what = 'load' if load else 'reboot'
     for n in range(1, LINK_TRIES + 1):
@@ -893,6 +896,8 @@ def judged_session(a, tag, bid, load=None, quick=False):
             continue
         jo = {}
         ok, ff = judge_files(r['dp'], r['mp'], quick=quick, eprom=a.eprom, tone=a.tone, out=jo)
+        if out is not None:
+            out['count'] = jo['count']
         if not ok and VOID in ff[0]:
             # a quiet point too near the input: the host's or the link's timing, not the design
             tries.append(('time', f'try {n}: MIDI IN {jo["late"]:+.3f} s against the plan, quiet points ' +
@@ -928,20 +933,33 @@ def judged_session(a, tag, bid, load=None, quick=False):
     return False, lines
 
 
+RECORD = 'gate.json'                                    # a passed gate's record, in OUT
+
+
 def gate(a):
     """the design on the board: the built bitstream (OUT) loaded into the FPGA's RAM (the flash is not
     written; its data area must hold the full design's images), the session, the checks. The failure boots are their own
-    command (failboots): only the boot loader, the boot block or the flash layout can change their result."""
+    command (failboots): only the boot loader, the boot block or the flash layout can change their result. A passed gate
+    leaves its record in OUT (RECORD: tools/release.py reads it); the next gate and the next build remove it."""
+    record = os.path.join(OUT, RECORD)
+    if os.path.exists(record):
+        os.remove(record)
     bid, bit = build_id_expected()
     print(f's5board: the build: id {bid}, bitstream {bit[:12]}; the reference runs {s5ref.image_id(a.eprom)} (the image '
           'the flash must hold: the firmware check tells)', flush=True)
     # --flash: a reboot from the configuration flash in place of the RAM load (after flash-bit / -full): the
     # START's build identity then proves what the flash holds
+    res = {}
     ok, lines = judged_session(a, 'gate-flash' if a.flash else 'gate', bid,
-                               load=None if a.flash else os.path.join(OUT, 'vhla_synth_top.bit'))
+                               load=None if a.flash else os.path.join(OUT, 'vhla_synth_top.bit'), out=res)
     if not ok:
         print(f's5board: {"VOID" if ": VOID, " in lines[-1] else "FAIL"}: {lines[-1]}')
         return 1
+    with open(record, 'w') as f:
+        json.dump({'result': 'PASS', 'build_id': bid, 'bitstream_sha256': bit, 'checks_passed': res['count'][0],
+                   'checks': res['count'][1], 'loaded': 'flash' if a.flash else 'ram',
+                   'firmware_sha256': hashlib.sha256(open(a.eprom, 'rb').read()).hexdigest()}, f, indent=1)
+        f.write('\n')
     print('s5board: PASS')
     return 0
 

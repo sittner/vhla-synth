@@ -960,35 +960,10 @@ stage1-load:
 	$(XSDB) hdl/boardtest/tools/load.tcl $(S1_BIT)
 .PHONY: stage1-sim check-hdl-stage1 check-hdl-stage1-boot stage1-build stage1-load
 
-# ---- the PCM images of the flash data (hdl/vhla_synth/PARTS.md 9), and what is left of stage 2: check-hdl-stage2-unit
-# (stage2_test alone, the LA32 preamble)
-S5_PCM = build/boot/s2_pcma.bin build/boot/s2_pcmb.bin build/boot/s2_pcma8k.bin build/boot/s2_pcmb8k.bin
+# ---- the PCM images of the flash data (hdl/vhla_synth/PARTS.md 9)
+S5_PCM = build/boot/s2_pcma.bin build/boot/s2_pcmb.bin
 $(S5_PCM): hdl/vhla_synth/tools/pcmimages.py $(LA_PCM)
 	python3 hdl/vhla_synth/tools/pcmimages.py build/boot
-S2_W   = build/hdl/stage2
-# the simulation's flash data image: the stock mask ROM, the monitor as the EPROM (stage 1b's, with the test pattern in
-# its unused 0000-1FFF), PCM A / B's first 8 KiB, settings 02H
-S2F_ARGS = --mrom $(IROM) --eprom build/boot/s1_eprom.bin --settings 2
-build/boot/flash_s2_sim.bin: build/boot/s1_eprom.bin $(S5_PCM) hdl/boot/tools/mkflash.py
-	python3 hdl/boot/tools/mkflash.py $@ $(S2F_ARGS) --pcma build/boot/s2_pcma8k.bin --pcmb build/boot/s2_pcmb8k.bin
-$(S2_W)/s2pre.bin: hdl/stage2/tools/s2pre.asm $(CPU)/model/tools/aslcheck.py build/dasm78k3
-	@mkdir -p $(S2_W)
-	$(ASL) -q -L -i $(ASLINC) -olist $(S2_W)/s2pre.lst -o $(S2_W)/s2pre.p $<
-	$(P2BIN) -q $(S2_W)/s2pre.p $(S2_W)/s2pre_full.bin -r '$$0-$$ffff' -l 0
-	python3 $(CPU)/model/tools/aslcheck.py $(S2_W)/s2pre_full.bin $(S2_W)/s2pre.lst
-	$(P2BIN) -q $(S2_W)/s2pre.p $@ -r '$$c000-$$c0ff' -l 0
-# the quick check (seconds): stage2_test alone (tb/tb_s2test.vhd: the LA32's ce in free run and stepped mode, exact run
-# counts, the capture's CRC32 and frame count, the buffer, the build identity, the /INT count) and its plant 2 (the
-# words one clock early: the buffer one frame late); plus the board tool's selftest
-NEED_check-hdl-stage2-unit = $(N_PCM)
-check-hdl-stage2-unit: need/check-hdl-stage2-unit $(LA_W)/tb.stamp build/la32sim $(S5_PCM) $(S2_W)/s2pre.bin \
-                       build/d550emu build/remon/remon.bin
-	python3 hdl/stage2/tools/s2unit.py
-	python3 hdl/stage2/tools/s2unit.py --stale
-	python3 hdl/stage2/tools/board.py selftest > /dev/null
-	python3 hdl/stage2/tools/stage2test.py --preamble-check
-	python3 hdl/stage2/tools/s2precheck.py
-.PHONY: check-hdl-stage2-unit
 
 # ---- the full design's top level (hdl/vhla_synth/README.md, its parts PARTS.md): the instrument with the D-550's own
 # firmware as the program (the flash data carries the EPROM v1.02 and a factory tone RAM) and a debug port (test only) that streams every write to the sound chips, the tone RAM, the LCD, P0, MIDI in /
@@ -1141,6 +1116,21 @@ else
 endif
 	@grep "^vhla_synth: " $(S5_OUT)/vivado.out | tee $(S5_REP)/summary.txt; ls -l $(S5_OUT)/vhla_synth_top.bit
 	$(if $(BIT_ROMCHECK),,@echo "bitfile: WARNING: not checked for Roland data, the images are missing: $(BIT_MISSING)")
+# A release (hdl/vhla_synth/README.md 13): the tag's workflow makes a draft with the document and the sources; release
+# adds the bitstream built here. release-files checks everything and writes the files into build/release, release also
+# uploads them to the tag's draft. Both refuse a tree that is not the tag's, a bitstream that is not these sources',
+# Roland data in it, and a build without a passed board gate. The check for Roland data is made again here
+REL = hdl/vhla_synth/tools/release.py
+NEED_release-files = $(N_NEO) $(BIT_IMAGES)
+release-files: need/release-files $(S5_PRE) $(FCPU_BIN) build/boot/s1_eprom.bin $(S5_PCM)
+	@test -f $(S5_OUT)/vhla_synth_top.bit || { echo "release: no bitstream, run make bitfile"; exit 1; }
+	rm -rf build/release
+	python3 hdl/vhla_synth/tools/romcheck5.py --fcpu $(FCPU_BIN) $(S5_OUT)/brams.txt $(S5_OUT)/vhla_synth_top.bit $(S5_ROMS) \
+	  > $(S5_OUT)/romcheck.txt; rc=$$?; tail -1 $(S5_OUT)/romcheck.txt; test $$rc -eq 0
+	python3 $(REL) files $(S5_OUT) build/release $$(python3 hdl/vhla_synth/tools/buildid.py "" $(S5_ID_DEP))
+release: release-files
+	python3 $(REL) upload build/release
+.PHONY: release release-files
 # the flash files (offline, write_cfgmem: no hardware): flash_data (the firmware's data area), flash_data_blank,
 # flash_full (vhla_synth_top.bit at 0 and the data)
 flash-images: build/boot/flash_s5.bin build/boot/flash_s1_blank.bin
@@ -1246,8 +1236,13 @@ board-song:
 # paper builds from the committed extracts in paper/data; paper-data regenerates them from the stored captures in
 # (not in git: paper/tools/inputs.sh) and must leave them unchanged unless a script or its source changed.
 PAPER_SRC := $(wildcard paper/*.tex paper/*.sty paper/*.bib paper/bib/*.bib paper/chapters/*.tex paper/figures/*.tex paper/data/*)
+# PAPER_VERSION=v0.1.0: the title page names the version instead of "Draft" (paper/tools/version.sh)
+PAPER_VERSION ?=
 paper: build/paper/d50-research.pdf
-build/paper/d50-research.pdf: $(PAPER_SRC)
+.PHONY: FORCE
+build/paper/version.tex: FORCE
+	@sh paper/tools/version.sh $@ "$(PAPER_VERSION)"
+build/paper/d50-research.pdf: $(PAPER_SRC) build/paper/version.tex
 	@mkdir -p build/paper/chapters
 	cd paper && latexmk -silent main.tex
 	cp build/paper/main.pdf $@
@@ -1343,4 +1338,4 @@ check-fcpu-rfcheck: need/check-fcpu-rfcheck
 # model/tools/cpuroot.py irom; check-cycle-bus loads your mask ROM image instead); in a rule of its own, so that
 # need/<target> stays their first prerequisite
 check-remon check-gabench check-hdl-ga-gate2 check-emu-strexit check-emu-strexit-plants check-emu-serial \
-check-emu-serial-plants check-cycle-timing check-periph check-hdl-stage2-unit: $(TROM)
+check-emu-serial-plants check-cycle-timing check-periph: $(TROM)
