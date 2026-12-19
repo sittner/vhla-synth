@@ -22,5 +22,16 @@ there.
 DAC bus, the audio recordings) were stored by day and subject, and the documents name them so: "the capture set
 `2026-11-12/dac`" is the DAC-bus records taken on that day. Like the CPU's bench sets they are not part of the source
 tree; a check that replays one names it in its need line (`docs/checks.md`, "Inputs outside the public tree") and
-ends with SKIP without it. The bench tools that took them (the scope reader, the hardware session runner) are not part
-of this repository either; the documents say what was measured and how, in words.
+ends with SKIP without it. The tools that took most of them (the scope reader, the hardware session runner) are in
+`model/tools`; `docs/tools.md` describes them.
+
+**Measurements in the tree.** What a check or a document needs of them is committed, as numbers and not as recordings:
+
+| File | What | Needed by |
+|---|---|---|
+| `model/tools/reverb_step_timing.json` | the reverb DRAM's strobe times per program step | the scope reader `mso.py`, `docs/mb87126.md` |
+| `model/tools/la32/capfits.json` | the LA32 states fitted to the captured DR-bus words | `check-la32-captures`, `docs/la32_registers.md` |
+| `model/tools/audio_out/ab_treble_2026-12-07.json`, `ab_treble_2026-12-07_top.json` | the clone's treble against the D-550's, in 250 Hz bins | the audio output filter's coefficients (`hdl/audio_out/tools/gen_coef.py`) |
+| `fw/itest/results` | the logs of check runs of the emulator against the chip's bus traces and timing | the CPU's records |
+| `paper/data` | the extracts of the capture sets that the research document's figures and tables show | the research document; each file names its script |
+| `vhdl78312/fw/captures`, `vhdl78312/fw/itest/results`, `vhdl78312/model/tools/extint` | the CPU's bus captures (an archive), its test results and its interrupt pulse table | the CPU repository's checks (its `fw/captures/README.md`) |

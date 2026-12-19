@@ -12,8 +12,7 @@ executed in at least one coverage run. Counts only: no byte, address or label of
 
 The counts come from `make fw-stats` (model/tools/fwsrc.py stats: its table "the hand-kept source by class" and the
 column "code [E]" of the trace's table). Regenerating them needs inputs outside the public tree (paper/tools/README.md): the
-firmware images (your own dumps), the firmware source, the listing of `make check-fw` and the coverage runs in build/fw-cov (`make fw-cov`, or the copy `make
-wt-setup` makes). --stats FILE reads a saved output of `make fw-stats` instead of running it.
+firmware images (your own dumps), the firmware source, the listing of `make check-fw` and the coverage runs in build/fw-cov (`make fw-cov`). --stats FILE reads a saved output of `make fw-stats` instead of running it.
 """
 import argparse
 import os

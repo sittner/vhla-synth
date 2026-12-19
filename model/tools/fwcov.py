@@ -29,6 +29,7 @@ import subprocess
 import sys
 
 import fwtrace
+import need
 from fwtrace import VIEWS, va
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -36,7 +37,7 @@ COV = os.path.join(ROOT, 'fw', 'cov')
 OUT = os.path.join(ROOT, 'build', 'fw-cov')
 ENTRIES = os.path.join(COV, 'd550-v102.entries')
 EPROM = os.path.join(ROOT, 'roms', 'firmware', 'D550-V1.02.bin')
-IROM = os.path.join(ROOT, 'roms', 'firmware', 'D550-uPD78312G-022-irom.bin')
+IROM = os.path.join(ROOT, need.path('irom'))
 
 
 def runs():
@@ -125,7 +126,7 @@ STAMP = os.path.join(OUT, 'inputs.sha256')
 # compiler and not CXXFLAGS (the same on this VM and the computing host: a different compiler is not seen)
 STAMP_GLOBS = ('model/emu/*.cpp', 'model/emu/*.h', 'model/emu/*.py', 'model/emu/la32/*.cpp', 'model/emu/la32/*.h',
                'model/tools/dasm78k3/mame/*', 'docs/upd78312/timing_part*.csv', 'roms/pcm/*.bin',
-               'roms/firmware/D550-V1.02.bin', 'roms/firmware/D550-uPD78312G-022-irom.bin', 'model/tools/fwcov.py',
+               'roms/firmware/D550-V1.02.bin', need.path('irom'), 'model/tools/fwcov.py',
                'model/tools/d50syx.py', 'assets/sysex/PN-D50-00.syx', 'fw/cov/runs.txt')
 
 

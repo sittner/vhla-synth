@@ -77,7 +77,7 @@ build/irom_dump/dump78312.bin: fw/irom_dump/dump78312.asm $(CPU)/model/tools/asl
 	python3 $(CPU)/model/tools/aslcheck.py $@ build/irom_dump/dump78312.lst
 
 FW_EPROM ?= $(N_EPROM)
-# the mask ROM image as the board's EPROM-sized dump (N_IC25: the same 8 KiB as N_IROM)
+# the mask ROM image (N_IC25: the same 8 KiB as N_IROM under MAME's file name)
 FW_IROM  ?= $(N_IC25)
 # the firmware annotation over your own images (fw/ann/README.md, model/tools/fwann.py): its public tools. The
 # annotation itself is written from the private source (never in a public tree); a reader

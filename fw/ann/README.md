@@ -19,7 +19,7 @@ text-identical to the source we keep (not published: it holds Roland's code) and
 You need the two images (they are identified by SHA-256 in `profile.json`; any other image is refused by name), the
 vendored assembler (`make -C vhdl78312/asm/asl-current asl p2bin`) and the disassembler `build/dasm78k3` (`make build/dasm78k3`):
 
-    python3 model/tools/fwann.py generate --eprom D550-V1.02.bin --irom D550-uPD78312G-022-irom.bin \
+    python3 model/tools/fwann.py generate --eprom D550-V1.02.bin --irom upd78312-irom.bin \
             -o build/fw-ann/src --assemble
 
 This writes `d550.asm` (the top file), the five region files, `d550.inc` and the shift test's files into

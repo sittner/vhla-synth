@@ -16,7 +16,7 @@ NEED_WHERE = [
     ('roms/firmware/D50-V', 'a D-50 EPROM image', 'your own dump in roms/firmware, not in git'),
     ('roms/firmware/D550-uPD78312G-022-irom.bin', 'the D-550\'s uPD78312 mask ROM image',
      'your own dump in roms/firmware, not in git'),
-    ('roms/firmware/d78312g-022_15179266.ic25', 'the D-550\'s uPD78312 mask ROM image (EPROM-sized name)',
+    ('roms/firmware/d78312g-022_15179266.ic25', 'the D-550\'s uPD78312 mask ROM image (MAME\'s file name)',
      'your own dump in roms/firmware, not in git'),
     ('roms/pcm', 'the PCM ROM images', 'your own dumps in roms/pcm, not in git'),
     ('fw/d550', 'the firmware source', 'fw/d550, private, not in the public tree'),
@@ -45,7 +45,7 @@ NEED_CLASS = [
 # the places of the inputs, by key (need.py's INPUTS)
 NEED_INPUTS = {
     'irom': 'roms/firmware/upd78312-irom.bin',               # the D-550's uPD78312 mask ROM, dumped (8 KiB)
-    'ic25': 'roms/firmware/d78312g-022_15179266.ic25',       # the D-550's mask ROM as the board's EPROM-sized image
+    'ic25': 'roms/firmware/d78312g-022_15179266.ic25',       # the same 8 KiB under MAME's file name
     'eprom': 'roms/firmware/D550-V1.02.bin',                 # the D-550 EPROM v1.02
     'eprom101': 'roms/firmware/D550-V1.01.bin',              # the D-550 EPROM v1.01
     'pcm_a': 'roms/pcm/D50-PCM-ROM-A-IC30.bin',              # the PCM ROM A (IC30)
