@@ -1,0 +1,92 @@
+# Copyright (C) 2026 Sascha Ittner
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The checks that need no ROM image and no Vivado (docs/checks.md "Continuous integration"). Debian 13 has the GHDL the
+# gates were run with (5.0.1). The CPU core's own checks run in the CPU repository's workflow.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    name: static checks, tables, short simulations
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 45
+    steps:
+      - &packages
+        name: Install the tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates git make gcc g++ libc6-dev python3 python3-numpy \
+            ghdl-mcode ghdl-gcc gcc-riscv64-unknown-elf clang lld tcl
+          ghdl --version
+          ghdl-gcc --version
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - &assembler
+        name: Build the assembler
+        run: |
+          git config --global --add safe.directory '*'
+          cp vhdl78312/asm/asl-current/Makefile.def.tmpl vhdl78312/asm/asl-current/Makefile.def
+          make -j"$(nproc)" -C vhdl78312/asm/asl-current asl p2bin
+      # the tree
+      - run: make check-headers
+      - run: make check-split-map
+      - run: make check-public-machine
+      - run: make check-live-paths
+      - run: make check-need-lines
+      - run: make check-public-imports
+      # the committed tables are what their generators give
+      - run: make check-la32-pkg
+      - run: make check-mb87126-pkg
+      - run: make check-mb87137-pkg
+      # the flash CPU: its program, its block
+      - run: make check-flash-fw-host
+      - run: make flash-fw-sizes
+      - run: make check-hdl-fcpu
+      - run: make check-romcheck5
+      - run: make check-s5cut
+      # the short simulations
+      - run: make check-hdl-ga-keys
+      - run: make check-hdl-ga-hyper
+      - run: make check-hdl-ga-int2
+      - run: make check-hdl-vol
+      - run: make check-hdl-hyperram-quick
+      - run: make check-hdl-reverb-quick
+      - run: make check-hdl-chorus-gate2
+      - run: make check-hdl-audio-gate1
+
+  # the longer simulations: after a merge, or started by hand
+  long:
+    name: ${{ matrix.target }}
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [check-hdl-cpu-quick, check-hdl-audio-volume, check-hdl-stage5-unit, check-hdl-stage5-join]
+    steps:
+      - *packages
+      - *checkout
+      - *assembler
+      - run: make ${{ matrix.target }}
