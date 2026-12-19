@@ -426,7 +426,11 @@ margin).
 with its build identity). The build ends with `rfcheck.py` on the flash CPU's subtree (`hdl/flash_cpu/README.md` 3)
 and `romcheck5.py` (8.3); either failing fails the build.
 
-**The latest build, c1b89c52** (with the A/D converter and the volume): timing met, setup +0.351 ns, hold +0.042 ns; 10 379 LUT (71 %), 7 845 FF, 44.5 of 45 block RAM tiles, 5 of
+**The latest build, 55323aad** (the CPU repository's `v0.1.0`; built from a fresh clone, 534 s): timing met, setup
++0.351 ns, hold +0.031 ns, the flash CPU's setup +1.020 ns, the debug port's +0.567 ns; 10 420 LUT (71 %), 7 850 FF,
+44.5 of 45 block RAM tiles, 5 DSP48; the CPU 3 733 / 1 242. The board gate on it, loaded into the RAM: 20 / 20.
+
+**Build c1b89c52** (with the A/D converter and the volume): timing met, setup +0.351 ns, hold +0.042 ns; 10 379 LUT (71 %), 7 845 FF, 44.5 of 45 block RAM tiles, 5 of
 80 DSP48 (the volume's multiplier); `vol_pot` 168 LUT / 173 FF, `stage4_audio` with the gain 390 LUT / 502 FF / 2
 DSP48, the CPU with the A/D converter 3 700 / 1 246 (its hierarchical utilisation report `util_hier6.rpt`).
 
@@ -546,7 +550,7 @@ The board's evidence is in section 10.
 |---|---|---|
 | the firmware as the program, loaded from the flash (7.4.1) | done | 4.2; the joined bench (7.6); the board boots from the flash to the firmware's banner, about 1.74 s with the flash CPU (measured 2026-12-11) |
 | the key matrix and the LEDs (7.4.3, 3.2) | built as far as the module goes: the FPGA side on proposed pins, QH pulled up; a 74HC165 on those pins worked by hand | 5; the carrier decides the pins |
-| the board-level comparison against the emulator (8.2) | done as 6.4 says (the exact parts judged, the rest printed); the audio exact against the reference (6.3) | the board gate on 94a0a348: 18 / 18, four CRC32s equal over 540 blocks = 552 960 frames from frame 0 (160 264 LA32 writes, 788 reverb words, 732 chorus writes fed in), the registers equal at three quiet points, MIDI OUT 74 bytes; the debug link undamaged (347 619 records); on c1b89c52: 19 / 19, 549 blocks through the volume stage at full volume |
+| the board-level comparison against the emulator (8.2) | done as 6.4 says (the exact parts judged, the rest printed); the audio exact against the reference (6.3) | the board gate on 94a0a348: 18 / 18, four CRC32s equal over 540 blocks = 552 960 frames from frame 0 (160 264 LA32 writes, 788 reverb words, 732 chorus writes fed in), the registers equal at three quiet points, MIDI OUT 74 bytes; the debug link undamaged (347 619 records); on c1b89c52: 19 / 19, 549 blocks through the volume stage at full volume; on 55323aad, with the patched firmware SI1 in the flash: 20 / 20 |
 | the firmware's run without a stop | the test song played six times through on 94a0a348 and listened to; before the /INT fix it stopped at 52 s and 56 s | 9.1a, 7.4 |
 | `hdl/d550` gate 1 at the real phase lengths (8.2 (b), handed on) | the firmware's own accesses on the joined design: the firmware bench's 330 ms and every board session | 7.2, 9 |
 | the battery RAM's saves (7.4.2) | the flash CPU's; the power-cut campaign on the board (315 cuts, every one fully old or fully new) | `tools/s5cut.py` (the judge of every cut) |

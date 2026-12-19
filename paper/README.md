@@ -4,8 +4,7 @@
 
 A LaTeX document (target: PDF) on how the D-550 was reverse-engineered: the CPU (µPD78312), the LA32 (starting from
 Nuked-MT32's work), the reverb (MB87126) and chorus (MB87137) chips, the gate arrays and board, the FPGA clone, and
-its validation against the instrument. English. Meant for publication later (through a split-out repository; this
-repository itself stays private).
+its validation against the instrument. English.
 
 ## Build
 
@@ -33,7 +32,7 @@ repository itself stays private).
   of the bench's own test programs and patterns; no audio of copyrighted music.
 - Every measured figure comes from a script in `tools/` and names its capture; the appendix table lists them.
 - Credit third-party work where it is used: Nuked-MT32 (LA32), MAME (78K/3 disassembler), John McMaster (die photos).
-- Licence of the document and its figures: CC BY-SA 4.0. Code in the split-out repositories: GPL-3.0-or-later.
+- Licence of the document and its figures: CC BY-SA 4.0. Code: GPL-3.0-or-later.
 
 ## Writing a chapter (for chapter sessions)
 

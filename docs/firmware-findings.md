@@ -16,6 +16,7 @@ wrong, or is merely strange. Collected here so that the emulator and the FPGA cl
   separate target (`fw/patches`).
 - Addresses as in the source: `L:` main view, `E:` EPROM low 8 KiB, `B4:` / `B6:` banks. A suspect names what would
   settle it. Names are the source's current names (`make check-fw-names`).
+- `make` targets named here that this repository does not have: `docs/firmware.md`, "How to read this document".
 
 ## Bugs
 

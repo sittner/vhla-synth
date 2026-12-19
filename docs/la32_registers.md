@@ -665,7 +665,7 @@ the requests leave in clocks 6 and 8: 74 / 73 clocks; the HyperRAM controller an
   moves no report by more than one slot (1 µs). The emulator has the same step (`la32.cpp`: the pin
   takes INTF at the slot's start, before the slot is computed; `make check-la32` compares it with the reference's `pin`,
   with a planted fault) and the CPU's noise remover on INTE0 (`vhdl78312/model/emu/extint.h`); with the old rule restored as a
-  planted fault it meets the hang (`make check-emu-int`, `check-emu-int-song`). An INTE0 that takes every rise of INTF as an
+  planted fault it meets the hang (`make check-emu-int`). An INTE0 that takes every rise of INTF as an
   edge, with no noise remover, never meets the case.
 
 #### Port list of the future entity
