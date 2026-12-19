@@ -648,10 +648,12 @@ check-emu-strexit-plants: need/check-emu-strexit-plants build/d550emu-plant-str 
 #                         the write, SER_PLANT_AT_ONCE) must fail
 build/d550emu-plant-ser: $(EMU_SRC) model/emu/*.h $(CPU)/model/emu/*.h model/emu/la32/*.h build/emu/sfr_names.inc build/emu/timing_table.inc
 	$(CXX) $(CXXFLAGS) -DSER_PLANT_AT_ONCE -I$(CPU)/model/emu -I$(CPU)/model/tools/dasm78k3/mame -Ibuild/emu -include emu.h -o $@ $(EMU_SRC)
-check-emu-serial: build/sertx_test build/d550emu build/remon/remon.bin
+N_SERCAP = assets/captures/2026-11-28/periph
+NEED_check-emu-serial = $(N_PCM) $(N_SERCAP)
+check-emu-serial: need/check-emu-serial build/sertx_test build/d550emu build/remon/remon.bin
 	build/sertx_test
 	python3 $(CPU)/model/tools/emuserial.py build/d550emu
-NEED_check-emu-serial-plants = $(N_PCM)
+NEED_check-emu-serial-plants = $(N_PCM) $(N_SERCAP)
 check-emu-serial-plants: need/check-emu-serial-plants build/d550emu-plant-ser build/remon/remon.bin
 	@if python3 $(CPU)/model/tools/emuserial.py build/d550emu-plant-ser > build/emuserial-plant.txt; \
 	  then cat build/emuserial-plant.txt; echo "plant at-once: NOT CAUGHT"; exit 1; \
