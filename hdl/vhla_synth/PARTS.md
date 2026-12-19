@@ -4,7 +4,7 @@
 
 This file describes the current state: the clock enables and resets, the sound chain, the audio output with its pins, and the
 PCM images. The design as a whole, its checks and its build are in `README.md`. The parts come from the earlier build
-stages 1 to 4 (stages 3 and 4 are gone).
+stages 1 to 4 (stages 2 to 4 are gone).
 
 ## 1. The parts and who uses them
 
@@ -192,8 +192,8 @@ failure.
 
 The PCM ROMs (inputs outside the repository, `D50-PCM-ROM-A-IC30.bin` and `D50-PCM-ROM-B-IC29.bin`) are each a 512 KiB dump of a
 256 KiB chip read twice (`docs/pcm_rom.md`). `pcmimages.py OUTDIR` checks that the two halves are equal (it stops
-otherwise) and writes the chips: `s2_pcma.bin`, `s2_pcmb.bin` (256 KiB each; CRC32 1461c0fb and e50599bf) and their
-first 8 KiB, `s2_pcma8k.bin`, `s2_pcmb8k.bin` (the benches'). The boot loads PCM A to HyperRAM 040000H and PCM B to 080000H
+otherwise) and writes the chips: `s2_pcma.bin`, `s2_pcmb.bin` (256 KiB each; CRC32 1461c0fb and e50599bf).
+The boot loads PCM A to HyperRAM 040000H and PCM B to 080000H
 (`docs/system.md` 6.2: the LA32's byte address unchanged). They are flash data only: no PCM byte is in the bitstream
 (`README.md` 8.3).
 

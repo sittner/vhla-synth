@@ -25,7 +25,7 @@
 //   logt FILE T0 T1  replay them at their own times, each between the slots its time falls in (the first write in the current
 //                    frame's slot 0; 1.024 slots per us), clocking frames until the last one is written
 //   rst              (--sched only) the core's reset: the persistent registers, the latch, the accumulators, the words and
-//                    the bank to 0; the memories keep their contents (hdl/stage2's preamble starts from it)
+//                    the bank to 0; the memories keep their contents
 //   run N            advance N frames
 //   out N            advance N frames, print per frame: the 8 accumulators (side A out 0-3, side B out 0-3)
 //   slots N P...     advance N frames, print per frame the pre-pan output (oo) of partials P...

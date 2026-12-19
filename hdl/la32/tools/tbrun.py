@@ -46,8 +46,8 @@ JOBS = int(os.environ.get('JOBS', '2'))
 FRAMES = dict(synth=3000, pcm=3000, ring=2400, ramps=2530, pairs=2000, pan=1200, overflow=1500, smooth=2000,
               **{f'fuzz{k}': 1500 for k in range(8)})
 EXTRA = {'ring@96': ('ring', 300, dict(skip=False, regs=True)), 'pcm@early': ('pcm', 300, dict(early=True)),
-         # as the joined design gives it (hdl/stage2): a frame start in the last clock of every frame (the reverb's
-         # step 7F) and each PCM answer 22 clocks behind its request (the HyperRAM unit's, measured in stage 2's run)
+         # as the joined design gives it (hdl/vhla_synth): a frame start in the last clock of every frame (the reverb's
+         # step 7F) and each PCM answer 22 clocks behind its request (the HyperRAM unit's, measured in the joined design's first run)
          'pcm@joined': ('pcm', 300, dict(skip=False, resync=True, lat=22))}
 TYPES = ['synth', 'pcm-i', 'pcm-2']
 

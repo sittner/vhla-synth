@@ -14,8 +14,7 @@ Vivado and load your own ROM images beside it.
 
 - `hdl/`: the chips and the glue (`la32`, `mb87126`, `mb87137`, `d550`, `hyperram`, `audio_out`, `vol_pot`), the
   boot path (`boot`), the flash CPU (`flash_cpu`), the full design (`vhla_synth`, the top level that becomes the
-  bitstream) and what is left of the stages before it (`stage1`, a test design that runs the monitor;
-  `stage2`, a unit check).
+  bitstream) and the test design that runs the monitor (`stage1`).
 - `model/emu/`: the emulator's board and chips (the CPU is the µPD78312 repository's); `model/sys/`: the emulator
   joined with the flash CPU's host build; `model/tools/`: the chips' models and the measurement tools.
 - `fw/boot/` (the boot ROM: the only program of ours in the bitstream), `fw/flash/` (the flash CPU's program),
