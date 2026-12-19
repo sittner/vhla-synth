@@ -51,7 +51,7 @@ unchanged; section 4.5), `i2s_bck`, `i2s_lrck`, `i2s_dout`, `mclk` (256 fs), `xs
 - **The contract** (the only thing the block assumes about its neighbour; [O] as a convention of this block): the
   words of frame k (k = 0, 1, ... from the end of `rst`) are strobed inside frame k, i.e. in clocks
   [3072 k, 3072 k + 3060] (12 clocks before the frame's end: the high pass writes a word 4 clocks after its strobe, both channels in
-  the same clock 8). In the instrument (`hdl/stage5`) `audio_out` leaves `rst` in the
+  the same clock 8). In the instrument (`hdl/vhla_synth`) `audio_out` leaves `rst` in the
   first clock of the reverb's step 00 of frame 0 (the reverb's own reset `rst_snd` ends one clock earlier: `system.md`
   7.1 step 2), so its frame k is the reverb's frame k, and the reverb strobes in clocks 74 (LOWER) and 1 610 (UPPER) of
   each frame (measured exactly in the joined design's simulation). A strobe at any other time
@@ -70,8 +70,8 @@ The block's own synthesis (Vivado 2026.1, out of context, xc7s25ftgb196-1, 10.17
 the bounds are `docs/system.md` 6.0.3's budget, FF and DSP48 raised for the volume), the synthesis run of 2026-12-14, with
 the volume and the refitted words: **411 LUT (250 – 600), 506 FF (200 – 600), 2 RAMB18 (1 – 2), 2 DSP48 (2), WNS
 +3.477 ns (≥ +2)**; the worst path: `hch` → the high-pass sum `s_r` (6.7 ns). Before the volume: 391 /
-438 / 2 / 1, +3.786 ns. In the whole design the block is counted by `make stage5-build`
-(`build/hdl/stage5/reports/util_hier6.rpt`, instance `u_ao`). The latency is 797 µs (the filter 745 µs + 52 µs of the
+438 / 2 / 1, +3.786 ns. In the whole design the block is counted by `make bitfile`
+(`build/hdl/vhla_synth/reports/util_hier6.rpt`, instance `u_ao`). The latency is 797 µs (the filter 745 µs + 52 µs of the
 contract's margin).
 
 The volume (section 4.5) adds one DSP48 (the budget row's 1 becomes 2), the gain and operand registers
@@ -167,7 +167,7 @@ All levels of the total response (high pass × interpolator, at the 48 kHz outpu
 relative to the input.
 
 **The target** (`gen_coef.py`, `target_db`): T(f) = A_ref(f) − D(f) + G, where A_ref is the achieved total response
-of `ref/coef_2026-11-30.txt` (the set in the build the A/B heard: stage 5 94a0a348, 48 kHz with the offset, its
+of `ref/coef_2026-11-30.txt` (the set in the build the A/B heard: build 94a0a348, 48 kHz with the offset, its
 flash's settings byte 00H), D the measured difference clone less D-550 (the mean of both sides, linear between the
 250 Hz bins of `ab_treble_2026-12-07.json` and `ab_treble_2026-12-07_top.json`, held below 125 Hz and above
 15 875 Hz) and **G = −1.45 dB** the scale that keeps the highest total gain at or below −0.1 dB. The clone then equals

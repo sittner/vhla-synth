@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
 """What is hashed of an input file: a VHDL file without its comments, every
-other file as it is. Used by the build identity (hdl/stage5/tools/buildid.py), so that a comment-only edit of an RTL
+other file as it is. Used by the build identity (hdl/vhla_synth/tools/buildid.py), so that a comment-only edit of an RTL
 file leaves the hash and a change to the code changes it.
 
 A `.vhd` file is hashed as: each line with its comment removed (`--` to the end of the line, not inside a string

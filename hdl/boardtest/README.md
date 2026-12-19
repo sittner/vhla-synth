@@ -17,7 +17,7 @@ Checks: no level-2 line; the units are built by their users' targets (`docs/chec
 |---|---|---|
 | `rtl/uart_rx.vhd` | UART receiver, 8N1 | the HyperRAM board test (`hdl/hyperram/board/build.tcl`, `hyperram_board.vhd`) |
 | `rtl/uart_tx.vhd` | UART transmitter, 8N1, idle high | the same |
-| `tools/load.tcl` | a bitstream into the FPGA's configuration RAM over JTAG (xsdb) | the Makefile's `hyperram-board-load`, `stage1-load`, `stage5-load` |
+| `tools/load.tcl` | a bitstream into the FPGA's configuration RAM over JTAG (xsdb) | the Makefile's `hyperram-board-load`, `stage1-load`, `board-load` |
 
 ### 1.1 `uart_rx`
 

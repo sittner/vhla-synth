@@ -5,9 +5,9 @@
 
   fig_clone_boot_romcheck.py ROMCHECK_TXT BUILD_ID OUT_TEX
 
-ROMCHECK_TXT is the output of hdl/stage5/tools/romcheck5.py that `make stage5-build` writes beside the bitstream
+ROMCHECK_TXT is the output of hdl/vhla_synth/tools/romcheck5.py that `make bitfile` writes beside the bitstream
 (romcheck.txt), BUILD_ID the build identity written with it (build_id.txt); both are outside the public tree
-(paper/tools/README.md), a reader's own come from `make stage5-build`. The log holds counts, cell names and the verdict; no image byte.
+(paper/tools/README.md), a reader's own come from `make bitfile`. The log holds counts, cell names and the verdict; no image byte.
 This script takes the counts only, and classifies the cells with a non-zero initial content by the block their name
 places them in (the classes of romcheck.py's OURS and romcheck5.py's KNOWN).
 

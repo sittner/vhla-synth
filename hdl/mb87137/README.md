@@ -58,8 +58,8 @@ while the program runs, with the port's collisions of section 4.4.
 
 The read port shares the one program ROM. The block's own synthesis
 (Vivado 2026.1, out of context, xc7s25ftgb196-1, 10.173 ns, synthesis + place + route; `mb87137_wrap` as the unit),
-the run of 2026-11-29. In the whole design the core is counted by `make stage5-build`
-(`build/hdl/stage5/reports/util_hier6.rpt`, instance `u_ch`).
+the run of 2026-11-29. In the whole design the core is counted by `make bitfile`
+(`build/hdl/vhla_synth/reports/util_hier6.rpt`, instance `u_ch`).
 
 | Resource | Expected (section 4.6) | first build (two ROMs) | **kept: one ROM, block RAM** | one ROM, LUTs (`rom_style distributed`) | Bound |
 |---|---|---|---|---|---|

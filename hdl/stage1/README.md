@@ -7,7 +7,7 @@ This file describes the current state.
 **The boot ROM loads nothing.** The flash CPU (`docs/system.md` 7.4.2) loads the images through the core's `fc_*` ports (the mask ROM's
 second port, `mem_eprom`'s port B, the HyperRAM's third port, the command channel FC10–FC1F, the card base and
 register, the settings, the reboot pulse; `rtl/stage1_core.vhd`'s header); the boot ROM polls the channel, shows the
-progress and decides (`hdl/boot/README.md` 4). The flash CPU is joined in stage 5 only (`hdl/stage5`); `stage1_top`
+progress and decides (`hdl/boot/README.md` 4). The flash CPU is joined in the full design only (`hdl/vhla_synth`); `stage1_top`
 ties the ports to their defaults: built as it stands, the design would wait at "loading" for ever. The bench `tb/tb_stage1.vhd` drives the
 ports with a stand-in (its header); the joined boot gate runs on it (`hdl/boot/README.md` 6). The sections below
 that describe the boot ROM's own load, the load window, the flash image of the directory alone and the figures of
@@ -473,7 +473,7 @@ on 1b), no tool problem stepped around (`mcpgen.py`'s cell pattern fixed for rec
 
 ## 13. What the full top level adds
 
-The LA32 on the PCM port (in place of `stage1_test`'s generator) and its CPU port and /INT (built: `hdl/stage5`); the chorus and the reverb
+The LA32 on the PCM port (in place of `stage1_test`'s generator) and its CPU port and /INT (built: `hdl/vhla_synth`); the chorus and the reverb
 cores on `d550_wrap`'s ports, the reverb's `frame_sync` in place of the stand-in; the firmware and the PCM ROMs in the
 flash image; `nvwriter` on the writer port; `audio_out`; the key pins and the
 74HC165's timing; the LED pins for P0.0-P0.2; the board-level lockstep against the emulator (8.2), which also takes `hdl/d550`'s gate 1 at the real phase

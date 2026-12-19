@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 Sascha Ittner
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- stage4_audio: the audio output of the fourth-stage top level (hdl/stage4/README.md 2, 3): the block audio_out
--- (hdl/audio_out) on the reverb's DAC words, its volume input from stage 5's vol_pot (unity when left open), and the pad registers of its four pins.
+-- (hdl/audio_out) on the reverb's DAC words, its volume input from the full design's vol_pot (unity when left open), and the pad registers of its four pins.
 --   audio_out   on clk_ao: clk itself in the instrument; in stage 4 the top level's BUFGCE, which the test block
 --               disables while the chain stands between stepped frames (README 6.2), so that audio_out's own counter
 --               counts only the clocks of the frames that run. Its rst is given from outside (rst or boot or the test

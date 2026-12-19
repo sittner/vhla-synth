@@ -15,8 +15,8 @@ firmware can observe. Anything else is a diagnostic.
 
 | Check | What it judges | Cost |
 |---|---|---|
-| `make stage5-build` | timing met, pins, romcheck, rfcheck (the flash CPU) | ~9-11 min |
-| `make stage5-board` | the firmware against the emulator, audio CRC32s against the reference | ~4.5 min |
+| `make bitfile` | timing met, pins, romcheck, rfcheck (the flash CPU) | ~9-11 min |
+| `make board-gate` | the firmware against the emulator, audio CRC32s against the reference | ~4.5 min |
 | **A/B against the real D-550** (the bench's MIDI player `model/tools/fwbench.py play --ab`, the test material `model/tools/ab`, the comparison `model/tools/abcmp.py`) | the same MIDI into both, both outputs captured and compared line by line | a bench session (~15 min a take plus a calibration take); rerun when the audio path changes (a new DAC / analog stage: the carrier), not per bitstream |
 
 The A/B comparison is the only check against the real instrument: two sessions so far (about 30 000 lines,
@@ -40,34 +40,34 @@ input is missing (next section); it is neither a pass nor a fail.
 | `vhdl78312/asm/` | `check-asl` | seconds |
 | `vhdl78312/hdl/upd78312` (with `machine/`), `model/emu/cpu78k3*` | `check-upd78312-pkg` (the committed tables `rtl/upd78312_tab_pkg.vhd` are what `tools/gen_core.py` gives from the micro-program, byte for byte; ~30 s from a fresh tree), `check-hdl-cpu-quick` (gate 2, gate 4, gate 5, gate 1's monitor family, gate 3 `--quick`, itest quick) | ~6 min |
 | `hdl/la32`, `model/emu/la32`, `model/tools/la32/la32sched.h` | `check-la32-pkg` (the committed `rtl/la32_gen_pkg.vhd` is what `tools/gen_ctl.py` gives, with its checks; seconds), `check-hdl-la32-quick` (the collision bench at four PCM latencies, the no-image cases, the even ring slots), `check-la32` | ~3 min |
-| LA32 /INT or the CPU's interrupt inputs | `check-hdl-stage5-int`, `check-emu-int` | ~5 min |
+| LA32 /INT or the CPU's interrupt inputs | `check-hdl-synth-int`, `check-emu-int` | ~5 min |
 | `hdl/d550` | `check-hdl-ga-keys`, `check-hdl-ga-hyper`, `check-hdl-ga-int2` | ~30 s |
 | `hdl/hyperram` | `check-hdl-hyperram-quick` | ~20 s |
-| `hdl/boot` | `check-hdl-boot-units`; `check-hdl-boot-flash` when `mkflash.py` or the store format changes (seconds); `check-hdl-stage5-join` when `rtl/boot.vhd` changes (the boot ROM's process itself in the joined design: the unit benches test copies of its parts) | ~3 min; ~12 min |
+| `hdl/boot` | `check-hdl-boot-units`; `check-hdl-boot-flash` when `mkflash.py` or the store format changes (seconds); `check-hdl-synth-join` when `rtl/boot.vhd` changes (the boot ROM's process itself in the joined design: the unit benches test copies of its parts) | ~3 min; ~12 min |
 | `hdl/mb87126`, `model/tools/ramprog/rvprog.py` | `check-mb87126-pkg` (the committed `rtl/mb87126_rom_pkg.vhd` is what `tools/gen_rom.py` gives; seconds), `check-hdl-reverb-quick` (gate 1's random programs `lock0` and `dense0`, nothing private, with the testbench's strobe monitor: `y3a_stb` only in step 39, `y3b_stb` only in 79, `dac_upper_stb` only in 43, `dac_lower_stb` only in 03, each one clock, the DAC word = `dcbus` at its strobe) | ~2 min |
 | `hdl/mb87137`, `hdl/audio_out`, `model/tools/ramprog/mb87137_rom.txt` | `check-mb87137-pkg` (the committed `rtl/mb87137_rom_pkg.vhd` is what `tools/gen_rom.py` gives; seconds), `check-hdl-chorus-gate2`, `check-hdl-audio-gate1` | short |
 | `hdl/audio_out`'s volume (`gain`, the frame load, `tbrun.py volume`) | `check-hdl-audio-volume` | ~6 min |
 | `hdl/vol_pot` | `check-hdl-vol` (the table and the scaled bench); a change of the window or the divider: `check-hdl-vol-real` | seconds; ~20 min |
-| `hdl/stage5` | `check-hdl-stage5-quick`; the debug port (`rtl/stage5_dbg.vhd`, `tools/s5dbg.py` / `s5unit.py`): `check-hdl-stage5-unit`; the flash CPU's join (`stage5_core`'s `u_fcpu` and its signals, `tb/tb_s5join.vhd`, `tools/s5join.py`) or a change of `fw/flash` / `fw/boot` that the joined boot runs: `check-hdl-stage5-join` (the plants `check-hdl-stage5-join-plants` once when a check is written or changed: rule 3); `tools/s5cut.py` / `s5cutpi.py`: `check-s5cut`; `tools/romcheck5.py` or `hdl/boot/tools/romcheck.py`: `check-romcheck5` | ~15 s; ~2 min; ~12 min; seconds; seconds |
+| `hdl/vhla_synth` | `check-hdl-synth-quick`; the debug port (`rtl/vhla_synth_dbg.vhd`, `tools/s5dbg.py` / `s5unit.py`): `check-hdl-synth-unit`; the flash CPU's join (`vhla_synth_core`'s `u_fcpu` and its signals, `tb/tb_s5join.vhd`, `tools/s5join.py`) or a change of `fw/flash` / `fw/boot` that the joined boot runs: `check-hdl-synth-join` (the plants `check-hdl-synth-join-plants` once when a check is written or changed: rule 3); `tools/s5cut.py` / `s5cutpi.py`: `check-s5cut`; `tools/romcheck5.py` or `hdl/boot/tools/romcheck.py`: `check-romcheck5` | ~15 s; ~2 min; ~12 min; seconds; seconds |
 | `fw/flash` (the flash CPU's program), `fw/flash/judge`, `fw/flash/host` | `check-flash-fw-host`, `flash-fw-sizes` (RV32IC total ≤ 11 KiB) | seconds |
 | `hdl/flash_cpu` (the block `flash_cpu`) | `check-hdl-fcpu` (the unit benches, the page buffer's RAM inference); a change of `tools/rfcheck.py`: `check-fcpu-rfcheck` | ~15 s |
 | any RTL | then level 1 on the next bitstream | |
 
 Measured on this VM (2026-12-15, `make check-level2`, every line, one target after the other, seconds):
 `check-asl` 1, `check-hdl-cpu-quick` 394,
-`check-hdl-la32-quick` 126, `check-la32` 6, `check-hdl-stage5-int` 109, `check-emu-int` 0 (builds up to date),
+`check-hdl-la32-quick` 126, `check-la32` 6, `check-hdl-synth-int` 109, `check-emu-int` 0 (builds up to date),
 `check-hdl-ga-keys` 0, `-hyper` 3, `-int2` 4, `check-hdl-hyperram-quick` 32, `check-hdl-boot-units` 39,
-`check-hdl-boot-flash` 1, `check-hdl-stage5-join` 757, `check-hdl-reverb-quick` 69, `check-hdl-chorus-gate2` 10,
-`check-hdl-audio-gate1` 33, `check-hdl-audio-volume` 208, `check-hdl-vol` 11, `check-hdl-stage5-quick` 1,
-`check-hdl-stage5-unit` 121, `check-s5cut` 30 (its selftest needs more than the 850 MB left on the `/tmp` tmpfs and
+`check-hdl-boot-flash` 1, `check-hdl-synth-join` 757, `check-hdl-reverb-quick` 69, `check-hdl-chorus-gate2` 10,
+`check-hdl-audio-gate1` 33, `check-hdl-audio-volume` 208, `check-hdl-vol` 11, `check-hdl-synth-quick` 1,
+`check-hdl-synth-unit` 121, `check-s5cut` 30 (its selftest needs more than the 850 MB left on the `/tmp` tmpfs and
 failed there with "No space left on device"; the Makefile now exports `TMPDIR` = `build/tmp` for every recipe), `check-romcheck5` 0, `check-flash-fw-host` 3,
 `flash-fw-sizes` 6, `check-hdl-fcpu` 10, `check-fcpu-rfcheck` 0. Over the 900 s limit, and so moved to level 3:
 `check-flash-fw-cuts-quick` (the four shards passed, 2823 cases; the time ran out in `pf-large-change`, which alone then
 passed 401 cases in 220 s) and `check-hdl-fcpu-rtl` (one of its three GHDL runs alone took 619 s; the "fixed" run
 passed). The whole set then: 64 min, those two lines alone over a quarter hour; 37 min without them in a later run with the ROM images present.
-**The one exception to the 10 min budget: `check-hdl-stage5-join`, 757 s** (850 s in a later run, close to the 900 s
-limit: after a time-out run it alone, `make check-hdl-stage5-join`, which has none) (lines `boot` and `stage5`; the joined boot is
-the only check of `rtl/boot.vhd`'s own process and of the flash CPU inside `stage5_core` below level 1). It stays at
+**The one exception to the 10 min budget: `check-hdl-synth-join`, 757 s** (850 s in a later run, close to the 900 s
+limit: after a time-out run it alone, `make check-hdl-synth-join`, which has none) (lines `boot` and `synth`; the joined boot is
+the only check of `rtl/boot.vhd`'s own process and of the flash CPU inside `vhla_synth_core` below level 1). It stays at
 level 2 by decision; `check-level2` runs it once even when both lines are named.
 
 Drop the plant "static still-applies" steps from these targets (`plants.sh --static`, `gates.py static`, `tbrun.py
@@ -86,7 +86,7 @@ container (its GHDL is 5.0.1, the version the gates were run with; the workflow'
 | When | What |
 |---|---|
 | every pull request, every push to `main` | the tree: `check-headers`, `check-split-map`, `check-public-machine`, `check-live-paths`, `check-need-lines`, `check-public-imports`; the committed tables: `check-la32-pkg`, `check-mb87126-pkg`, `check-mb87137-pkg`; the flash CPU: `check-flash-fw-host`, `flash-fw-sizes`, `check-hdl-fcpu`, `check-romcheck5`, `check-s5cut`; the short simulations: `check-hdl-ga-keys`, `check-hdl-ga-hyper`, `check-hdl-ga-int2`, `check-hdl-vol`, `check-hdl-hyperram-quick`, `check-hdl-reverb-quick`, `check-hdl-chorus-gate2`, `check-hdl-audio-gate1` |
-| every push to `main`, or started by hand | also `check-hdl-cpu-quick`, `check-hdl-audio-volume`, `check-hdl-stage5-unit`, `check-hdl-stage5-join`, each in its own job |
+| every push to `main`, or started by hand | also `check-hdl-cpu-quick`, `check-hdl-audio-volume`, `check-hdl-synth-unit`, `check-hdl-synth-join`, each in its own job |
 
 Not run there, so run them here before a merge that touches their folders: the level-2 checks that read the ROM images or
 Vivado's reports (next section: they say NOT RUN without them), and level 1. The CPU core's own checks run in the CPU
@@ -128,7 +128,7 @@ names the PCM ROMs in its need line. `make check-need-lines` checks the need lin
 against what their recipes, prerequisites and programs name (`model/tools/livepaths.py needs`).
 
 Outputs: the bitstream builds and the board runs write their large outputs under `OUT_ROOT` (default `build/out`:
-`stage1`, `stage5`, `hyperram`), Vivado's temporary files under `VIVADO_TMP` (default `build/tmp`). A machine with a
+`stage1`, `vhla_synth`, `hyperram`), Vivado's temporary files under `VIVADO_TMP` (default `build/tmp`). A machine with a
 disk for large data sets both in an untracked `local.mk` beside the Makefile, which the Makefile reads when it exists:
 
     OUT_ROOT = /path/to/disk
@@ -147,29 +147,29 @@ every residue, the chains' second cuts; the compute host, `JOBS=8`) and `check-f
 up to three cuts, `SEEDS=50000`; the compute host), run when the program's flash-writing code or the judge changes
 (`fw/flash/README.md` "The judge"), the CPU's full gates, `check-hdl-cpu-itest`, the periph benches, `check-hdl-ga-gate1/2/3`,
 `check-hdl-la32-gate1`, the reverb, chorus and audio gates, `check-hdl-hyperram`, `check-hdl-stage1-boot`,
-`check-hdl-stage5-fw`, `make stage5-song` with `--stop-on-hang` (a whole song without a stop: out of level 1, since
+`check-hdl-synth-fw`, `make board-song` with `--stop-on-hang` (a whole song without a stop: out of level 1, since
 the hang it found is solved; the song itself stays as a listening test, `s5song.py`), `check-hdl-stage2-unit`, the model-against-capture checks and the emulator checks
 (`check-cycle-*`, `check-emu-extint`, `check-gabench`, `check-remon`).
 
 The plants (rule 3), each its own target in no aggregate, run once when its check or checker is written or rewritten:
 `check-emu-chorus-take-plants`, `check-reverb-plants`, `check-la32-plants`, `check-hdl-ga-keys-plants`,
 `check-emu-extint-plants`, `check-emu-int-plants`, `check-emu-strexit-plants`, `check-emu-serial-plants`,
-`check-hdl-boot-units-plants`, `check-hdl-stage5-int-plants`, `check-hdl-stage5-join-plants`,
+`check-hdl-boot-units-plants`, `check-hdl-synth-int-plants`, `check-hdl-synth-join-plants`,
 `check-fw-si1-plants`.
 
 ## Retired (delete the targets; git keeps them)
 
-- **Stages 2 to 4** (superseded by stage 5): every target, top level, chain bench and
+- **Stages 2 to 4** (superseded by stage 5, now `hdl/vhla_synth`): every target, top level, chain bench and
   their tools are deleted (`stage2-sim`, `check-hdl-stage2`, `check-hdl-stage3-quick` / `-chain`,
-  `check-hdl-stage4-quick` / `-chain`, `stage3-logs` no longer exist). What stage 5 uses from the three folders
-  (`stage3_clkgen`, `stage3_snd`, `stage4_audio`, the PCM images) is tested by stage 5's gates; `check-hdl-stage2-unit`
+  `check-hdl-stage4-quick` / `-chain`, `stage3-logs` no longer exist). What the full design uses from the three folders
+  (`stage3_clkgen`, `stage3_snd`, `stage4_audio`, the PCM images) is tested by its gates; `check-hdl-stage2-unit`
   stays live.
 - **Multi-hour runs with no catch**: `check-hdl-la32-gate2` (3 h), `check-hdl-audio-gate2-music` (5.4 h),
   `check-hdl-cpu-gates-xp4`, `check-emu-int-song` (the board song covers it), `check-fw-shift`, `check-machine` (a
   verification aid, not part of the design).
 - **Recurring plant runs**: a plant inside a recurring target, every `*-fault` / `*-plant-run` target and the plant
   stamps. The plants still wanted are the level-3 `*-plants` targets (rule 3).
-- **Per-block synthesis** (`check-hdl-*-syn`, `check-hdl-cpu-mcp`): `stage5-build` is the synthesis that counts.
+- **Per-block synthesis** (`check-hdl-*-syn`, `check-hdl-cpu-mcp`): `bitfile` is the synthesis that counts.
   Synthesise one block alone only to explain a failure of the joined build.
   Deleted but for two: `check-hdl-la32-syn` (the 1100 FF bound) and
   `fcpu-syn` (it makes the reports `check-fcpu-rfcheck` reads); both write their reports under `build/`.
@@ -204,7 +204,7 @@ The plants (rule 3), each its own target in no aggregate, run once when its chec
    gates and the chip's function tests (itest, 3 710 tests against the real chip) are the judge, not a diagnostic. A
    change to `vhdl78312/hdl/upd78312` RTL runs the function tests on the board (minutes), or `check-hdl-cpu-itest` on the
    computing host (~35 - 55 min) while the board is away.
-2. **Level 1 while the hardware is away:** `check-hdl-stage5-fw` on the computing host stands in for `stage5-board`
+2. **Level 1 while the hardware is away:** `check-hdl-synth-fw` on the computing host stands in for `board-gate`
    until the board is set up again; the A/B waits for the bench.
 3. **The A/B exists** (`model/tools/abcmp.py`, `model/tools/ab`; its first run found the output
    filter's treble). Missing: the bench set up

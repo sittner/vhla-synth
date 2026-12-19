@@ -16,7 +16,7 @@
 #   vivado -mode batch -source flash.tcl -tclargs bit OUT.mcs BITFILE     offline: the bitstream alone at 0 (the data
 #       area untouched when programmed: flashguard.py bit)
 #   vivado -mode batch -source flash.tcl -tclargs readback OUT.bin OFFSET COUNT [OUT.bin OFFSET COUNT ...]   (THE
-#       HARDWARE, read only; added for the power-cut campaign, hdl/stage5/tools/s5cut.py; one triple of 5 MiB
+#       HARDWARE, read only; added for the power-cut campaign, hdl/vhla_synth/tools/s5cut.py; one triple of 5 MiB
 #       took 98 s): COUNT bytes from flash
 #       address OFFSET (hex with 0x) into the raw file OUT.bin (readback_hw_cfgmem -format bin): the programming core
 #       is loaded into the FPGA first (the running design is gone: a power cycle or "reboot" brings it back); no

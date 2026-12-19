@@ -35,7 +35,7 @@
 : "${N_S5_BUILD_ID:=ext-storage/stage5/build_id.txt}"
 : "${N_CUTS:=ext-storage/fcpu-cut-2026-12}"
 # made by make targets of this tree from private inputs (Vivado; the firmware images; the firmware source)
-: "${N_S5_UTIL:=build/hdl/stage5/reports/util_hier6.rpt}"
+: "${N_S5_UTIL:=build/hdl/vhla_synth/reports/util_hier6.rpt}"
 : "${N_EPROM:=roms/firmware/D550-V1.02.bin}"
 : "${N_FW_IMAGES:=roms/firmware}"
 : "${N_FW_COV:=build/fw-cov}"

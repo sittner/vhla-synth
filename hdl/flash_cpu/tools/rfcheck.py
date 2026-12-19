@@ -16,22 +16,22 @@ check does not judge u_chan's row alone; it judges sums that hold whichever row 
     u_core's own)                                    >= BUF_LUTRAM_MIN
   u_chan + (flash_cpu) (the channel and what the top's own row holds)   logic LUT <= CHAN_LOGIC_MAX, FF <= CHAN_FF_MAX
     (logic = Total LUTs minus LUTRAMs: the buffer's LUT RAM is judged by the line above, wherever it is booked; the
-    joined stage 5 build 513e6f1b books its 96 LUT RAM cells to u_chan's own row, the block's rerun to the top's)
+    joined design's build 513e6f1b books its 96 LUT RAM cells to u_chan's own row, the block's rerun to the top's)
   flash_cpu                                          LUT <= BLOCK_LUT_MAX, FF <= BLOCK_FF_MAX
 The bounds are the rerun's figures with room: the block 1 836 LUT / 1 350 FF
 +5 %; the buffer's LUT RAM as
 inferred is 96 (32 bit columns x 3: one write-address LUT and one per read address), at least 64 required (2 a bit
 column is the least any LUT RAM form of a 64-deep column with two read addresses can take). The channel's logic
-bound (changed with the join into stage 5, after the joined build's last step failed on a LUT bound
+bound (changed with the join into the full design, after the joined build's last step failed on a LUT bound
 that counted the buffer's LUT RAM once it was booked to u_chan): the larger of the two runs' figures, the joined
 build's 149 logic LUT (the block's rerun: 73 + 9 = 82; the joined build books part of fcpu_io's multiplexer to u_chan
 that the rerun booked to u_core) +10 %: 165; FF 91 +10 %. The first run's plant (u_chan 1 988 logic LUT / 2 136 FF in
 flip-flops) still fails it.
---root INST (added for the joined stage 5 build): the report is of a larger design; the
-checks run on the subtree of the first instance named INST, or INST behind generate labels (stage 5: u_fcpu, which
+--root INST (added for the joined design's build): the report is of a larger design; the
+checks run on the subtree of the first instance named INST, or INST behind generate labels (the full design: u_fcpu, which
 util_hier6.rpt names g_fcpu.u_fcpu; the register file sits five levels below the top), its own row "(INST)" taken as
 "(flash_cpu)". Without the subtree the first
-"u_core" of a stage 5 report would be stage5_core, not the flash CPU's core.
+"u_core" of a full-design report would be vhla_synth_core, not the flash CPU's core.
 rfcheck.py --nest IN OUT writes the block's report nested so (the check of --root: make check-fcpu-rfcheck).
 One line "RF LUTRAM <n> RAMB36 <n> RAMB18 <n>" (with --block also "BLOCK ..."); exit 1 on any failure.
 """
@@ -45,8 +45,8 @@ BLOCK_FF_MAX = 1420
 
 
 def nest(src, dst):
-    """the block's report as a stage 5 report would hold it (the check of --root): every row of the block two levels
-    deeper, renamed u_fcpu, under the rows stage5_top and u_core (whose u_core is not the flash CPU's), a row u_dbg
+    """the block's report as a full-design report would hold it (the check of --root): every row of the block two levels
+    deeper, renamed u_fcpu, under the rows vhla_synth_top and u_core (whose u_core is not the flash CPU's), a row u_dbg
     behind it"""
     out, row = [], None
     for ln in open(src).read().splitlines():
@@ -67,7 +67,7 @@ def nest(src, dst):
         r[1] = (' ' * ind + n).ljust(len(row[1]))
         return '|'.join(r)
     i = next(k for k, l in enumerate(out) if 'u_fcpu' in l)
-    out[i:i] = [mk('stage5_top', 1), mk('u_core', 3)]
+    out[i:i] = [mk('vhla_synth_top', 1), mk('u_core', 3)]
     i = max(k for k, l in enumerate(out) if l.startswith('|') and len(l.split('|')) > 2 and l.split('|')[1].startswith('     '))
     out.insert(i + 1, mk('u_dbg', 5))
     open(dst, 'w').write('\n'.join(out) + '\n')

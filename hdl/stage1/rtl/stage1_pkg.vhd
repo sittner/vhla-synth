@@ -34,9 +34,9 @@ package stage1_pkg is
     eprom_a  : unsigned(15 downto 0);
     wdata    : std_logic_vector(7 downto 0);
   end record;
-  -- stage5_core's flash CPU side for the joined bench (hdl/stage5/tb/tb_s5join.vhd): wires only, the
-  -- port left open in stage5_top
-  type stage5_fcmon_t is record
+  -- vhla_synth_core's flash CPU side for the joined bench (hdl/vhla_synth/tb/tb_s5join.vhd): wires only, the
+  -- port left open in vhla_synth_top
+  type vhla_synth_fcmon_t is record
     hold, failure : std_logic;                  -- the flash CPU's hold output (before the /RESET logic), the failure state
     led_p0   : std_logic;                       -- the MIDI LED's port term (P0.2 where it is an output) before the blink
     mrom_we, mrom_h : std_logic;                -- the mask ROM's second port: its write and its H

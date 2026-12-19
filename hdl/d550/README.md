@@ -362,7 +362,7 @@ The bounds of `d550_wrap` (the three blocks joined): 650 LUT, 450 FF, 1 RAMB18, 
 10.173 ns. The last synthesis of the block alone (Vivado 2026.1, out of context, xc7s25ftgb196-1, synthesis + place +
 route; the runs of 2026-12-02, the run of 2026-12-03): **263 LUT** (239 logic, 24
 distributed RAM), **265 FF**, 0 RAMB18, 0 DSP48, worst slack **+4.166 ns**. The block is no longer synthesised alone
-(`docs/checks.md`, "Retired": `stage5-build` is the synthesis that counts).
+(`docs/checks.md`, "Retired": `bitfile` is the synthesis that counts).
 
 The out-of-context run had no input delay: the paths from the core's registers through `bus_a` are the top level's
 (section 6).
@@ -415,16 +415,16 @@ emulator's parity and scan-line faults are fixed.
 ## 6. Checked outside this block, and what cannot be checked
 
 - **The HyperRAM controller and arbiter** are built and joined with this block in the top levels `hdl/stage1` and
-  `hdl/stage5` (on the board); this block's own gates still play them with the testbench's responder
+  `hdl/vhla_synth` (on the board); this block's own gates still play them with the testbench's responder
   (section 2.2); their requirements are `docs/system.md` 7.8.
 - **The 74HC165's figures** are interpolated, not a data sheet's (workaround 5); the pad and board delays come with the
-  top level's constraints (workaround 6). On the board (`hdl/stage5`) a 74HC165 at 3.3 V on the
+  top level's constraints (workaround 6). On the board (`hdl/vhla_synth`) a 74HC165 at 3.3 V on the
   proposed pins read the keys by hand at the 8.192 MHz shift clock; no gate judges a key press.
 - **Discharged by the top levels** (`docs/system.md` 8.2): the path CA → `bus_a` → the decode → `wt_q` / `hq` / `ha`
-  in one clock is timed and met in every stage's build (`hdl/stage5/README.md` 8.2 gives the latest build's slack); the CPU core and
+  in one clock is timed and met in every stage's build (`hdl/vhla_synth/README.md` 8.2 gives the latest build's slack); the CPU core and
   `d550_bus` run joined at the real phase lengths in `hdl/stage1`'s simulation and on the board, and the firmware's
-  own accesses (what gate 1 plays at one clock per phase, workaround 7) run on them in `hdl/stage5`'s firmware bench
-  (330 ms) and in every stage-5 board session.
+  own accesses (what gate 1 plays at one clock per phase, workaround 7) run on them in `hdl/vhla_synth`'s firmware bench
+  (330 ms) and in every full-design board session.
 
 ## 7. Workarounds in force
 
@@ -453,7 +453,7 @@ emulator's parity and scan-line faults are fixed.
    an access; the D-550's phase is one crystal period, 8 or 9 clocks, about 65 clocks an access): at the real length
    gate 1's 36 million accesses would take about 5.6 times the clocks (about 3.7 hours on `ghdl-gcc`). `check-hdl-ga-hyper` runs the D-550's phase (`PH` = 0).
    **Deferred** and since covered elsewhere: the firmware's accesses at the real phase lengths
-   run on the joined design in `hdl/stage5` (its firmware bench and board gate, section 6).
+   run on the joined design in `hdl/vhla_synth` (its firmware bench and board gate, section 6).
 
 ## 8. History
 

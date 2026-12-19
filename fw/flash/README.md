@@ -115,8 +115,8 @@ ends). At a restart RESULT must be the boot's code (the power-on's RESULT, or th
 **The boot ROM's time** (`T_BOOTROM_LCD_MS`, 11.7 ms): from its start (a power-on's release, a restart) its first look
 at STATUS comes behind the LCD's init and line 1 (`hr2`), so with "loaded" standing (a restart) "done" or the loader
 comes 11.7 ms after the restart: `hdl/boot/README.md` 6, the joined case `reboot` (the second done 11.7 ms behind the
-reboot pulse), as `keys3` (done at 11.6 ms) and stage 5's `j2busy` (done at clock 1 148 340, 11.68 ms: "the HyperRAM's
-power-up, the LCD's init and line 1", `hdl/stage5/README.md` 7.6). With the failure state set (STATUS bit 4) "done" comes 2 s later (`dc4` - `dc6`: line
+reboot pulse), as `keys3` (done at 11.6 ms) and the full design's `j2busy` (done at clock 1 148 340, 11.68 ms: "the HyperRAM's
+power-up, the LCD's init and line 1", `hdl/vhla_synth/README.md` 7.6). With the failure state set (STATUS bit 4) "done" comes 2 s later (`dc4` - `dc6`: line
 2 shown, ten `wait200`; `T_BOOTROM_FAIL_MS`). `ev_pf_after` times a pin edge from the event before it (a loader
 phase's commands have no times of their own); a loader phase's board events count from its start.
 
@@ -144,7 +144,7 @@ second time, it includes nothing of `fw/flash`. `fcpu-ref` is the same code as a
 one residue, or at a clock in an erase's middle. The residues are a table (`host/residues.c`: per operation kind the
 classes of what a cut may leave, as steps over the page or sector; a program: nothing, part of its bits, done; an
 erase: unchanged, erased, some pages, pre-programmed, random, a few bits); the classes the board's power-cut campaign
-measured on the real parts are added there (`hdl/stage5/README.md`) and the runs repeated. Then: the next power-on is judged; a loader phase that was cut is run
+measured on the real parts are added there (`hdl/vhla_synth/README.md`) and the runs repeated. Then: the next power-on is judged; a loader phase that was cut is run
 again as the upload tool would (a fixed image under way: every fixed image and the settings again); a patch write, a
 selection and a card store; and a clean power cycle that must bring back everything (strict). A case may cut again
 in the recovery (a chain): `--then M --res2 R` cuts the M-th operation after the cut before; the statements are

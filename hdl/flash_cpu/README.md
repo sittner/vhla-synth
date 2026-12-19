@@ -6,7 +6,7 @@ The flash CPU of `docs/system.md` 7.4.2 is a small RISC-V core with its program 
 Its core is **NEORV32, RV32IC, gcc, 12 KiB of program RAM** (chosen on the measured figures of section 5).
 This directory holds the block **`flash_cpu`** (the core, its RAM and the hardware around it: section 6), its benches
 (section 7), the core's cycle benches and the out-of-context synthesis scripts. The program is `fw/flash` (its README).
-The block is in the instrument: `stage5_core`'s `g_fcpu.u_fcpu` (`hdl/stage5/README.md` 2, 7.6).
+The block is in the instrument: `vhla_synth_core`'s `g_fcpu.u_fcpu` (`hdl/vhla_synth/README.md` 2, 7.6).
 
 Checks: `docs/checks.md`, level-2 line `fcpu` (the program's side: line `flash`).
 
@@ -59,15 +59,15 @@ The reports go to `build/hdl/flash_cpu/reports/<run>/` (`utilization.rpt`, `util
 RAMB36 / RAMB18 (the check behind `syn/neorv32_rf.xdc`, whose cell-name match would otherwise fail silently); its
 result is appended to the run's summary line and a failure stops `syn.sh`. On the block's run (`--block`) it also
 requires the page buffer in LUT RAM and bounds the block, by sums that hold whichever row Vivado books a cell to (the
-block's own run booked the buffer's LUT RAM to the top's own row, stage 5's build 513e6f1b to `u_chan`): the LUT RAM
+block's own run booked the buffer's LUT RAM to the top's own row, the full design's build 513e6f1b to `u_chan`): the LUT RAM
 outside `u_core` at least 64 (the buffer takes 96), `u_chan` + `(flash_cpu)` at most 165 **logic** LUT (Total LUTs
 minus LUTRAMs, so the buffer's LUT RAM counts only in the line before, wherever it is booked; 513e6f1b's 149 logic LUT
 + 10 %) / 100 FF, the block at most 1 930 LUT / 1 420 FF (the block's run of 2026-12-11 + 5 %). With `--root INST` it
-judges the subtree of INST in a larger design's report, also behind a generate label (stage 5: `--root u_fcpu` finds
-`g_fcpu.u_fcpu`); `make stage5-build` runs it so on its `util_hier6.rpt`. `make check-fcpu-rfcheck` reads the reports
-where `fcpu-syn` and `stage5-build` write them (`build/hdl/flash_cpu/reports`, `build/hdl/stage5/reports`) and says
-SKIP (exit 77) without them: the wrap run's and the block run's reports, the block's report nested as in stage 5 (also
-behind a generate label) and stage 5's `util_hier6.rpt` pass; the block's first run's report (the page buffer in
+judges the subtree of INST in a larger design's report, also behind a generate label (the full design: `--root u_fcpu` finds
+`g_fcpu.u_fcpu`); `make bitfile` runs it so on its `util_hier6.rpt`. `make check-fcpu-rfcheck` reads the reports
+where `fcpu-syn` and `bitfile` write them (`build/hdl/flash_cpu/reports`, `build/hdl/vhla_synth/reports`) and says
+SKIP (exit 77) without them: the wrap run's and the block run's reports, the block's report nested as in the full design (also
+behind a generate label) and the full design's `util_hier6.rpt` pass; the block's first run's report (the page buffer in
 flip-flops; its rows the check reads are committed as the plant's input, `syn/plants/block-chan-ff.rows.txt`) fails,
 alone and nested.
 
@@ -121,8 +121,8 @@ WNS +1.939 ns.** The LUT RAM: the register file 32, the prefetch buffers 24, the
 columns x 3, one LUT on the write address and one per read address). Rows as Vivado books them: `u_core` 1 446 / 713
 (of it `u_bus` 341 / 71, more than the stub needs, about 40 LUT: `fcpu_io`'s read multiplexer keyed by `io_addr` is
 most likely booked there), `u_io` 287 / 637 (`u_chan` 73 / 91, `u_crc` 69 / 58, `u_hr` 49 / 174, `u_spi` 51 / 48, its
-own 46 / 266), the top's own row 105 LUT (the page buffer's 96 LUT RAM). In stage 5 (build 513e6f1b): 1 872 LUT / 1 316
-FF, worst setup +0.680 ns (`hdl/stage5/README.md` 8.2).
+own 46 / 266), the top's own row 105 LUT (the page buffer's 96 LUT RAM). In the full design (build 513e6f1b): 1 872 LUT / 1 316
+FF, worst setup +0.680 ns (`hdl/vhla_synth/README.md` 8.2).
 
 ## 6. The block `flash_cpu` (`rtl/flash_cpu.vhd`)
 
@@ -143,8 +143,8 @@ The core with its RAM (`fcpu_neorv32`) and the hardware around it (`fcpu_io`), r
 ### 6.1 The ports
 
 The flash CPU's side of the system; the names and meanings are those of the cores' `fc_*` group
-(`hdl/stage1/rtl/stage1_core.vhd`, `hdl/stage5/rtl/stage5_core.vhd`, `hdl/hyperram/README.md`, `hdl/d550/README.md`,
-`hdl/boot/README.md`); stage 5 joins them by name.
+(`hdl/stage1/rtl/stage1_core.vhd`, `hdl/vhla_synth/rtl/vhla_synth_core.vhd`, `hdl/hyperram/README.md`, `hdl/d550/README.md`,
+`hdl/boot/README.md`); the full design joins them by name.
 
 | Port | Dir | Meaning |
 |---|---|---|
@@ -160,7 +160,7 @@ The flash CPU's side of the system; the names and meanings are those of the core
 | `fc_hold`, `fc_reboot` | out | `R_MAIN`: the main CPU held in reset; the pulse into the boot ROM (it clears the hold) |
 | `fc_cnt_tone`, `fc_cnt_card` | in | the store strobes (one clock, in the clock of the byte's HyperRAM request) |
 | `pfail_n` | in | J2-18, 1 = supply good |
-| `failure` | out | STATUS bit 4 (in stage 5: the MIDI LED's blink) |
+| `failure` | out | STATUS bit 4 (in the full design: the MIDI LED's blink) |
 | `mark`, `mark_val(31:0)`, `ram_we(3:0)`, `ram_a(15:0)` | out | the benches' ports (`R_MARK`; the core's stores into its RAM for the stack watch); open in the instrument |
 
 ### 6.2 The speed path
@@ -244,10 +244,10 @@ compare 10.0 ms** (bound 25 ms).
 ## 8. Limits and open workarounds
 
 1. **The program bench runs partial power-ons only** (GHDL's speed, 7.2); the whole power-ons are by hand on the
-   compute host (2–13 hours each) and have not run on the program since that fix. Stage 5's joined bench runs
-   the real program on the real arbiter (`hdl/stage5/README.md` 7.6), also in parts.
+   compute host (2–13 hours each) and have not run on the program since that fix. The full design's joined bench runs
+   the real program on the real arbiter (`hdl/vhla_synth/README.md` 7.6), also in parts.
 2. **The block's own bench uses stand-ins**: `tb/fcpu_hrmodel.vhd` for the arbiter's third port and a stand-in main
-   CPU instead of the boot ROM on the core (both real only in stage 5's joined bench).
+   CPU instead of the boot ROM on the core (both real only in the full design's joined bench).
 3. **The bench flash's program and erase times are short** (`tb_flash_cpu`'s `T_PP` 200 µs, `T_SE` 2 ms instead of
    150 ms) to keep the runs short; the rules that depend on the parts' maxima are the host judge's (`fw/flash`: ISSI
    typical, Micron maxima).

@@ -39,7 +39,7 @@ Checks: `docs/checks.md`, level-2 line `la32`.
   `cpu_din`; `cpu_dout` combinational in the address (INTV below 1C0, FFH above); no read strobe (a read has no side
   effect in the reference). The high byte puts the word into the register file in its own clock, or in the next one
   when the machine touches the same address in that clock (1.3). No busy, no wait: a write is taken whenever it comes.
-- `int_n` (to µPD78312 INTE0 and P2.1): a register, INTF taken at every slot start and set high by every clear (a high-byte write below 1C0) in its own clock: /INT falls at clock 0 of the slot behind the report's test and is never high for less than 83 clocks (the last test, INT_E2, is in clock 12) between a clear and the next report, which the CPU's noise remover on INTE0 needs to see an edge (two equal samples a state apart: at least 33 clocks; the testbench checks this bound in every replay; `docs/la32_registers.md` "/INT step" [O]; without it the stage-5 board hung: `hdl/stage5/README.md` 7.4). The status read (INTV) and INTF are not delayed.
+- `int_n` (to µPD78312 INTE0 and P2.1): a register, INTF taken at every slot start and set high by every clear (a high-byte write below 1C0) in its own clock: /INT falls at clock 0 of the slot behind the report's test and is never high for less than 83 clocks (the last test, INT_E2, is in clock 12) between a clear and the next report, which the CPU's noise remover on INTE0 needs to see an edge (two equal samples a state apart: at least 33 clocks; the testbench checks this bound in every replay; `docs/la32_registers.md` "/INT step" [O]; without it the full design's board hung: `hdl/vhla_synth/README.md` 7.4). The status read (INTV) and INTF are not delayed.
 - PCM: `pcm_req` (one clock, slot clocks 6 and 8) with `pcm_addr` (19 bits, word address = byte address bits 19–1);
   `pcm_valid` / `pcm_data` (16 bits, low byte = even address) answer in request order, **word 1 by clock 80, word 2
   by clock 81** of the same slot (74 clocks = 753 ns after the first request, 73 = 743 ns after the second). A later answer is an error (`dbg.pcm_late`).
@@ -170,16 +170,16 @@ all-00 and an all-FF image, and with a memory that never answers (`PCM_NONE`, th
 every deadline missed); the output words are printed (1.2: 0, up to |3426|, 0).
 
 **What it does not cover**: the instants of a real CPU (its writes are microseconds apart, never two in a slot's
-neighbouring clocks; the bench writes up to 30 a frame); the joined system (`hdl/stage5`; the /INT into the CPU's INTE0:
-`make check-hdl-stage5-int`).
+neighbouring clocks; the bench writes up to 30 a frame); the joined system (`hdl/vhla_synth`; the /INT into the CPU's INTE0:
+`make check-hdl-synth-int`).
 
 ## 3. Limits and the synthesis numbers
 
 The block alone, out of context (Vivado 2026.1, xc7s25ftgb196-1, 10.173 ns; synthesis, opt, place `ExtraTimingOpt`,
 phys_opt / route `AggressiveExplore`; `make check-hdl-la32-syn`, kept for the 1 100 FF bound, writes its reports to
 `build/hdl/la32/syn/`). The table is the run of 2026-12-06 (the collision rule); a rerun with the /INT register (the same
-night, the computing host) passed with worst slack +1.8 ns (its reports were not kept). In the joined stage 5 `la32_wrap`
-is 1 530 LUT, 1 094 FF (build 513e6f1b, `hdl/stage5/README.md` 8.2). Bounds: 1 500 LUT, 1 100 FF, 3 (+1) RAMB18, 1 DSP48, worst slack
+night, the computing host) passed with worst slack +1.8 ns (its reports were not kept). In the joined full design `la32_wrap`
+is 1 530 LUT, 1 094 FF (build 513e6f1b, `hdl/vhla_synth/README.md` 8.2). Bounds: 1 500 LUT, 1 100 FF, 3 (+1) RAMB18, 1 DSP48, worst slack
 ≥ +1.2 ns (`tools/syncheck.py`: +1.5 ns was asked; +1.274 ns was accepted, timing is met).
 
 | Resource | Vivado | Bound |
@@ -529,8 +529,8 @@ Numbers 2 and 6 went with gate 2; the others keep their numbers (they are cited)
 4. **The same-clock order of a CPU write against the machine's access** (1.3: the CPU's after the machine's in the
    register file; the clear before the test) is decided by the simplest circuit, not by a record of the chip [O].
 5. **The collision bench's instants are the bench's**, not a CPU's (section 2.3): up to 30 writes a frame, a word's
-   two bytes 2-6 clocks apart. Real CPU instants come in the joined system (`hdl/stage5`; the /INT into the CPU's
-   INTE0: `make check-hdl-stage5-int`).
+   two bytes 2-6 clocks apart. Real CPU instants come in the joined system (`hdl/vhla_synth`; the /INT into the CPU's
+   INTE0: `make check-hdl-synth-int`).
 6. (Gone with gate 2: its firmware log's location.)
 
 ## 8. History

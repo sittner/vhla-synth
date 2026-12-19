@@ -39,7 +39,7 @@ D-550's THRU), all four outputs in one recording of `fwbench.py play --ab` (chan
         the lines that differ, the gestures off in level or pitch.  With one take there is no repeat test: a line
         differs where it is beyond the threshold.  --all: every gesture's row (default: only those with a finding)
   abcmp.py dbg TAKE
-        TAKE.dbg, the clone's debug stream of `fwbench.py play --ab --dbg` (hdl/stage5/tools/s5dbg.py's records):
+        TAKE.dbg, the clone's debug stream of `fwbench.py play --ab --dbg` (hdl/vhla_synth/tools/s5dbg.py's records):
         decode errors, blocks whose byte CRC differs (the link), overflows; the MIDI bytes the clone received
         against the bytes sent (TAKE.json), in order; the longest pause between two LA32 writes (the firmware
         writes the LA32 in every pass of its main loop: a pause of a second is a hang).  The last line is the verdict
@@ -701,7 +701,7 @@ def cmd_lines(bases, cal_fn, labels_fn, out, thr, cent_thr, every):
 
 
 def cmd_dbg(base):
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'hdl', 'stage5', 'tools'))
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'hdl', 'vhla_synth', 'tools'))
     import zlib
     import s5dbg
     data = open(base + '.dbg', 'rb').read()

@@ -214,7 +214,7 @@ analysis found nothing where nothing was planted, among \num{48353} spectral lin
 \src{docs/firmware.md "Emulator" (memory watch, call statistics, gate array options, memory card); docs/firmware.md
 Tools (fwcov.py, fwtrace.py entries); docs/tools.md "The firmware against another gate array", "Gate array and LA32
 bench round" (gabench.py emu, remon.py --emu); docs/system.md 8.2; docs/emu-clone-differences.md 0;
-hdl/stage5/tools/s5ref.py (AN\_D550, --card); hdl/stage5/README.md (the A/D converter's inputs); Makefile and
+hdl/vhla_synth/tools/s5ref.py (AN\_D550, --card); hdl/vhla_synth/README.md (the A/D converter's inputs); Makefile and
 model/sys/d550sys.cpp (build/d550sys); fw/patches/README.md "Tests"; private: the stage-5 design record of the hang,
 the review before the split (the board's top level), the record of the A/B of 2026-12-07 ("The offline proof").}
 
@@ -291,7 +291,7 @@ judge in the clone's work, and the instrument itself remains the final judge (\c
 \src{docs/emu-clone-differences.md (classes; 0, A--H; rows A1, A16, C1, C2, C3, C7, C8, C13, C14, C16, C17, D1, E2, E5;
 its rows A14, C5, C11, C12 and F1 are stale, the design's documents below decide); hdl/d550/README.md 1.2 "INT2's
 release" (T\_REL = 32); hdl/upd78312/README.md 4.6 (09 80--97: the chip's rows, 09 83 / 87 / 93 / 97 a four-byte
-NOP), 16.1 (the scan counter's phase), 17 (the A/D converter); hdl/stage5/README.md (A/D inputs);
+NOP), 16.1 (the scan counter's phase), 17 (the A/D converter); hdl/vhla_synth/README.md (A/D inputs);
 hdl/audio\_out/README.md and model/emu/d550.cpp (the high pass, pole $1-1/256$, \SI{19.93}{Hz}); hdl/mb87137/README.md
 4.4 (one write latch); docs/upd78312/cpu.md 3.2.2, 6.8, 6.9; private: the review before the split (the board's glue
 and top level), the briefs of the string exit, the effect chips' serial line and the emulator's alignment with the

@@ -44,7 +44,7 @@ and it holds the board's two USB-serial adapters, one for MIDI and one for the d
 judges (\cref{sec:checks}); the JTAG cable that loads the bitstream stays on the development machine. Passed through
 to the development virtual machine, the adapters delivered a damaged debug stream (\cref{tab:wrong}); on the Pi the
 capture is whole.
-\src{docs/tools.md "The bench host", "Hardware vs. emulator capture", "Scope / logic analyser"; hdl/stage5/README.md 5
+\src{docs/tools.md "The bench host", "Hardware vs. emulator capture", "Scope / logic analyser"; hdl/vhla_synth/README.md 5
 ("Wiring for the board gate": the adapters on another machine, the power-cut bench); private: the project's status
 record (the bench taken down), the board's procedure for the flash CPU, the move of the board gate's ports to a
 single-board computer (PASS with the link's damage 0).}
@@ -189,8 +189,8 @@ passed in the long-used tree only because its build folder already held a file t
 named, and failed or could not run without it. A fresh tree is the test for this class. The checks as they stand,
 with the board gate, are given in full in \cref{sec:val-gate,sec:val-checks}.
 \src{docs/checks.md (levels 1--3, "Inputs outside the public tree", "Retired", rules 1 and 3; the level-2 table: the
-joined boot about 12 min); hdl/stage5/README.md 6.3, 6.4 (the board gate's judge), 10 (19 / 19); private: the
-baseline run's level-2 log (check-hdl-stage5-join 713~s), the plan of the split, 11.2 ("Four of these are one
+joined boot about 12 min); hdl/vhla_synth/README.md 6.3, 6.4 (the board gate's judge), 10 (19 / 19); private: the
+baseline run's level-2 log (check-hdl-synth-join 713~s), the plan of the split, 11.2 ("Four of these are one
 class"), the review of the checks.}
 
 \section{Records}
@@ -241,7 +241,7 @@ each one in its place.
 \end{table}
 \src{the rows in the order of their dates (the audio path, the reverb model, the reverb bus, the CPU core, the PSW latch,
 the NMI time, the transcribed core, the board gate, the \lathirtytwo{} test); docs/mb87137.md "Capture artifacts";
-hdl/stage5/README.md 5 (the board gate's ports on a single-board computer: the damaged capture's cause, the virtual
+hdl/vhla_synth/README.md 5 (the board gate's ports on a single-board computer: the damaged capture's cause, the virtual
 machine's USB pass-through); capture set 2026-12-06/k1 (README.md); private: the project's logbook ("State-level CPU
 VHDL withdrawn", "q58 and the stop rule"), the assessment before the FPGA work (6), the transcribed core (9 288 LUT,
 WNS -55.6 ns) in the repository's history, the stage-5 design record of the diagnosis (the damaged capture).}

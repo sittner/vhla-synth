@@ -658,7 +658,7 @@ the requests leave in clocks 6 and 8: 74 / 73 clocks; the HyperRAM controller an
   edge that µPD78312's INTE0 sees, and its digital noise remover takes the pin once per state and needs two equal samples in a
   row (`vhdl78312/docs/upd78312/cpu.md` 6.9, [M p.178]): a high level shorter than 2 states (333 ns) can make no edge. With /INT falling in
   the test's clock, a clear 10 clocks in front of another arrived ramp's test gave a high pulse of 10 clocks: no edge, INTF stayed
-  set, no further report could come, and `voice_start`'s wait (no write, no time-out) never ended: the stage-5 board hung this way (seen 2026-12-06).
+  set, no further report could come, and `voice_start`'s wait (no write, no time-out) never ended: the full design's board hung this way (seen 2026-12-06).
   A real D-550 would hang the same way within a minute of chords if the chip
   did this, so the chip's pin keeps such a margin; how it does (a slot step, a frame step, a minimum time) was never measured
   (bench items A5–A7 were dropped; the bench is closed): the slot step is the simplest circuit that gives the margin and

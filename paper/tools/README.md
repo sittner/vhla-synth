@@ -30,11 +30,11 @@ them changes nothing.
 | `N_CPU_Q18R`, `N_CPU_HALT`, `N_CPU_HALT_D`, `N_CPU_NMI` | the µPD78312's pins on the logic analyser and the scope: bench sets q18r; q47, q47b; q29 (`cpubus_bench_2026-11-26/q18r`, `cpubus_bench_2026-11-28b/halt*`, `cpubus_bench_2026-11-28c/halt_d`, `cpubus_bench_2026-11-26b/nmi*`) | the CPU's bench programs (`vhdl78312/fw/itest`) run on a chip with the probes of `vhdl78312/fw/itest/README.md` |
 | `N_AB_CAL1`, `N_AB_CAL2` | the A/B calibration takes of the clone against the instrument, before and after the output filter's refit, each with its record's `cal.json` | a recording of both instruments side by side (docs/hardware.md "Analog output chain") |
 | `N_AB_CMP` | the A/B of 2026-12-07 over the factory bank, compared (`cmp12.json`, `lines12.json`) | the same over your own takes |
-| `N_GATE_RAM`, `N_GATE_FLASH` | the board gate's printed checks of build 5dd779d8, loaded into RAM and booted from the flash | `make stage5-board` and `s5board.py judge` (hdl/stage5/README.md 6) on your board |
-| `N_BOOT_DBG` | one power-on's debug stream on the board, from before the configuration's end (build dce8bc9f) | the debug port's capture (hdl/stage5/README.md 6) |
-| `N_ROMCHECK`, `N_S5_BUILD_ID` | the build's proof of absence (`romcheck.txt`) and its build identity, written beside the bitstream | `make stage5-build` (needs Vivado and your own images) |
-| `N_S5_UTIL` | the build's hierarchical utilisation report (`build/hdl/stage5/reports/util_hier6.rpt`) | `make stage5-build`; the committed extract is build c1b89c52's |
-| `N_CUTS` | the readbacks of the power-cut campaign on the board (they hold the flash's content) | hdl/stage5/tools/s5cut.py on your board (docs/system.md 7.4.2 "The power-cut campaign on the board") |
+| `N_GATE_RAM`, `N_GATE_FLASH` | the board gate's printed checks of build 5dd779d8, loaded into RAM and booted from the flash | `make board-gate` and `s5board.py judge` (hdl/vhla_synth/README.md 6) on your board |
+| `N_BOOT_DBG` | one power-on's debug stream on the board, from before the configuration's end (build dce8bc9f) | the debug port's capture (hdl/vhla_synth/README.md 6) |
+| `N_ROMCHECK`, `N_S5_BUILD_ID` | the build's proof of absence (`romcheck.txt`) and its build identity, written beside the bitstream | `make bitfile` (needs Vivado and your own images) |
+| `N_S5_UTIL` | the build's hierarchical utilisation report (`build/hdl/vhla_synth/reports/util_hier6.rpt`) | `make bitfile`; the committed extract is build c1b89c52's |
+| `N_CUTS` | the readbacks of the power-cut campaign on the board (they hold the flash's content) | hdl/vhla_synth/tools/s5cut.py on your board (docs/system.md 7.4.2 "The power-cut campaign on the board") |
 | `N_EPROM`, `N_FW_IMAGES` | the D-550's EPROM v1.02 and the CPU's mask ROM | your own dumps |
 | `N_FW_COV` | the emulator's coverage runs and their patch file | `make fw-cov` (needs the images) |
 | `N_FW_SRC`, `N_FW_BENCH`, `N_FW_D50` | the reconstructed firmware source, the firmware bench's cases and scripts, the D-50 comparison document | private: they hold Roland's code; not in the public tree |

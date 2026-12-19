@@ -8,12 +8,13 @@ battery RAM, the audio output; and the research behind it.
 
 **State:** the D-550's own firmware runs on the design on a Trenz TE0890 module (Spartan-7 `xc7s25`), with MIDI, the LCD
 and sound through an I2S DAC board; the board gate compares such a session with the emulator and the chips' models
-(`hdl/stage5/README.md` 9, 10). There is no finished instrument yet: the carrier board (keys, LEDs, card, MIDI
+(`hdl/vhla_synth/README.md` 9, 10). There is no finished instrument yet: the carrier board (keys, LEDs, card, MIDI
 and audio connectors) does not exist, the parts above hang on a breadboard. No ready bitstream is in git: you build it with
 Vivado and load your own ROM images beside it.
 
 - `hdl/`: the chips and the glue (`la32`, `mb87126`, `mb87137`, `d550`, `hyperram`, `audio_out`, `vol_pot`), the
-  boot path (`boot`), the flash CPU (`flash_cpu`), the stages up to the instrument (`stage5`).
+  boot path (`boot`), the flash CPU (`flash_cpu`), the full design (`vhla_synth`, the top level that becomes the
+  bitstream) and the earlier build stages whose parts it uses (`stage1` to `stage4`).
 - `model/emu/`: the emulator's board and chips (the CPU is the µPD78312 repository's); `model/sys/`: the emulator
   joined with the flash CPU's host build; `model/tools/`: the chips' models and the measurement tools.
 - `fw/boot/` (the boot ROM: the only program of ours in the bitstream), `fw/flash/` (the flash CPU's program),
@@ -59,6 +60,14 @@ packed instruction tests `batches.json` and the chip's results `res_dev.json`, m
 instruction tests on a real µPD78312 through its monitor: `vhdl78312/fw/itest/README.md`, and the CPU repository's
 README, "What to bring"). Without them the checks that need them end with `SKIP <target>: needs ...`, which names
 the place. Your inputs and `build/` stay in this folder, also for the CPU repository's programs run from here.
+
+## Build the bitstream
+
+With the assembler built (the first four lines below) and Vivado installed, `make` builds the bitstream:
+`build/out/vhla_synth/vhla_synth_top.bit`, about ten minutes. `VIVADO=/path/to/bin/vivado` names another place than
+`~/xilinx/2026.1`. No ROM image goes into the bitstream, so none is needed to build it; with your images in place the
+build also proves that no byte run of them is in it (`make bitfile ROMCHECK=required` insists on that proof). To play,
+the module's flash needs your images: `make flash-images`, then `make flash-data` (`hdl/vhla_synth/README.md` 8, 9).
 
 ## First commands
 

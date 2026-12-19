@@ -111,8 +111,8 @@ machine's dump (gate 1: random programs and emulator runs) and, at 24 clocks per
 
 The block's own synthesis (Vivado 2026.1, out of context, xc7s25ftgb196-1, 10.173 ns, synthesis + place + route;
 `mb87126_wrap`, the core with its working memory, as the unit), the run of 2026-11-29; a rerun
-with `dbg.cw` (the run of 2026-12-03) gave the same numbers. In the whole design the core is counted by `make stage5-build`
-(`build/hdl/stage5/reports/util_hier6.rpt`, instance `u_rv`).
+with `dbg.cw` (the run of 2026-12-03) gave the same numbers. In the whole design the core is counted by `make bitfile`
+(`build/hdl/vhla_synth/reports/util_hier6.rpt`, instance `u_rv`).
 
 | Resource | Expected before coding | **As built** (read buses registered) | Bound |
 |---|---|---|---|

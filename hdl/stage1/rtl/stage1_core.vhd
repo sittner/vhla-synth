@@ -15,7 +15,7 @@
 --   the flash CPU's side (7.4.2): the ports fc_* - the mask ROM's second port, mem_eprom's
 --           port B, the HyperRAM's third port, the command channel FC10-FC1F (d550_bus's strobes; the registers are
 --           the flash CPU's), the card base and register, the settings, the reboot pulse and the hold, the store
---           strobes. Nothing in this core loads the images any more: the flash CPU (joined in stage 5)
+--           strobes. Nothing in this core loads the images any more: the flash CPU (joined in the full design)
 --           or the bench's stand-in (tb_stage1) drives these ports; tied to their defaults (stage1_top today) the boot
 --           ROM waits for "loaded" with "loading" on the LCD. The spi_* ports stay for the flash CPU's join and are
 --           idle (S# high).
@@ -151,7 +151,7 @@ architecture rtl of stage1_core is
   signal sc    : unsigned(4 downto 0) := (others => '0');
   signal slot_clk : unsigned(6 downto 0);
   signal slot_end : std_logic;
-  -- the A/D converter's inputs: the D-550's values (docs/system.md 3.4, 9.1; as stage5_core): AN1 = AN2 = 99H, AN0 =
+  -- the A/D converter's inputs: the D-550's values (docs/system.md 3.4, 9.1; as vhla_synth_core): AN1 = AN2 = 99H, AN0 =
   -- AN3 = 00H, no channel busy
   constant S1_AN0  : unsigned(7 downto 0) := x"00";
   constant S1_AN1  : unsigned(7 downto 0) := x"99";

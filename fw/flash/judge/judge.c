@@ -372,8 +372,8 @@ static int boot_rom_decides(int keys, int result, int ldrq)
    standing (a restart) it is the time to "done" (the keys' read, about 0.1 ms, inside it). The RTL's figures:
    hdl/boot/README.md 6, the joined case `reboot` (the second done at 25.3 ms, the pulse 2 ms behind the first done;
    that one not recorded, the same quick boot's `keys3` done at 11.6 ms: so about 11.7 ms behind the pulse), and
-   stage 5's `j2busy` (done at clock 1 148 340 = 11.68 ms: the HyperRAM's power-up, the LCD's init and line 1;
-   hdl/stage5/README.md 7.6) */
+   the full design's `j2busy` (done at clock 1 148 340 = 11.68 ms: the HyperRAM's power-up, the LCD's init and line 1;
+   hdl/vhla_synth/README.md 7.6) */
 #define T_BOOTROM_LCD_MS 11.7
 /* dc4 - dc6: RESULT 0 with the failure state (STATUS bit 4) set: line 2 shown, 10 x wait200 (about 200 ms each),
    then "done" */

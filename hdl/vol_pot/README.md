@@ -44,15 +44,15 @@ debug `pos` (the last reading, 10 bits), `held` (the held position), `idx` (the 
 
 **No reset.** The block starts at configuration with index 127 (unity) and measures from then on; the boot takes far
 longer than a window, so by the time XSMT rises the gain has reached the pot's position. The pin has the internal
-pull-up (`hdl/stage5/stage5.xdc`): with no carrier it reads 100 %, the gain stays at unity and the output words are
+pull-up (`hdl/vhla_synth/vhla_synth.xdc`): with no carrier it reads 100 %, the gain stays at unity and the output words are
 those of the build before the volume.
 
 **Resources** (the block's own synthesis: Vivado 2026.1, out of context, xc7s25ftgb196-1, 10.173 ns): **168 LUT, 173 FF, no DSP48, no block RAM, WNS +3.509 ns** (estimate before: 150 / 120; bounds
 300 / 200 / 0 / 0, slack ≥ +2). The FF count includes the test ports `pos`, `held`, `idx`, which the instrument
 leaves open. The table is forced into LUTs (`rom_style` = distributed): left to itself Vivado put it into a RAMB18
 (139 LUT, 157 FF, 1 RAMB18), and the instrument has one RAMB18 half left. Worst path: `pos` → the hysteresis compare
-→ `held`'s enable. In the whole design the block is counted by `make stage5-build`
-(`build/hdl/stage5/reports/util_hier6.rpt`, instance `u_vol`).
+→ `held`'s enable. In the whole design the block is counted by `make bitfile`
+(`build/hdl/vhla_synth/reports/util_hier6.rpt`, instance `u_vol`).
 
 ## 2. The gates
 
@@ -73,7 +73,7 @@ CRCs hold at full volume). Strictly rising; the steps are 0.476 ± 0.1 dB (0.386
 
 - The real comparator: its noise near the crossings, double edges from a slow slope, the jitter in the middle of the
   travel. The bench models the jitter as ± 1 clock per period; the carrier's part is the test.
-- The board's audio CRCs (`make stage5-board`) are taken at full volume: on the carrier the pot must be at the
+- The board's audio CRCs (`make board-gate`) are taken at full volume: on the carrier the pot must be at the
   clockwise stop for them, or the pin left open.
 - **On the board with a signal generator** (build c1b89c52, the test song by ear): the volume
   works across the travel at 10 kHz; below about 300 Hz, moving the duty cycle gives audible glitches. **Cause: the

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The emulator meets the stage-5 board's hang (the firmware waited for an LA32 report whose /INT pulse was too
+"""The emulator meets the board's hang (the firmware waited for an LA32 report whose /INT pulse was too
 short for the CPU to see): the LA32's /INT step and the CPU's noise remover on INTE0
 (docs/la32_registers.md "/INT step"; docs/upd78312/cpu.md 6.9; model/emu/extint.h).
 
-    emuint.py s5int [--emu EXE]     the program hdl/stage5/tb/s5int.asm (the firmware's interrupt pattern: 32 ramps
+    emuint.py s5int [--emu EXE]     the program hdl/vhla_synth/tb/s5int.asm (the firmware's interrupt pattern: 32 ramps
                                     arrived at once, a no-write wait until a handler shaped like la32_int has answered
                                     32 reports, a time-out per round) in build/d550emu; its result port D000H - D002H
                                     read from the emulator's --watch log
@@ -28,7 +28,7 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 EMU = os.path.join(ROOT, 'build', 'd550emu')
 EMU_PLANT = os.path.join(ROOT, 'build', 'd550emu-plant-int')
 IROM = os.path.join(ROOT, 'roms', 'firmware', 'upd78312-irom.bin')
-S5INT = os.path.join(ROOT, 'build', 'hdl', 'stage5', 's5int.bin')
+S5INT = os.path.join(ROOT, 'build', 'hdl', 'vhla_synth', 's5int.bin')
 ROUNDS = 8
 DIAG = {'s5int': 'every round answered'}
 

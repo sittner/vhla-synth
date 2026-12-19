@@ -7,7 +7,7 @@
 # outside the public tree"); the readers of the reverb programs recovered from the captures (private, named in the
 # capture checks' need lines); the power-cut plants' part that reads the board's readbacks (it skips without them)
 private fw/cov/bulkload1.txt private-input 1 decided rest: a MIDI script's @FILE line (the factory bank the run sends; the coverage run set's stamp hashes this file)
-private hdl/stage5/tools/s5tone.txt private-input 1 decided rest: a MIDI script's @FILE line (the factory bank the tone RAM reference sends)
+private hdl/vhla_synth/tools/s5tone.txt private-input 1 decided rest: a MIDI script's @FILE line (the factory bank the tone RAM reference sends)
 private fw/cov/mkscripts.py private-input 1 decided rest: the generator of the MIDI scripts' @FILE line
 private model/emu/d550.cpp private-input 1 decided rest: the emulator's default PCM places (its source is not changed; every target that runs it names the PCM ROMs)
 private model/tools/la32/la32sim.cpp private-input 1 decided rest: the LA32 model's default PCM places (as docs/checks.md; its targets name the PCM ROMs)

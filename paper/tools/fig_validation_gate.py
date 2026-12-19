@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Table data: the stage-5 board gate's 20 checks (hdl/stage5/tools/s5board.py checks(), s5ref.judge_blocks; README
+"""Table data: the stage-5 board gate's 20 checks (hdl/vhla_synth/tools/s5board.py checks(), s5ref.judge_blocks; README
 6.2-6.4, 9.1) on the current build, as two runs printed them: the gate with the bitstream loaded into the FPGA's RAM,
 and the same session after a reboot from the configuration flash (s5board.py gate --flash).
 

@@ -25,9 +25,9 @@ NEED_WHERE = [
     ('assets', 'the stored bench captures', 'assets/, not in git'),
     ('build/fw-cov', 'the firmware coverage runs', 'make fw-cov (needs the firmware images)'),
     ('build/hdl/flash_cpu/reports', 'the flash CPU\'s Vivado reports', 'make fcpu-syn (Vivado; never committed)'),
-    ('build/hdl/stage5/reports', 'the stage 5 build\'s Vivado reports', 'make stage5-build (Vivado; never committed)'),
-    ('hdl/stage5/tools/testdata', 'the board\'s flash readbacks of the power-cut runs',
-     'hdl/stage5/tools/testdata, private, not in the public tree'),
+    ('build/hdl/vhla_synth/reports', 'the bitstream build\'s Vivado reports', 'make bitfile (Vivado; never committed)'),
+    ('hdl/vhla_synth/tools/testdata', 'the board\'s flash readbacks of the power-cut runs',
+     'hdl/vhla_synth/tools/testdata, private, not in the public tree'),
     ('model/tools/ramprog', 'the reverb programs recovered from the chip\'s DRAM captures',
      'model/tools/ramprog/*_program.json, private, not in the public tree'),
     ('fw/cov/memcard.card', 'the memory card image of the factory data', 'fw/cov/memcard.card, private, not in the public tree'),
@@ -72,7 +72,7 @@ LIVE_PRIVATE_SOURCE = ('fw/d550/', 'fw/d50/')
 # a path pattern of the private firmware source, for the need lines (livepaths.py PRIV_RX)
 LIVE_PRIVATE_RX = r'fw/d550?(?:/[\w.*{}$()+-]*)*'
 # the Makefile's target prefixes beside check- / hdl- / fw- that docs/checks.md names
-LIVE_TARGET_PREFIXES = ('stage5', 'flash-fw', 'fcpu', 'boot', 'stage1')
+LIVE_TARGET_PREFIXES = ('board', 'flash', 'flash-fw', 'fcpu', 'boot', 'stage1')
 # folders with their own make targets (make -C DIR ...)
 LIVE_SUB_MAKES = ('fw/flash',)
 _TB_GA = 'hdl/d550/tools/tbrun.py'

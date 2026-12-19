@@ -7,7 +7,7 @@ This file describes the current state.
 The CPU starts from our own boot ROM. The **flash CPU** (`docs/system.md` 7.4.2; `hdl/flash_cpu`, `fw/flash`) reads
 Roland's images from the board's SPI configuration flash into the block RAMs and the HyperRAM while the boot ROM shows
 its progress on the LCD; the boot ROM then decides between the loader and "done", and done starts the instrument's
-reset vector: **no Roland code in the bitstream** (`docs/system.md` 7.4, 7.4.1, 7.4.2). The boot path runs joined in stage 5 (`hdl/stage5`, with the flash CPU) and in the
+reset vector: **no Roland code in the bitstream** (`docs/system.md` 7.4, 7.4.1, 7.4.2). The boot path runs joined in the full design (`hdl/vhla_synth`, with the flash CPU) and in the
 first-stage top level (`hdl/stage1`, with a stand-in for the flash CPU on its ports).
 
 Checks: `docs/checks.md`, level-2 line `boot`.
@@ -22,7 +22,7 @@ Checks: `docs/checks.md`, level-2 line `boot`.
 | mask ROM RAM | `vhdl78312/hdl/upd78312/rtl/upd78312_core.vhd` | the internal ROM's block RAM with a second port (write a byte, read a word, both at the core's H; generic `MROM_INIT`): the flash CPU's |
 | EPROM RAM | `hdl/stage1/rtl/stage1_mem.vhd` (`mem_eprom`) | the EPROM's 2000–FFFF: port A the CPU's (read), port B the flash CPU's (generic `EP_INIT`) |
 | `boot_spi` | `rtl/boot_spi.vhd` | the SPI master (mode 0, x1, SCK = clk / 4, the STARTUPE2 preamble, 33 clocks a byte; generics `PRE`, `FAULT`): the flash CPU's byte engine, instantiated unchanged by `hdl/flash_cpu/rtl/fcpu_spi.vhd` (`u_spi`) inside its address gate; not instantiated by `boot` itself |
-| top level | `hdl/stage1`, `hdl/stage5` | the flash CPU's side as the cores' `fc_*` ports (`hdl/stage1/rtl/stage1_core.vhd`'s header), the resets of `docs/system.md` 7.1 |
+| top level | `hdl/stage1`, `hdl/vhla_synth` | the flash CPU's side as the cores' `fc_*` ports (`hdl/stage1/rtl/stage1_core.vhd`'s header), the resets of `docs/system.md` 7.1 |
 
 **`d550_ga` is not held in reset in boot mode** (against `docs/system.md` 7.1 step 2, for the loader, which shows its
 state on the LCD through `d550_ga`): the boot ROM writes the flash CPU's progress and the outcome to the LCD. The done
@@ -78,12 +78,12 @@ new bit at the bit's first clock, rises at its third, and DQ1 is taken at the ed
 behind the fall that put the bit out (DQ1 is held tCLQX behind the fall the flash sees, which comes later than that
 edge). A byte is 33 clocks.
 
-**STARTUPE2** (`stage5_top` and `stage1_top`, `u_su`): USRCCLKO drives CCLK after the configuration, USRCCLKTS = 0. The first three
+**STARTUPE2** (`vhla_synth_top` and `stage1_top`, `u_su`): USRCCLKO drives CCLK after the configuration, USRCCLKTS = 0. The first three
 USRCCLKO cycles after the end of the configuration are not passed to CCLK (Xilinx UG470 v1.17, PDF p. 89, "USRCCLKO": "The first three
 clock cycles on USRCCLKO after End of Startup ... will not be output on the external CCLK pin"): `boot_spi` gives 8 SCK periods with S# high after reset (the preamble); the flash ignores
 clocks while S# is high. The bench's stand-in `tb/startupe2_cclk.vhd` swallows three cycles and delays CCLK by 3 ns.
 
-**The constraints** (`hdl/stage5/stage5.xdc`, on the flash CPU's instance of `boot_spi`; the reasons in
+**The constraints** (`hdl/vhla_synth/vhla_synth.xdc`, on the flash CPU's instance of `boot_spi`; the reasons in
 `hdl/stage1/stage1.xdc`'s comment): every pin is a register of `boot_spi`; the path from USRCCLKO to the CCLK
 pad has no timing arc in Vivado, so each leg is bounded by a maximum delay (`set_max_delay -datapath_only`): the SCK
 register to USRCCLKO 6 ns, S# and DQ0 to their pads 10 ns, DQ1 from its pad 8 ns. The budget with the pad-to-CCLK delay
@@ -233,7 +233,7 @@ FF "flash CPU: loaded"; any other "flash CPU: working". A numbered text is drawn
 PROGRESS stays in the same range only its two digits are sent (one LCD send of the address and two characters: no
 "nn" between the numbers: a whole redraw flickered on the board; the boot case's 46H after 45H checks the
 digits' place; the count's 3AH after 3BH the same). The main CPU runs during the load: `fw/flash` releases its
-hold once the power-fail input reads high (within 5 ms of the filter settling; the joined bench `j1` shows it, `hdl/stage5/README.md` 7.6).
+hold once the power-fail input reads high (within 5 ms of the filter settling; the joined bench `j1` shows it, `hdl/vhla_synth/README.md` 7.6).
 
 Failures (line 2): 1 "interrupt" (an interrupt or BRK; none is enabled); 2 "HyperRAM not ready"; 8 "RAM check" (the
 flash CPU's RESULT; 3 – 7 open the loader instead, with line 2 "(no images in flash)", "boot error 4: directory CRC",
@@ -254,7 +254,7 @@ What each bench covers; the targets and their levels are `docs/checks.md`'s.
    with the store strobe, a read-only card's write dropped, "no card": FFH and no HyperRAM access, the status bytes F8H /
    FEH / FFH, every store strobe with its HyperRAM write's request, the outside device, outside boot mode), the hold
    register, the race (an LCD report at 61 clock offsets around a read of F9BF).
-2. **The joined boot.** In stage 5 with the real flash CPU and boot ROM (`hdl/stage5/README.md` 7.6): the only check of
+2. **The joined boot.** In the full design with the real flash CPU and boot ROM (`hdl/vhla_synth/README.md` 7.6): the only check of
    `rtl/boot.vhd`'s own process below the board (the unit benches test copies of its parts). In stage 1's bench
    (`hdl/stage1`, `tools/bootrun.py boot cases plants`) with the flash CPU's stand-in (`hdl/stage1/tb/tb_stage1.vhd`'s
    header): the cases below and the joined plants 8, 11, 16 (section 7).
@@ -322,20 +322,20 @@ final `<bench>: FAIL` line and a FAIL line with the expected text, `bootrun.py U
 
 ## 8. Implementation and "no Roland bytes"
 
-No build of its own: the boot block is built inside stage 5 (`make stage5-build`, `hdl/stage5/README.md` 8.2; build
+No build of its own: the boot block is built inside the full design (`make bitfile`, `hdl/vhla_synth/README.md` 8.2; build
 513e6f1b books `boot`, `mem_eprom` and `mem_work` with 16 RAMB36 / 1 RAMB18 in the core's own row). **The boot ROM is
-4 KiB since the loader**: two RAMB18, 89 of 90 in stage 5 by the sum (`docs/system.md` 6.0.2); build
+4 KiB since the loader**: two RAMB18, 89 of 90 in the full design by the sum (`docs/system.md` 6.0.2); build
 c1b89c52 places 44.5 of 45 tiles. The boot block has no SPI master, no CRC unit and no window registers
 (the flash CPU's); `mem_eprom` has a second port (the same RAMs, true dual port). The stage-1 build
 (the run of 2026-12-04; `hdl/stage1/README.md` 8, the boot ROM's own load, gone since): the boot block 125 LUT, 96 FF, 1 RAMB18;
 `d550_bus` 125 LUT, 99 FF; the core's block RAMs 4 RAMB36 + 3 RAMB18. **No Roland code**: `tools/romcheck.py` (the
 netlist's INIT values; the mask ROM, the EPROM, the work RAM all zero), run by `make stage1-build` (`hdl/stage1/README.md`
-8.3) and by stage 5's `romcheck5.py` (`hdl/stage5/README.md` 8.3); a build with `MROM_INIT` on is refused.
+8.3) and by the full design's `romcheck5.py` (`hdl/vhla_synth/README.md` 8.3); a build with `MROM_INIT` on is refused.
 
 ## 9. The flash files and programming targets
 
-Built by `make boot-flash-images` (offline: `write_cfgmem`, no hardware) into the Makefile's output folder `S1_OUT` (stage 5's own:
-`hdl/stage5/README.md` 4.2):
+Built by `make boot-flash-images` (offline: `write_cfgmem`, no hardware) into the Makefile's output folder `S1_OUT` (the full design's own:
+`hdl/vhla_synth/README.md` 4.2):
 
 | File | Content | What programming it erases |
 |---|---|---|
@@ -373,7 +373,7 @@ schematic (section 2): Vivado refuses to program with the wrong part, `tools/fla
 4. (Ended: STARTUPE2's three swallowed cycles are UG470's, PDF p. 89 (section 2); the preamble gives eight.)
 
 No other: no check weakened, no constant tuned to pass. The flash CPU's stand-in in `hdl/stage1/tb/tb_stage1.vhd` is a
-bench model for stage 1's joined bench (stage 5 runs the real flash CPU), not a workaround.
+bench model for stage 1's joined bench (the full design runs the real flash CPU), not a workaround.
 
 ## 11. History
 
