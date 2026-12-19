@@ -8,9 +8,10 @@ LICENSES/GPL-2.0-or-later.txt      clone    Nuked-MT32's licence
 REUSE.toml                         both     the licence listing of the files without a header
 model/tools/{abcmp,abmeter}.py     clone    the A/B bench against the real D-550: the comparison and the level meter
 model/tools/ab/                    clone    the A/B bench against the real D-550: its test material's generators
-model/tools/{need,level2,livepaths,pkgcmp,splitmap,pubscan,headers,cpuroot}.py both     the check helpers every Makefile part calls
+model/tools/{need,level2,pkgcmp,headers,cpuroot}.py both     the check helpers every Makefile part calls
+model/tools/{livepaths,splitmap,pubscan}.py clone    the checks of this tree's paths, sides and text; the CPU repository has none
 docs/checks.md                     clone    the clone repository's check rules
-docs/public-text-rest.txt          both     the text check's listed rest
+docs/public-text-rest.txt          clone    the text check's listed rest
 hdl/{la32,mb87126,mb87137,d550,boot,hyperram,audio_out,vol_pot,flash_cpu}/ clone    the chips, the glue, the boot ROM, the battery RAM block
 hdl/{stage1,stage2,stage3,stage4,boardtest}/ clone    the build stages before the instrument
 hdl/stage5/{rtl,tb,reports}/       clone    stage 5: the instrument
@@ -43,7 +44,7 @@ model/tools/treedata.py            clone    this tree's entries for the shared c
 model/tools/{hwcap,hwsession,fwbench,mso}.py clone    the bench tools on the D-550's chips and outputs: MIDI and audio captures, the firmware bench, the scope's bus decoders
 docs/{system,hardware,emu-clone-differences,la32_registers,mb87126,mb87137,pcm_rom,marks}.md clone    the research documents
 docs/cpu-d550.md                   clone    the µPD78312 in the D-550: the test board's identity, the monitor's procedure on the unit, the core's additions as the clone uses them, the arguments once taken from the D-550's firmware
-docs/tools.md                      clone    the measurement tools' manual; its sections on private bench tools are cut in a later piece
+docs/tools.md                      clone    the measurement tools' manual
 docs/{firmware,firmware-findings,firmware-ram,firmware-versions,firmware-sfr-use}.md clone    the firmware documents
 paper/                             clone    the research document, part of the clone repository
 .github/workflows/paper.yml         clone    the CI job that builds the research document
