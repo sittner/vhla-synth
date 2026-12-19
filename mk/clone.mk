@@ -990,9 +990,8 @@ check-hdl-stage2-unit: need/check-hdl-stage2-unit $(LA_W)/tb.stamp build/la32sim
 	python3 hdl/stage2/tools/s2precheck.py
 .PHONY: check-hdl-stage2-unit
 
-# ---- the full design's top level (hdl/vhla_synth/README.md): stage 4 with the D-550's own firmware as the program (the flash
-# data carries the EPROM v1.02 and a factory tone RAM), without stage 4's test block, the key matrix and the LEDs on
-# pins, and a debug port (test only) that streams every write to the sound chips, the tone RAM, the LCD, P0, MIDI in /
+# ---- the full design's top level (hdl/vhla_synth/README.md, its parts PARTS.md): the instrument with the D-550's own
+# firmware as the program (the flash data carries the EPROM v1.02 and a factory tone RAM) and a debug port (test only) that streams every write to the sound chips, the tone RAM, the LCD, P0, MIDI in /
 # out and the chain's block CRC32 on J9-5 (hdl/vhla_synth/rtl/vhla_synth_dbg.vhd); the flash CPU joined.
 # check-hdl-synth-quick the seconds-checks; check-hdl-synth-unit the debug port's unit bench (2 min);
 # check-hdl-synth-int the LA32's /INT into the CPU's INTE0 with its plant (4 min); check-hdl-synth-join the flash

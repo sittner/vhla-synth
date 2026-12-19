@@ -9,7 +9,7 @@ hdl/vhla_synth/tools/s5dbg.py) is compared with.
    they came in (hdl/la32/tools/tbrun.py collide_map, the LA32's collision bench's mapping), each odd write with the
    low byte the design's latch held then; the LA32's four words per frame, the reverb words (they act from the frame
    behind the one they were presented in) and the chorus writes (at their clock) go to build/s5chain (the reverb's step
-   machine and the chorus's interpreter joined as vhla_synth_snd joins the cores); the three running CRC32 (stage 3's
+   machine and the chorus's interpreter joined as vhla_synth_snd joins the cores); the three running CRC32 (the chain's
    record) and the I2S slots (model/tools/audio_out's model of the DAC words, the mode FC09 gave) are compared with
    every BLK record of the run.
 2. The emulator run of the same input (build/d550emu --bus-log) on the EPROM image the board's flash holds (the caller
@@ -140,7 +140,7 @@ def le16(v):
 
 
 def frame_bytes(words, ch, m):
-    """stage 3's record of frame m: LA32 words 0-3; reverb Y3a, Y3b, DAC lower / upper (bits 15-0, 19-16 sign-extended);
+    """the chain's record of frame m (PARTS.md 4): LA32 words 0-3; reverb Y3a, Y3b, DAC lower / upper (bits 15-0, 19-16 sign-extended);
     chorus L, R (each 16 bits, low byte first)"""
     y3a, y3b, chl, chr_, dl, du = ch[m]
     la = b''.join(le16(x) for x in words[m])

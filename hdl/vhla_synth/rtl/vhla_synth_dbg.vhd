@@ -26,7 +26,7 @@
 --   8 MRX    5        t 20, byte 8, stop bit low 1: a byte on RxD (MIDI IN behind the pad), t = its stop bit's middle
 --   9 MTX    5        the same on TxD (MIDI OUT, the CPU's pin register)
 --  10 BLK   30        k 14 (sent behind frame 1024 k - 1), perr 1, ovf 1, the running CRC32 (zlib, final value, from
---                     frame 0 of the run) of the LA32's words, the reverb's outputs, the chorus's outputs (stage 3's
+--                     frame 0 of the run) of the LA32's words, the reverb's outputs, the chorus's outputs (the chain's
 --                     record, hdl/vhla_synth/PARTS.md 4), of the I2S slots at the pad registers, and the slots' count 24;
 --                     crc_s 32: the CRC32 (zlib) of the bytes put into the FIFO from the first byte of the START or BLK
 --                     record before this one up to the byte before this one's first (the receiver's check that the link
@@ -185,7 +185,7 @@ architecture rtl of vhla_synth_dbg is
     return v;
   end function;
 
-  -- the chain's CRC32 (stage 3's record) and the I2S decoder (stage 4's)
+  -- the chain's CRC32 and the I2S decoder (hdl/vhla_synth/PARTS.md 4, 5)
   signal crc_l, crc_r, crc_c, crc_i, crc_id : std_logic_vector(31 downto 0) := (others => '1');
   signal sh_l  : std_logic_vector(63 downto 0) := (others => '0');
   signal sh_r  : std_logic_vector(95 downto 0) := (others => '0');

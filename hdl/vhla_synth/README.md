@@ -25,7 +25,7 @@ Checks: `docs/checks.md`, level-2 line `synth` (the LA32's /INT into the CPU, 7.
 
 ## 1. What the firmware finds in the design
 
-The firmware's first seconds in the emulator listed against stage 4 (what it touches: built / tied off / missing;
+The firmware's first seconds in the emulator listed against the design before it ran there (what it touches: built / tied off / missing;
 nothing was missing, the tone RAM image and the key / LED pins were added), and three emulator runs of one input with
 one note-on by hand, which decided what "equal to the emulator" means here (6.4).
 
@@ -156,7 +156,7 @@ carrier** (`docs/system.md` 6.0.4 (c) lists it as such); the carrier's design ma
 A 74HC165 at 3.3 V was wired on these pins and the keys seemed to work when pressed by hand: the pins and the shift clock of 8.192 MHz work with that part at room temperature; no gate judges
 a key press.
 
-**Wiring for the board gate** (besides stage 4's): a second 3.3 V USB-serial adapter, its RXD on J9-5, its GND on J9-1;
+**Wiring for the board gate** (besides the DAC board's, `PARTS.md` 7): a second 3.3 V USB-serial adapter, its RXD on J9-5, its GND on J9-1;
 it is opened at 921 600 baud (`DBG_PORT`). J9-3 is the board's +5 V pin, so the adapter on J9 can feed the board through
 the one header. **The adapters on another machine**: `BOARD_PORT` and `DBG_PORT` take `ssh:HOST:/dev/...` (`tools/s5port.py`:
 the port is opened on HOST, python3 with pyserial there, one ssh connection per port); the JTAG cable stays here. The
@@ -456,13 +456,13 @@ and was pipelined.
 |---|---|---|---|---|---|
 | `upd78312_chip` | 3 653 (56 LUT RAM) | 1 221 | 4 / 3 | 0 | 6.0.3's 3 685 / 1 261 (the chip out of context) |
 | `la32_wrap` | 1 530 (20 LUT RAM) | 1 094 | 0 / 3 | 1 | the block's bound 1 500 / 1 100 (+30 LUT in this placement; 1 467 in f80cd046) |
-| reverb core `mb87126` + memory | 438 | 567 | 12 / 1 | 1 | as stage 4 |
-| chorus core `mb87137` + lines | 414 (40 LUT RAM) | 393 | 2 / 2 | 1 | as stage 4 |
+| reverb core `mb87126` + memory | 438 | 567 | 12 / 1 | 1 | |
+| chorus core `mb87137` + lines | 414 (40 LUT RAM) | 393 | 2 / 2 | 1 | |
 | `vhla_synth_audio` (`audio_out`, the pad registers) | 333 | 434 | 0 / 2 | 1 | as f80cd046 |
 | `d550_wrap` | 278 (24 LUT RAM) | 286 | 0 | 0 | f80cd046 305 / 304 (part B's levels and strobes) |
 | `hyperram` | 532 | 469 | 0 | 0 | 424 / 375 before: the third port with writes (part B) |
 | **`flash_cpu`** (`g_fcpu.u_fcpu`) | **1 872** (152 LUT RAM, 96 of them the page buffer) | **1 316** | 3 / 0 | 0 | the block out of context 1 836 / 1 350 (`hdl/flash_cpu/README.md` 5.3); `rfcheck.py` 1 930 / 1 420 |
-| `boot`, `mem_eprom`, `mem_work` (in the core's own row) | - | - | 16 / 1 | 0 | as stage 4 |
+| `boot`, `mem_eprom`, `mem_work` (in the core's own row) | - | - | 16 / 1 | 0 | |
 | `vhla_synth_dbg` (test only) | 959 | 1 690 | 1 / 0 (the FIFO, 4 KiB) | 0 | 913 / 1 668 / 2 RAMB36 at 8 KiB |
 | **total** | **10 116 of 14 600 (69.3 %)** | **7 580 of 29 200 (26.0 %)** | **38 / 12 = 88 RAMB18 of 90 (44 of 45 tiles)** | **4** | 6.0.2's sum 86 + the debug FIFO 2 |
 
@@ -644,7 +644,7 @@ says "Folded", with the reason where it is not.
     model), because `gen_eprom.py` refuses an image with code there (its own check).
 13. (Ended: the firmware bench ran outside make through `tools/fwjob.sh`; the script is deleted, the compute
     host runs the make target.)
-14. **The audio is judged at the I2S pad registers** (the debug port's decoder, as stage 4's): the pads, the wiring and
+14. **The audio is judged at the I2S pad registers** (the debug port's decoder): the pads, the wiring and
     the DAC are judged by ear only.
 15. **The audio output's limits** (`PARTS.md` 10): no `mclk` pin, the assumed DAC properties; the
     chorus's cells come from the configuration and reset, as the reference's constructor, not read back; the HyperRAM
