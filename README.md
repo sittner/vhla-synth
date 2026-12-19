@@ -2,14 +2,35 @@
 <!-- SPDX-License-Identifier: CC-BY-SA-4.0 -->
 # A Roland D-550 in an FPGA
 
+This is a tribute to Roland and the D-50. Back in the early '90s, I had the chance to use one—at the time, it felt like
+pure magic to me. Two years ago, I rediscovered these inspiring sounds, and I knew I had to get my hands on a used
+D-550.
+
+To better understand the device and explore the potential of AI-assisted, hardware-oriented development, I launched a
+small research project to analyze the instrument. The endeavor ended up growing well beyond its initial scope—the CPU,
+in particular, proved to be quite a challenge. But it's done: a fully functional FPGA-based hardware clone is complete.
+And, to be honest, it's still magic. So, many thanks to Roland and their engineers for creating such a truly
+magnificent product.
+
+This project was made possible in no small part by the excellent work of existing projects like Nuked-MT32 and MAME.
+Many thanks to them, too.
+
+The hardware is based on Trenz Electronic's
+[S7 Mini FPGA board](https://www.trenz-electronic.de/en/S7-Mini-Fully-Open-Source-Module-with-AMD-Spartan-7S25-1C-64-Mbit-HyperRAM/TE0890-02-P1C-5-A);
+a nice carrier board is currently a work in progress. The CPU core, a µPD78312 in VHDL, is a project of its own:
+[vhdl78312](https://github.com/sittner/vhdl78312). The research and design process is documented in the
+[research document (PDF)](https://github.com/sittner/vhla-synth/releases/latest/download/d50-research.pdf).
+
+## What is here
+
 The D-550's digital part rebuilt in VHDL from the chips' behaviour, measured on a real instrument: the LA32 sound
 generator, the reverb and chorus chips, the gate array and the bus, the boot path, the flash CPU that keeps the
 battery RAM, the audio output; and the research behind it.
 
 **State:** the D-550's own firmware runs on the design on a Trenz TE0890 module (Spartan-7 `xc7s25`), with MIDI, the LCD
 and sound through an I2S DAC board; the board gate compares such a session with the emulator and the chips' models
-(`hdl/vhla_synth/README.md` 9, 10). There is no finished instrument yet: the carrier board (keys, LEDs, card, MIDI
-and audio connectors) does not exist, the parts above hang on a breadboard. No ready bitstream is in git: take a release's or
+(`hdl/vhla_synth/README.md` 9, 10). The carrier board (keys, LEDs, card, MIDI and audio connectors) is a work in
+progress; until it exists, the parts above hang on a breadboard. No ready bitstream is in git: take a release's or
 build it with Vivado, and load your own ROM images beside it.
 
 - `hdl/`: the chips and the glue (`la32`, `mb87126`, `mb87137`, `d550`, `hyperram`, `audio_out`, `vol_pot`), the
@@ -21,7 +42,7 @@ build it with Vivado, and load your own ROM images beside it.
   `fw/ann/` and `fw/patches/` (the firmware as an annotation over your own images, and patches against it),
   `fw/cov/` (the emulator's coverage run scripts).
 - `docs/`: the research documents; `paper/`: the research document; `docs/checks.md`: the checks.
-- `vhdl78312/`: the CPU repository, a submodule: the µPD78312 core, its emulator CPU, the Python machine, the CPU's
+- `vhdl78312/`: the [CPU repository](https://github.com/sittner/vhdl78312), a submodule: the µPD78312 core, its emulator CPU, the Python machine, the CPU's
   tests and the chip's measurements; ASL (our fork, with the 78K/3 fixes) is its submodule `vhdl78312/asm/asl-current`.
   Nothing of it is copied here: the Makefile and the programs reach it through that folder (`CPU` in the Makefile,
   `model/tools/cpuroot.py` for the programs), and a document that names a CPU file writes the folder in front.

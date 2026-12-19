@@ -61,15 +61,16 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: in
+      # the PDF keeps one name in every release: README.md links to the latest one
       - name: Collect the files
         run: |
           mkdir -p release/files
-          find in -name 'd50-research.pdf' -type f -exec cp {} "release/files/d50-research-$VERSION.pdf" \;
+          find in -name 'd50-research.pdf' -type f -exec cp {} release/files/d50-research.pdf \;
           find in -name '*-source.tar.gz' -type f -exec cp {} release/files/ \;
           cp NOTICE.md LICENSES/*.txt release/files/
           python3 hdl/vhla_synth/tools/release.py notes "$VERSION" > release/notes.md
           ls -l release/files
-          test "$(head -c 5 "release/files/d50-research-$VERSION.pdf")" = "%PDF-"
+          test "$(head -c 5 release/files/d50-research.pdf)" = "%PDF-"
           gzip -t "release/files/vhla-synth-$VERSION-source.tar.gz"
       - uses: actions/upload-artifact@v7
         with:
