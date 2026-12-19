@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 Sascha Ittner
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- tb_s5join: the flash CPU joined into the full design (hdl/vhla_synth/README.md 7.6; driven and judged by
--- hdl/vhla_synth/tools/s5join.py). stage3_clkgen + stage1_pads + vhla_synth_core with the block flash_cpu in it (FCPU true,
+-- hdl/vhla_synth/tools/s5join.py). vhla_synth_clkgen + vhla_synth_pads + vhla_synth_core with the block flash_cpu in it (FCPU true,
 -- its program the package the build script compiles in: fw/flash's gcc RV32IC build, or a test program), the real
 -- boot ROM (fw/boot), the mask ROM and EPROM block RAMs empty (no MROM_INIT / EP_INIT: the flash CPU fills them), the
 -- configuration flash (hdl/flash_cpu/tb/fcpu_flash, its image IMG) behind the STARTUPE2 stand-in on SCK
@@ -21,7 +21,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use std.textio.all;
-use work.stage1_pkg.all;
+use work.vhla_synth_pkg.all;
 use work.hyperram_dev_mem.all;
 
 entity tb_s5join is
@@ -65,7 +65,7 @@ architecture sim of tb_s5join is
   signal s_dq : std_logic_vector(47 downto 0);
   signal pin_ck, pin_cs_n, pin_rst_n, pin_rwds : std_logic;
   signal pin_dq : std_logic_vector(7 downto 0);
-  signal dbg : stage1_dbg_t;
+  signal dbg : core_dbg_t;
   signal fcmon : vhla_synth_fcmon_t;
   signal pfail_n : std_logic := '1';
   signal pwr : std_logic := '0';
@@ -81,10 +81,10 @@ begin
   process (clk) begin if rising_edge(clk) then clocks <= clocks + 1; end if; end process;
   pfail_n <= '0' after PFAIL_US * 1 us when PFAIL_US > 0 else '1';
 
-  u_cg : entity work.stage3_clkgen
+  u_cg : entity work.vhla_synth_clkgen
     port map (clk => clk, locked => locked, restart => done_p, rst => rst, rst_snd => rst_snd, rst_cfg => rst_cfg,
               xtal_ce => xtal_ce, step_ce => step_ce);
-  u_pads : entity work.stage1_pads port map (clk => clk, rxd_pin => '1', rxd => rxd);
+  u_pads : entity work.vhla_synth_pads port map (clk => clk, rxd_pin => '1', rxd => rxd);
   u_core : entity work.vhla_synth_core
     generic map (BUILD_ID => x"4A4F494E", FCPU => true, BLINK_LOG2 => BLINK_LOG2, FAULT => FAULT)
     port map (clk => clk, rst => rst, rst_snd => rst_snd, rst_cfg => rst_cfg, xtal_ce => xtal_ce, step_ce => step_ce,

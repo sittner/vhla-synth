@@ -9,15 +9,12 @@ R=$(cd "$(dirname "$0")/../../.." && pwd)
 CR=$(python3 "$R/model/tools/cpuroot.py" cpu)   # the CPU tree (model/tools/cpuroot.py)
 W=$R/build/hdl/vhla_synth/ana
 mkdir -p $W
-python3 $R/hdl/stage1/tools/gen_eprom.py $R/build/remon/remon.bin $W/stage1_eprom_pkg.vhd
+python3 $R/hdl/vhla_synth/tools/gen_eprom.py $R/build/remon/remon.bin $W/eprom_init_pkg.vhd
 python3 $R/hdl/boot/tools/gen_bootrom.py $R/build/boot/boot.bin $W/boot_rom_pkg.vhd 4096
 U=$CR/hdl/upd78312/rtl
 D=$R/hdl/d550/rtl
 H=$R/hdl/hyperram/rtl
-S=$R/hdl/stage1/rtl
-T=$R/hdl/stage3/rtl
 F=$R/hdl/vhla_synth/rtl
-G=$R/hdl/stage4/rtl
 # the flash CPU: NEORV32 into its own library, the program (fw/flash's gcc RV32IC build) as fcpu_prog_pkg
 N=$R/hdl/ext/neorv32/rtl/core
 python3 $R/hdl/flash_cpu/tools/bin2pkg.py $R/build/flash/gcc-rv32ic/fcpu.bin $W/fcpu_prog_pkg.vhd > /dev/null
@@ -48,10 +45,10 @@ ghdl -a --std=08 -frelaxed --workdir=. -Pneorv32 \
   $R/hdl/mb87137/rtl/mb87137_rom_pkg.vhd $R/hdl/mb87137/rtl/mb87137_pkg.vhd $R/hdl/mb87137/rtl/mb87137.vhd \
   $R/hdl/mb87137/rtl/mb87137_lines.vhd \
   boot_rom_pkg.vhd $R/hdl/boot/rtl/boot_spi.vhd $R/hdl/boot/rtl/boot.vhd $FCPU \
-  stage1_eprom_pkg.vhd $S/stage1_pkg.vhd $S/stage1_mem.vhd $S/stage1_pads.vhd \
+  eprom_init_pkg.vhd $F/vhla_synth_pkg.vhd $F/vhla_synth_mem.vhd $F/vhla_synth_pads.vhd \
   $R/build/hdl/audio_out/audio_out_coef_pkg.vhd $R/hdl/audio_out/rtl/audio_out.vhd \
   $R/hdl/vol_pot/rtl/vol_pot_table_pkg.vhd $R/hdl/vol_pot/rtl/vol_pot.vhd \
-  $T/stage3_clkgen.vhd $T/stage3_snd.vhd $G/stage4_audio.vhd $F/vhla_synth_dbg.vhd $F/vhla_synth_core.vhd > ana.out 2>&1 || rc=$?
+  $F/vhla_synth_clkgen.vhd $F/vhla_synth_snd.vhd $F/vhla_synth_audio.vhd $F/vhla_synth_dbg.vhd $F/vhla_synth_core.vhd > ana.out 2>&1 || rc=$?
 grep -v "hides\|Wshared\|^ \|^\s*\^\|shared variable\|-frelaxed" ana.out || true          # the warnings hidden, GHDL's own status kept
 [ $rc -eq 0 ] || { echo "analyse.sh: ghdl -a failed (exit $rc), see $W/ana.out"; exit 1; }
 ghdl -e --std=08 -frelaxed --workdir=. -Pneorv32 vhla_synth_core

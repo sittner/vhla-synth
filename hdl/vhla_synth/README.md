@@ -25,7 +25,7 @@ Checks: `docs/checks.md`, level-2 line `synth` (the LA32's /INT into the CPU, 7.
 
 ## 1. What the firmware finds in the design
 
-The firmware's first seconds in the emulator listed against stage 4 (what it touches: built / tied off / missing;
+The firmware's first seconds in the emulator listed against the design before it ran there (what it touches: built / tied off / missing;
 nothing was missing, the tone RAM image and the key / LED pins were added), and three emulator runs of one input with
 one note-on by hand, which decided what "equal to the emulator" means here (6.4).
 
@@ -43,19 +43,19 @@ one note-on by hand, which decided what "equal to the emulator" means here (6.4)
 ## 2. The hierarchy as built
 
 ```
-vhla_synth_top       stage4_top's clocking and primitives without the BUFGCE (IBUF, MMCM 1, BUFG, MMCM 2, 3 BUFG,
+vhla_synth_top       the clocking and the vendor primitives (IBUF, MMCM 1, BUFG, MMCM 2, 3 BUFG,
                      hyperram_io as u_io, STARTUPE2 as u_su); LED D14 the boot's / a heartbeat, C14 the boot's / ok; the
                      key, LED, debug, power-fail and volume pins; generics BUILD_ID, MROM_INIT / EP_INIT (false)
-  stage3_clkgen      (hdl/stage3, by reference: rst, rst_snd, rst_cfg, xtal_ce, step_ce)
-  stage1_pads        (hdl/stage1, by reference: RxD's synchroniser)
+  vhla_synth_clkgen  (PARTS.md 3: rst, rst_snd, rst_cfg, xtal_ce, step_ce)
+  vhla_synth_pads    (RxD's synchroniser)
   vhla_synth_core    (no vendor primitive)
     u_cpu            upd78312_chip; P2.1 the LA32's /INT, P2.2 INT2; P0.0-2 the LEDs
     u_d550           d550_wrap (hdl/d550): its key port to the pins; FD00-FD7F decode nothing (xt_sel = 0)
-    u_snd            stage3_snd (hdl/stage3, by reference): the chain free (snd_ce = step_ce, the LA32's ce = 1)
+    u_snd            vhla_synth_snd (PARTS.md 2): the chain free (snd_ce = step_ce, the LA32's ce = 1)
     u_vol            vol_pot (hdl/vol_pot): the volume pot's duty cycle on J2-9 to audio_out's gain (full until its
                      first reading and with the pin open)
-    u_au             stage4_audio (hdl/stage4, by reference) on clk: audio_out with the gain and the I2S pad registers
-    u_rom, u_ram     mem_eprom, mem_work (hdl/stage1/rtl/stage1_mem.vhd)
+    u_au             vhla_synth_audio (PARTS.md 5) on clk: audio_out with the gain and the I2S pad registers
+    u_rom, u_ram     mem_eprom, mem_work (rtl/vhla_synth_mem.vhd)
     u_boot           boot (hdl/boot): the boot ROM and the boot devices (rst_cfg)
     g_fcpu.u_fcpu    flash_cpu (hdl/flash_cpu; rst_cfg only): the flash's pins, the mask ROM's second port with its H,
                      mem_eprom's port B, the HyperRAM's third port, the command channel, the card / settings / hold /
@@ -74,14 +74,14 @@ the power-cut campaign's VM side and judge with `flash_stub.tcl` its self-test's
 `s5fw.py` and `build_fw.sh` the benches' runners and judges, `s5ref.py` the shared judging part, `s5chain.cpp` the
 chain's reference with mid-frame chorus writes, `s5board.py` the board gate and the play command (9.3), `s5song.py`
 the song, `s5tone.txt` the tone RAM image's MIDI, `buildid.py`, `romcheck5.py`, `analyse.sh`). `make bitfile` writes its reports to
-`build/hdl/vhla_synth/reports` (never committed; the paper keeps its extract of build c1b89c52's `util_hier6.rpt`). Shared by reference: stage 4's `stage4_audio.vhd` and `stage4.xdc`, stage
-3's `stage3_clkgen.vhd`, `stage3_snd.vhd`, stage 1's `stage1_pkg.vhd`, `stage1_mem.vhd`, `stage1_pads.vhd`,
-`stage1.xdc`, `mcp_stage1.py`, `gen_eprom.py`, stage 1's board helpers (`hdl/stage1/tools/board.py`) and failure images.
+`build/hdl/vhla_synth/reports` (never committed; the paper keeps its extract of build c1b89c52's `util_hier6.rpt`). The parts below
+`vhla_synth_core` (`rtl/vhla_synth_clkgen.vhd`, `_snd`, `_audio`, `_mem`, `_pads`, `_pkg`; `base.xdc`, `audio.xdc`;
+`tools/gen_eprom.py`, `mcp.py`, `pcmimages.py`, `boardflash.py`) are in `PARTS.md`; `hdl/stage1` uses some of them. From stage 1
+come only the failure images (`build/boot/flash_s1_*.bin`).
 
 ## 3. Clocks, enables, reset
 
-As stage 4 (`hdl/stage4/README.md` 3), with `audio_out` on `clk` itself (the instrument's form: stage 4's BUFGCE and its
-stepped mode are gone). Frame k starts at clock 3 072 k behind `rst`'s end = crystal cycle 375 k; the CPU leaves its
+`PARTS.md` 3 and 6, with `audio_out` on `clk` itself. Frame k starts at clock 3 072 k behind `rst`'s end = crystal cycle 375 k; the CPU leaves its
 reset N_RST = 16 crystal cycles behind `rst`'s end (`hdl/boot/README.md` workaround 1). The chain runs free from frame 0
 behind the boot's done pulse: the reverb's memory and the chorus's lines hold zero (configuration contents; the cores
 were held in reset through the boot), the LA32's and the cores' registers their reset values; the chain's reference
@@ -156,7 +156,7 @@ carrier** (`docs/system.md` 6.0.4 (c) lists it as such); the carrier's design ma
 A 74HC165 at 3.3 V was wired on these pins and the keys seemed to work when pressed by hand: the pins and the shift clock of 8.192 MHz work with that part at room temperature; no gate judges
 a key press.
 
-**Wiring for the board gate** (besides stage 4's): a second 3.3 V USB-serial adapter, its RXD on J9-5, its GND on J9-1;
+**Wiring for the board gate** (besides the DAC board's, `PARTS.md` 7): a second 3.3 V USB-serial adapter, its RXD on J9-5, its GND on J9-1;
 it is opened at 921 600 baud (`DBG_PORT`). J9-3 is the board's +5 V pin, so the adapter on J9 can feed the board through
 the one header. **The adapters on another machine**: `BOARD_PORT` and `DBG_PORT` take `ssh:HOST:/dev/...` (`tools/s5port.py`:
 the port is opened on HOST, python3 with pyserial there, one ssh connection per port); the JTAG cable stays here. The
@@ -184,8 +184,8 @@ the last EPOCH's) and the clock in the frame (12 bits). START (at every end of `
 identity), LA32 (every CPU write to E000-E7FF: offset, byte), RVW (a reverb word presented to the core), CHO (every CPU
 write to F000-F007), LCD (a byte on the LCD pins), P0 (bits 0-4 of the latch or the enables changed), NV (a CPU write into
 the tone RAM or a writable card), MRX / MTX (a byte on RxD / TxD, at its stop bit's middle), BLK (every 1 024 frames: the
-running CRC32 from frame 0 of the LA32's words, the reverb's outputs, the chorus's outputs (stage 3's record:
-`hdl/stage3/README.md` 6.1), and of the I2S slots at the pad registers with their count; and `crc_s`, the CRC32 of the
+running CRC32 from frame 0 of the LA32's words, the reverb's outputs, the chorus's outputs (the record:
+`PARTS.md` 4), and of the I2S slots at the pad registers with their count; and `crc_s`, the CRC32 of the
 bytes the port put into its FIFO from the first byte of the START or BLK record before it up to its own first byte),
 OVF (records lost), FILL (behind every BLK: the FIFO's fill high-water mark since the configuration, the RTL's own
 figure). The time base checks the frame phase (a frame end outside fclk 3 071: perr, in every BLK). A 4 KiB FIFO
@@ -215,7 +215,7 @@ From frame 0 of the firmware's run: every LA32 write into the scheduled referenc
 slot (slot = clock / 96) at the reference's clock equivalent to the core's clock it came in (`hdl/la32/tools/tbrun.py`
 `collide_map`: the LA32's collision bench's mapping), each odd write together with the low byte the design's latch held;
 the LA32's four words per frame, the reverb words (they act from the frame behind the one they were presented in) and the
-chorus writes at their clock into `build/s5chain` (stage 3's `s3chain` joining, and a chorus commit taken where the core
+chorus writes at their clock into `build/s5chain` (the blocks' models joined frame by frame, `PARTS.md` 4, and a chorus commit taken where the core
 takes it: the first clock behind the commit with phase ≥ 6 in a step whose word does not fetch; its effect before the
 next word: `hdl/mb87137/rtl/mb87137.vhd` `take`); the I2S slots from `audio_out`'s model on the DAC words in FC09's mode.
 Each BLK's four CRC32 must equal the reference's. **It is exact by construction**: it does not depend on when the
@@ -346,7 +346,7 @@ came through are right.
 
 ### 7.2 The firmware bench (`tb/tb_s5fw.vhd`, `tools/s5fw.py`; level 3)
 
-`tb/tb_s5fw.vhd` (ghdl-gcc; `tools/build_fw.sh`): `stage3_clkgen`, `stage1_pads`, `vhla_synth_core` at the real clock and
+`tb/tb_s5fw.vhd` (ghdl-gcc; `tools/build_fw.sh`): `vhla_synth_clkgen`, `vhla_synth_pads`, `vhla_synth_core` at the real clock and
 crystal enable, on the HyperRAM I/O stand-in and the device model (protocol checks armed); the mask ROM and the EPROM
 image in their block RAMs from the start (the core's simulation generics), the tone RAM (all FFH: the emulator's default)
 and both PCM ROMs and the EPROM's 0000-1FFF in the HyperRAM model at time 0; no flash and no flash CPU (`FCPU` false:
@@ -360,7 +360,7 @@ The bench needs the computing host (about 35-45 minutes for 330 ms of simulated 
 
 ### 7.3 The FAULT generic (`vhla_synth_core`)
 
-0 is the design. The board plants 7-9 (P2.2 read as 1, the chorus return not wired through `stage3_snd`'s FAULT 3,
+0 is the design. The board plants 7-9 (P2.2 read as 1, the chorus return not wired through `vhla_synth_snd`'s FAULT 3,
 QH read as 0) are removed, with `vhla_synth_top`'s FAULT and `vhla_synth_core`'s HR_FAULT, which
 no target set. 10-15 are the joined bench's plants, set on `vhla_synth_core` by `tb/tb_s5join.vhd` (7.6; `check-hdl-synth-join-plants`, level 3,
 their expected diagnostics in `tools/s5join.py`): 10 the flash CPU's hold not wired to the /RESET logic, 11 the
@@ -386,7 +386,7 @@ the board's hang (seen 2026-12-06: the firmware stopped 52 s and 56 s into a son
 
 ### 7.6 The flash CPU joined (`tb/tb_s5join.vhd`, `tools/s5join.py`)
 
-`tb/tb_s5join.vhd` (ghdl-gcc; `tools/build_join.sh`): `stage3_clkgen`, `stage1_pads`, `vhla_synth_core` with the block
+`tb/tb_s5join.vhd` (ghdl-gcc; `tools/build_join.sh`): `vhla_synth_clkgen`, `vhla_synth_pads`, `vhla_synth_core` with the block
 (`FCPU` true), the real boot ROM, the mask ROM and EPROM block RAMs empty, the configuration flash
 (`hdl/flash_cpu/tb/fcpu_flash.vhd`) behind the STARTUPE2 stand-in, the HyperRAM I/O stand-in and the device model
 (protocol checks armed). It watches the core's `fcmon` port and the LCD's DDRAM and stops on a stall (no flash byte,
@@ -413,12 +413,12 @@ stays `hdl/hyperram`'s bench.
 
 ### 8.1 Constraints
 
-Stage 4's, read by reference (`hdl/hyperram/board/board.xdc`, `hdl/stage1/stage1.xdc`, the core's generated multicycle
-set, `hdl/stage4/stage4.xdc`), and `vhla_synth.xdc`: the pins (5), a false path to the outputs and from QH, `pfail_n` and
+`hdl/hyperram/board/board.xdc` (by reference), `base.xdc` (the LCD's and the flash's pins), `audio.xdc`, the core's generated
+multicycle set (`tools/mcp.py`), and `vhla_synth.xdc`: the pins (5), a false path to the outputs and from QH, `pfail_n` and
 `vol_pot`, with the reason written there: the scan lines, LEDs and debug port are levels for milliseconds or 1.09 µs
 bits; `pfail_n` is synchronised and filtered 1 ms inside `flash_cpu`; `vol_pot` passes `vol_pot`'s two-register
-synchroniser against windows of 2 million clocks. The configuration flash's three legs (6 / 10 / 8 ns, moved here from
-`stage1.xdc` with the flash CPU's register names; `build.tcl` refuses a build in which the three registers are not
+synchroniser against windows of 2 million clocks. The configuration flash's three legs (6 / 10 / 8 ns, the budget is in
+`base.xdc`, with the flash CPU's register names; `build.tcl` refuses a build in which the three registers are not
 found). QH is sampled 12 clocks behind the CLK edge that changed it (`hdl/d550/README.md` 1.4's window) and is not
 synchronised (it changes only behind the FPGA's own CLK edges; a two-flop synchroniser would take 20 ns of that
 margin).
@@ -431,16 +431,17 @@ with its build identity). The build ends with `rfcheck.py` on the flash CPU's su
 and `romcheck5.py` (8.3); either failing fails the build. Without the ROM images `romcheck5.py` cannot run: the build then
 ends with a warning and `romcheck.txt` says NOT CHECKED (`ROMCHECK=required` refuses such a build).
 
-**The latest build, 4cf171f8** (the first with the name `vhla_synth_top`; the same logic as 55323aad): timing met, setup
-+0.351 ns, hold +0.040 ns, the flash CPU's setup +0.755 ns, the debug port's +1.655 ns; 10 424 LUT (71 %), 7 850 FF,
-44.5 of 45 block RAM tiles, 5 DSP48; the CPU 3 729 / 1 242; 523 s. The board gate on it, loaded into the RAM: 20 / 20.
+**The latest build, 20405faf** (the shared parts in this folder, `PARTS.md`; the same logic as 55323aad): timing met, setup
++0.351 ns, hold +0.006 ns, the flash CPU's setup +1.110 ns, the debug port's +1.451 ns; 10 424 LUT (71 %), 7 850 FF,
+44.5 of 45 block RAM tiles, 5 DSP48; 593 s. The board gate on it, loaded into the RAM: 20 / 20. Build 4cf171f8, the first
+named `vhla_synth_top`, had +0.351 / +0.040 ns and the same 20 / 20.
 
 **Build 55323aad** (the CPU repository's `v0.1.0`; built from a fresh clone, 534 s): timing met, setup
 +0.351 ns, hold +0.031 ns, the flash CPU's setup +1.020 ns, the debug port's +0.567 ns; 10 420 LUT (71 %), 7 850 FF,
 44.5 of 45 block RAM tiles, 5 DSP48; the CPU 3 733 / 1 242. The board gate on it, loaded into the RAM: 20 / 20.
 
 **Build c1b89c52** (with the A/D converter and the volume): timing met, setup +0.351 ns, hold +0.042 ns; 10 379 LUT (71 %), 7 845 FF, 44.5 of 45 block RAM tiles, 5 of
-80 DSP48 (the volume's multiplier); `vol_pot` 168 LUT / 173 FF, `stage4_audio` with the gain 390 LUT / 502 FF / 2
+80 DSP48 (the volume's multiplier); `vol_pot` 168 LUT / 173 FF, `vhla_synth_audio` with the gain 390 LUT / 502 FF / 2
 DSP48, the CPU with the A/D converter 3 700 / 1 246 (its hierarchical utilisation report `util_hier6.rpt`).
 
 **Build 513e6f1b** (the flash CPU joined; 665 s on this VM, about 7 min before the flash CPU): timing met,
@@ -456,13 +457,13 @@ and was pipelined.
 |---|---|---|---|---|---|
 | `upd78312_chip` | 3 653 (56 LUT RAM) | 1 221 | 4 / 3 | 0 | 6.0.3's 3 685 / 1 261 (the chip out of context) |
 | `la32_wrap` | 1 530 (20 LUT RAM) | 1 094 | 0 / 3 | 1 | the block's bound 1 500 / 1 100 (+30 LUT in this placement; 1 467 in f80cd046) |
-| reverb core `mb87126` + memory | 438 | 567 | 12 / 1 | 1 | as stage 4 |
-| chorus core `mb87137` + lines | 414 (40 LUT RAM) | 393 | 2 / 2 | 1 | as stage 4 |
-| `stage4_audio` (`audio_out`, the pad registers) | 333 | 434 | 0 / 2 | 1 | as f80cd046 |
+| reverb core `mb87126` + memory | 438 | 567 | 12 / 1 | 1 | |
+| chorus core `mb87137` + lines | 414 (40 LUT RAM) | 393 | 2 / 2 | 1 | |
+| `vhla_synth_audio` (`audio_out`, the pad registers) | 333 | 434 | 0 / 2 | 1 | as f80cd046 |
 | `d550_wrap` | 278 (24 LUT RAM) | 286 | 0 | 0 | f80cd046 305 / 304 (part B's levels and strobes) |
 | `hyperram` | 532 | 469 | 0 | 0 | 424 / 375 before: the third port with writes (part B) |
 | **`flash_cpu`** (`g_fcpu.u_fcpu`) | **1 872** (152 LUT RAM, 96 of them the page buffer) | **1 316** | 3 / 0 | 0 | the block out of context 1 836 / 1 350 (`hdl/flash_cpu/README.md` 5.3); `rfcheck.py` 1 930 / 1 420 |
-| `boot`, `mem_eprom`, `mem_work` (in the core's own row) | - | - | 16 / 1 | 0 | as stage 4 |
+| `boot`, `mem_eprom`, `mem_work` (in the core's own row) | - | - | 16 / 1 | 0 | |
 | `vhla_synth_dbg` (test only) | 959 | 1 690 | 1 / 0 (the FIFO, 4 KiB) | 0 | 913 / 1 668 / 2 RAMB36 at 8 KiB |
 | **total** | **10 116 of 14 600 (69.3 %)** | **7 580 of 29 200 (26.0 %)** | **38 / 12 = 88 RAMB18 of 90 (44 of 45 tiles)** | **4** | 6.0.2's sum 86 + the debug FIFO 2 |
 
@@ -547,7 +548,7 @@ if an LED is wired) on with every message and off about 0.1 s behind the last wh
 hear**: the factory sounds of the D-50's first bank: a bright pad with a PCM attack (Fantasia), the chord sustained
 for 3 s with its release and reverb tail; then C3 on the lower tone (an electric piano) and G4, above the split point,
 on the upper tone (a flute), with the new patch's reverb. Silence or a wrong sound: XSMT (J2-7) or the DAC's wiring
-(`hdl/stage4/README.md` 9.3 lists the symptoms); no LCD change: MIDI IN (J2-1) not reaching the firmware.
+(`PARTS.md` 8 lists the symptoms); no LCD change: MIDI IN (J2-1) not reaching the firmware.
 
 ### 9.4 What ran on the board
 
@@ -559,7 +560,7 @@ The board's evidence is in section 10.
 |---|---|---|
 | the firmware as the program, loaded from the flash (7.4.1) | done | 4.2; the joined bench (7.6); the board boots from the flash to the firmware's banner, about 1.74 s with the flash CPU (measured 2026-12-11) |
 | the key matrix and the LEDs (7.4.3, 3.2) | built as far as the module goes: the FPGA side on proposed pins, QH pulled up; a 74HC165 on those pins worked by hand | 5; the carrier decides the pins |
-| the board-level comparison against the emulator (8.2) | done as 6.4 says (the exact parts judged, the rest printed); the audio exact against the reference (6.3) | the board gate on 94a0a348: 18 / 18, four CRC32s equal over 540 blocks = 552 960 frames from frame 0 (160 264 LA32 writes, 788 reverb words, 732 chorus writes fed in), the registers equal at three quiet points, MIDI OUT 74 bytes; the debug link undamaged (347 619 records); on c1b89c52: 19 / 19, 549 blocks through the volume stage at full volume; on 55323aad and 4cf171f8, with the patched firmware SI1 in the flash: 20 / 20 |
+| the board-level comparison against the emulator (8.2) | done as 6.4 says (the exact parts judged, the rest printed); the audio exact against the reference (6.3) | the board gate on 94a0a348: 18 / 18, four CRC32s equal over 540 blocks = 552 960 frames from frame 0 (160 264 LA32 writes, 788 reverb words, 732 chorus writes fed in), the registers equal at three quiet points, MIDI OUT 74 bytes; the debug link undamaged (347 619 records); on c1b89c52: 19 / 19, 549 blocks through the volume stage at full volume; on 55323aad, 4cf171f8 and 20405faf, with the patched firmware SI1 in the flash: 20 / 20 |
 | the firmware's run without a stop | the test song played six times through on 94a0a348 and listened to; before the /INT fix it stopped at 52 s and 56 s | 9.1a, 7.4 |
 | `hdl/d550` gate 1 at the real phase lengths (8.2 (b), handed on) | the firmware's own accesses on the joined design: the firmware bench's 330 ms and every board session | 7.2, 9 |
 | the battery RAM's saves (7.4.2) | the flash CPU's; the power-cut campaign on the board (315 cuts, every one fully old or fully new) | `tools/s5cut.py` (the judge of every cut) |
@@ -590,7 +591,7 @@ says "Folded", with the reason where it is not.
    transmit-only debug stream (test only, 6) is on J9-5 since then (J2-19 before); no `dbg_if` is built. **Folded** (6.0.3,
    6.0.4 (c), 7.2, 7.4.3, 8.3).
 6. **6.0.4 (a)** "a clock-capable P pin (6.1: G2, G3, B1, C1, C2 on the 2.54 mm outline)" names balls; the pin table's
-   "PORT_G2 stays free" and `hdl/stage4/README.md` 5 name the port PORT_G2 (ball F11, IO_L12N_T1_MRCC_14: an N pin, not a
+   "PORT_G2 stays free" and `hdl/vhla_synth/PARTS.md` 7 name the port PORT_G2 (ball F11, IO_L12N_T1_MRCC_14: an N pin, not a
    single-ended clock input), and ball C1 carries the LCD's DB3 (PORT_B1). Vivado's package data
    (the build's pin report `io.rpt`) names ball F11 IO_L12N_T1_MRCC_14 and H12 (PORT_G3) IO_L13N_T2_MRCC_14. **Folded**
    (6.0.4 (a)): the oscillator goes on J2-11 (H13, IO_L14P_T2_SRCC_14), LED CHASE on J2-8 (F11) in `vhla_synth.xdc` (5).
@@ -641,12 +642,12 @@ says "Folded", with the reason where it is not.
 10. **MIDI IN / OUT through a USB-serial adapter** (no opto-coupler, no driver), as stages 1-4.
 11. **The failure boots use stage 1's failure images** (the boot is stage 1's).
 12. **`build_fw.sh` gives `gen_eprom.py` the EPROM image with its 0000-1FFF as fill** (that part goes to the HyperRAM
-    model), because `gen_eprom.py` refuses an image with code there (its stage-1 check).
+    model), because `gen_eprom.py` refuses an image with code there (its own check).
 13. (Ended: the firmware bench ran outside make through `tools/fwjob.sh`; the script is deleted, the compute
     host runs the make target.)
-14. **The audio is judged at the I2S pad registers** (the debug port's decoder, as stage 4's): the pads, the wiring and
+14. **The audio is judged at the I2S pad registers** (the debug port's decoder): the pads, the wiring and
     the DAC are judged by ear only.
-15. **Stage 4's limits that still apply** (`hdl/stage4/README.md` 12): no `mclk` pin, the assumed DAC properties; the
+15. **The audio output's limits** (`PARTS.md` 10): no `mclk` pin, the assumed DAC properties; the
     chorus's cells come from the configuration and reset, as the reference's constructor, not read back; the HyperRAM
     unit's writer port tied off.
 16. **The debug link is a USB-serial adapter** (a Prolific PL2303 at 921 600 baud): the two captures of 2026-12-06 on the

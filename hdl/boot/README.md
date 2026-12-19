@@ -20,7 +20,7 @@ Checks: `docs/checks.md`, level-2 line `boot`.
 | `boot` | `rtl/boot.vhd` | the boot ROM's block RAM, the boot devices FC06–FC0A (section 3), the done register, boot mode and the flash CPU's reboot pulse |
 | boot decode | `hdl/d550/rtl/d550_bus.vhd` | boot mode's decode: /EA low, 0000–1FFF the boot ROM, FC00–FC0F the boot devices; the command channel FC10–FC1F (both modes) as strobes to the flash CPU |
 | mask ROM RAM | `vhdl78312/hdl/upd78312/rtl/upd78312_core.vhd` | the internal ROM's block RAM with a second port (write a byte, read a word, both at the core's H; generic `MROM_INIT`): the flash CPU's |
-| EPROM RAM | `hdl/stage1/rtl/stage1_mem.vhd` (`mem_eprom`) | the EPROM's 2000–FFFF: port A the CPU's (read), port B the flash CPU's (generic `EP_INIT`) |
+| EPROM RAM | `hdl/vhla_synth/rtl/vhla_synth_mem.vhd` (`mem_eprom`) | the EPROM's 2000–FFFF: port A the CPU's (read), port B the flash CPU's (generic `EP_INIT`) |
 | `boot_spi` | `rtl/boot_spi.vhd` | the SPI master (mode 0, x1, SCK = clk / 4, the STARTUPE2 preamble, 33 clocks a byte; generics `PRE`, `FAULT`): the flash CPU's byte engine, instantiated unchanged by `hdl/flash_cpu/rtl/fcpu_spi.vhd` (`u_spi`) inside its address gate; not instantiated by `boot` itself |
 | top level | `hdl/stage1`, `hdl/vhla_synth` | the flash CPU's side as the cores' `fc_*` ports (`hdl/stage1/rtl/stage1_core.vhd`'s header), the resets of `docs/system.md` 7.1 |
 
@@ -84,7 +84,7 @@ clock cycles on USRCCLKO after End of Startup ... will not be output on the exte
 clocks while S# is high. The bench's stand-in `tb/startupe2_cclk.vhd` swallows three cycles and delays CCLK by 3 ns.
 
 **The constraints** (`hdl/vhla_synth/vhla_synth.xdc`, on the flash CPU's instance of `boot_spi`; the reasons in
-`hdl/stage1/stage1.xdc`'s comment): every pin is a register of `boot_spi`; the path from USRCCLKO to the CCLK
+`hdl/vhla_synth/base.xdc`'s comment): every pin is a register of `boot_spi`; the path from USRCCLKO to the CCLK
 pad has no timing arc in Vivado, so each leg is bounded by a maximum delay (`set_max_delay -datapath_only`): the SCK
 register to USRCCLKO 6 ns, S# and DQ0 to their pads 10 ns, DQ1 from its pad 8 ns. The budget with the pad-to-CCLK delay
 assumed <= 10 ns ([O]: no figure in the documents here): DQ1 needed 40.7 ns behind the fall, available after

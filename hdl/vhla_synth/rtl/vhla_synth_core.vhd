@@ -1,11 +1,9 @@
 -- Copyright (C) 2026 Sascha Ittner
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- vhla_synth_core: the middle of the full design's top level (docs/system.md 7.2's d550_core as far as the full design goes; no vendor
--- primitive; hdl/vhla_synth/README.md 2). Stage 4's core (deleted, in git before 'delete-the-dead') with the
--- D-550's own firmware as the
--- program (the flash CPU loads the EPROM image from the flash: nothing in the design names the program) and without
--- stage 4's test block:
---   u_cpu, u_d550, u_snd (hdl/stage3/rtl/stage3_snd.vhd, by reference), u_rom, u_ram, u_boot, u_hr  as stage 4, but:
+-- primitive; hdl/vhla_synth/README.md 2), with the D-550's own firmware as the program (the flash CPU loads the
+-- EPROM image from the flash: nothing in the design names the program):
+--   u_cpu, u_d550, u_snd (vhla_synth_snd), u_rom, u_ram, u_boot, u_hr
 --           the chain runs free (snd_ce = step_ce, the LA32's ce = 1, no test resets, no memory clear); d550_bus decodes
 --           nothing at FD00-FD7F (xt_sel = 0: reads FFH like every unused address, docs/system.md 7.6); the card register
 --           the flash CPU's only
@@ -16,7 +14,7 @@
 --           (SCK through STARTUPE2 in the top), the power-fail input pfail_n (J2-18; the block synchronises and filters
 --           it). FCPU = false leaves it out (its outputs at their idle values: the firmware bench tb_s5fw, which has no
 --           flash and loads the memories at time 0)
---   u_au    stage4_audio (hdl/stage4, by reference) on clk itself (the instrument's form: no BUFGCE), its reset rst or
+--   u_au    vhla_synth_audio on clk itself (the instrument's form: no BUFGCE), its reset rst or
 --           boot (docs/system.md 7.1 step 2), its mode from FC09 (bits 0 / 1: 7.5), its volume from u_vol
 --   u_vol   vol_pot (hdl/vol_pot): the carrier's volume pot on J2-9, a duty cycle, to audio_out's gain (row 16 of
 --           docs/system.md 9.3); the pin's pull-up gives full volume with no carrier, the output words then unchanged
@@ -36,7 +34,7 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use work.stage1_pkg.all;
+use work.vhla_synth_pkg.all;
 use work.la32_pkg.all;
 
 entity vhla_synth_core is
@@ -79,7 +77,7 @@ entity vhla_synth_core is
     led_chase, led_mono, led_midi : out std_logic;     -- P0.0, P0.1, P0.2 (high = on)
     dbg_tx     : out std_logic;                        -- the debug port (test only)
     ok         : out std_logic;
-    dbg        : out stage1_dbg_t;
+    dbg        : out core_dbg_t;
     fcmon      : out vhla_synth_fcmon_t                  -- the flash CPU's side for the joined bench (open in the top)
   );
 end entity;
@@ -231,7 +229,7 @@ begin
   rst_la <= rst_s or boot_i;
   rst_fx <= rst_s or boot_i;
   la_fs  <= frame_sync and step_ce;                    -- the LA32's frame_start: its slot 31 clock 95
-  u_snd : entity work.stage3_snd
+  u_snd : entity work.vhla_synth_snd
     port map (clk => clk, rst_la => rst_la, rst_fx => rst_fx, snd_ce => step_ce, la_ce => '1', la_fs => la_fs,
               frame_sync => frame_sync, clr_en => '0', clr_a => (others => '0'),
               la_cs => la32_we, la_wr => la32_we, la_addr => la32_a, la_din => wdata,
@@ -249,7 +247,7 @@ begin
   boot_done <= not boot_i;
   -- the volume pot (hdl/vol_pot): no reset, measures from configuration on; full volume until its first reading
   u_vol : entity work.vol_pot port map (clk => clk, pot => vol_pot, gain => a_gain, pos => open, held => open, idx => open);
-  u_au : entity work.stage4_audio
+  u_au : entity work.vhla_synth_audio
     generic map (FAULT => 0)
     port map (clk => clk, clk_ao => clk, rst_ao => rst_ao, rst_sys => rst, dac_lower => dac_l, dac_lower_stb => dac_ls,
               dac_upper => dac_u, dac_upper_stb => dac_us, mode_raw => a_raw, mode_nooffs => a_noof,

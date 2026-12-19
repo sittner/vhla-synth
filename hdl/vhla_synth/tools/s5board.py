@@ -6,7 +6,7 @@ against the emulator (where that is exact) and against the chain's reference fed
 with the TE0890 attached, the MIDI adapter on J2-1 / J2-2 (31 250 baud:
 the host plays MIDI IN / OUT), a second USB-serial adapter's RXD on J9-5 (the debug port, 921 600 baud, test only) and
 the configuration flash's data area holding the full design's images (the Makefile's flash-data). OUT below is the
-Makefile's S5_OUT. Built on hdl/stage1/tools/board.py (imported: the load, the reboot from the flash, the flash helpers).
+Makefile's S5_OUT. Built on boardflash.py (the load, the reboot from the flash, the flash helpers).
 
   s5board.py gate --port P --dbg D [--eprom IMAGE] [--tone TONE] [--flash]
       0. the build in OUT (build_id.txt, the bitstream): what the result is attributed to
@@ -40,7 +40,6 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
 sys.path.insert(0, HERE)
-sys.path.insert(0, os.path.join(ROOT, 'hdl', 'stage1', 'tools'))
 sys.path.insert(0, os.path.join(ROOT, 'model', 'tools'))
 import d550load  # noqa: E402
 import s5dbg  # noqa: E402
@@ -761,7 +760,7 @@ def timing_tests(ram_cap, flash_cap, check):
 def build_id_expected():
     """(identity, bitstream sha) of the build in OUT: the identity `make bitfile` kept in
     build_id.txt, the bitstream as it is on the disk; exit when either is missing"""
-    import board as b1
+    import boardflash as b1
     idf, bitf = os.path.join(OUT, 'build_id.txt'), os.path.join(OUT, 'vhla_synth_top.bit')
     if not (os.path.exists(idf) and os.path.exists(bitf)):
         sys.exit('s5board: no build in the output folder (build_id.txt, vhla_synth_top.bit): build the bitstream first '
@@ -776,7 +775,7 @@ def run_session(a, tag, reboot=True, load=None, n_events=None, end=SESSION_END):
     the arrival of its START (StartWatch); keeps the captures in OUT/<tag>.dbg / .midi and the debug capture's arrival
     stamps in OUT/<tag>.arr. n_events / end: the first messages and the session's length only (the self-test). Returns
     session()'s dict with dp, mp, loader (the Loader), watch, line (the delay line, printed)"""
-    import board as b1
+    import boardflash as b1
     capd = Capture(a.dbg, DBG_BAUD)
     capm = Capture(a.port, 31250)
     mw = s5port.open_port(a.port, 31250, timeout=0.05, read=False)     # (the capture of this port reads it)
@@ -825,7 +824,7 @@ def run_session(a, tag, reboot=True, load=None, n_events=None, end=SESSION_END):
 
 
 def failboots(a):
-    import board as b1
+    import boardflash as b1
     lines, ok = [], True
     for img, n, what in b1.FAILS:
         if not flash(os.path.join(S1OUT, f'{img}.mcs')):
@@ -848,7 +847,7 @@ def failboots(a):
 
 
 def flash(path, verify=False):
-    import board as b1
+    import boardflash as b1
     b1.wait_hw()
     rc, out = b1.sh(f'make S5_FLASH_DATA={path} flash-{"verify" if verify else "data"}', quiet=True)
     if rc:                                               # a failed write is never silent: its output is kept and shown
@@ -991,7 +990,7 @@ def play(a):
                               tone=a.tone if a.tone and os.path.exists(a.tone) else None, eprom=a.eprom)
     sc = s5ref.screen(s5ref.emu_events(lines))
     print(f'play: the LCD should show at the end: |{sc[0]}|\n                                     |{sc[1]}|')
-    print('play: you should hear (with the DAC wired, hdl/stage4/README.md 5): ' +
+    print('play: you should hear (with the DAC wired, hdl/vhla_synth/PARTS.md 7): ' +
           ('; '.join(f'{t:.1f} s {w}' for t, b, w in PLAY) if not a.smf else f'the file {a.smf} on channel 1') +
           '; the MIDI LED (J2-13, if wired) lights with each message')
     m = s5port.open_port(a.port, 31250, read=False)
@@ -1041,7 +1040,7 @@ def main():
             else 1
     if a.cmd == 'play':
         return play(a)
-    import board as b1
+    import boardflash as b1
     os.makedirs(b1.ENV['TMPDIR'], exist_ok=True)
     return gate(a) if a.cmd == 'gate' else failboot_gate(a)
 

@@ -1,16 +1,15 @@
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The full design's top level (hdl/vhla_synth/README.md 8): non-project build to a bitstream, two threads, no checkpoint;
-# hdl/stage4/build.tcl's flow and reports for vhla_synth_top (a file of its own: a change of stage 4's script would stale
-# stage 4's bitstream stamp). Constraints by reference: hdl/hyperram/board/board.xdc, hdl/stage1/stage1.xdc, the core's
-# generated multicycle constraint (u_core/u_cpu), hdl/stage4/stage4.xdc (the audio pins); and the full design's own
-# hdl/vhla_synth/vhla_synth.xdc (the key matrix, the LEDs, the debug port). Stage 4's audio_timing.rpt is gone with the BUFGCE.
+# The full design's top level (hdl/vhla_synth/README.md 8): non-project build to a bitstream, two threads, no checkpoint.
+# Constraints: hdl/hyperram/board/board.xdc (by reference), base.xdc (the LCD's and the flash's pins), audio.xdc (the
+# audio pins), vhla_synth.xdc (the key matrix, the LEDs, the debug port) and the core's generated multicycle
+# constraint (u_core/u_cpu).
 # vivado -mode batch -nojournal -nolog -source build.tcl -tclargs <out dir> <gen dir> [<generics>]   (absolute paths)
-#   <gen dir>: stage1_eprom_pkg.vhd, boot_rom_pkg.vhd, audio_out_coef_pkg.vhd,
-#   mcp_stage1_gen.xdc, fcpu_prog_pkg.vhd (the flash CPU's program, hdl/flash_cpu/tools/bin2pkg.py); the
+#   <gen dir>: eprom_init_pkg.vhd, boot_rom_pkg.vhd, audio_out_coef_pkg.vhd,
+#   mcp_gen.xdc, fcpu_prog_pkg.vhd (the flash CPU's program, hdl/flash_cpu/tools/bin2pkg.py); the
 #   four chip-data packages (upd78312_tab_pkg, la32_gen_pkg, mb87126_rom_pkg, mb87137_rom_pkg) from the blocks' rtl/;
 #   <generics>: e.g. "BUILD_ID=32'h1234abcd"
-# Writes into <out dir>: vhla_synth_top.bit and stage 4's reports but audio_timing.rpt.
+# Writes into <out dir>: vhla_synth_top.bit and the reports below.
 set out  [lindex $argv 0]
 set gen  [lindex $argv 1]
 set gens [lindex $argv 2]
@@ -26,7 +25,7 @@ set cpu [exec python3 [file normalize $hdl/..]/model/tools/cpuroot.py cpu]
 set u $cpu/hdl/upd78312/rtl
 set d $hdl/d550/rtl
 set h $hdl/hyperram/rtl
-set s $hdl/stage1/rtl
+set s $here/rtl
 set f $hdl/flash_cpu/rtl
 # the flash CPU: NEORV32 (hdl/ext/neorv32, not edited) into its own library, as hdl/flash_cpu/syn/synth.tcl
 foreach n {package prim cpu_decompressor cpu_frontend cpu_control cpu_hwtrig cpu_counters cpu_alu_shifter
@@ -49,12 +48,12 @@ read_vhdl -vhdl2008 [list $u/upd78312_tab_pkg.vhd \
   $hdl/mb87137/rtl/mb87137_rom_pkg.vhd $hdl/mb87137/rtl/mb87137_pkg.vhd $hdl/mb87137/rtl/mb87137.vhd $hdl/mb87137/rtl/mb87137_lines.vhd \
   $gen/audio_out_coef_pkg.vhd $hdl/audio_out/rtl/audio_out.vhd \
   $hdl/vol_pot/rtl/vol_pot_table_pkg.vhd $hdl/vol_pot/rtl/vol_pot.vhd \
-  $gen/stage1_eprom_pkg.vhd $s/stage1_pkg.vhd $s/stage1_mem.vhd $s/stage1_pads.vhd \
-  $hdl/stage3/rtl/stage3_clkgen.vhd $hdl/stage3/rtl/stage3_snd.vhd \
-  $hdl/stage4/rtl/stage4_audio.vhd $here/rtl/vhla_synth_dbg.vhd $here/rtl/vhla_synth_core.vhd $here/rtl/vhla_synth_top.vhd]
+  $gen/eprom_init_pkg.vhd $s/vhla_synth_pkg.vhd $s/vhla_synth_mem.vhd $s/vhla_synth_pads.vhd \
+  $s/vhla_synth_clkgen.vhd $s/vhla_synth_snd.vhd $s/vhla_synth_audio.vhd $s/vhla_synth_dbg.vhd $s/vhla_synth_core.vhd \
+  $s/vhla_synth_top.vhd]
 read_xdc $hdl/hyperram/board/board.xdc
-read_xdc $hdl/stage1/stage1.xdc
-read_xdc $hdl/stage4/stage4.xdc
+read_xdc $hdl/vhla_synth/base.xdc
+read_xdc $hdl/vhla_synth/audio.xdc
 read_xdc $here/vhla_synth.xdc
 # NEORV32's register file into LUT RAM (the flash CPU's own constraint; checked by rfcheck.py after the build)
 read_xdc -unmanaged $hdl/flash_cpu/syn/neorv32_rf.xdc
@@ -65,7 +64,7 @@ foreach g $gens { lappend gl -generic $g }
 synth_design -top vhla_synth_top -part $part -flatten_hierarchy none {*}$gl
 set_property CLOCK_DEDICATED_ROUTE FALSE [get_nets -of [get_pins -of [get_cells -hier -filter {REF_NAME == IBUF && NAME =~ *ib*}] -filter {DIRECTION == OUT}]]
 # the CPU core's one constraint (two-phase.md 1.2), generated from phases.txt for this design's instance path
-source $gen/mcp_stage1_gen.xdc
+source $gen/mcp_gen.xdc
 # the configuration flash's legs (vhla_synth.xdc) must have found the flash CPU's SPI registers
 set spic [get_cells -hierarchical -filter {NAME =~ u_core/*u_fcpu/u_io/u_spi/u_spi/sck_q_reg || NAME =~ u_core/*u_fcpu/u_io/u_spi/u_spi/cs_q_reg || NAME =~ u_core/*u_fcpu/u_io/u_spi/u_spi/mosi_q_reg}]
 if {[llength $spic] != 3} { puts "vhla_synth: the flash CPU's SPI registers not found ([llength $spic] of 3): the flash's timing would be unconstrained"; exit 1 }
@@ -83,7 +82,7 @@ check_timing -verbose -file check_timing.rpt
 report_drc -file drc.rpt
 report_io -file io.rpt
 report_timing -to [get_ports {hr_dq[*] hr_rwds hr_cs_n}] -delay_type min_max -max_paths 40 -nworst 1 -file io_timing.rpt
-# the flash (stage1.xdc): S#, DQ0 out, DQ1 in, the SCK register to STARTUPE2's USRCCLKO
+# the flash (base.xdc): S#, DQ0 out, DQ1 in, the SCK register to STARTUPE2's USRCCLKO
 set spi [concat [get_timing_paths -to [get_ports {spi_cs_n spi_mosi}] -delay_type min_max -max_paths 4] \
                 [get_timing_paths -from [get_ports spi_miso] -delay_type min_max -max_paths 2] \
                 [get_timing_paths -to [get_pins u_su/USRCCLKO] -delay_type min_max -max_paths 2]]

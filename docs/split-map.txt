@@ -13,10 +13,10 @@ model/tools/{livepaths,splitmap,pubscan}.py clone    the checks of this tree's p
 docs/checks.md                     clone    the clone repository's check rules
 docs/public-text-rest.txt          clone    the text check's listed rest
 hdl/{la32,mb87126,mb87137,d550,boot,hyperram,audio_out,vol_pot,flash_cpu}/ clone    the chips, the glue, the boot ROM, the battery RAM block
-hdl/{stage1,stage2,stage3,stage4,boardtest}/ clone    the build stages before the instrument
+hdl/{stage1,stage2,boardtest}/ clone    the build stages before the instrument
 hdl/vhla_synth/{rtl,tb,reports}/   clone    the full design: the instrument
 hdl/vhla_synth/tools/*                 clone    the full design: the instrument's tools
-hdl/vhla_synth/{README.md,build.tcl,vhla_synth.xdc} clone    the full design: the instrument
+hdl/vhla_synth/{README.md,PARTS.md,build.tcl,base.xdc,audio.xdc,vhla_synth.xdc} clone    the full design: the instrument
 fw/boot/                           clone    the boot loader
 fw/flash/                          clone    the flash CPU's program, host build, judge
 fw/ann/                            clone    the firmware annotation

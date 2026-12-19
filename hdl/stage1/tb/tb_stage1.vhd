@@ -1,6 +1,6 @@
 -- Copyright (C) 2026 Sascha Ittner
 -- SPDX-License-Identifier: GPL-3.0-or-later
--- tb_stage1: the joined first-stage design in simulation (hdl/stage1/README.md 7): stage1_clkgen + stage1_pads +
+-- tb_stage1: the joined first-stage design in simulation (hdl/stage1/README.md 7): stage1_clkgen + vhla_synth_pads +
 -- stage1_core (what stage1_top holds but the vendor primitives) on the HyperRAM I/O layer's behavioural stand-in
 -- (hdl/hyperram/tb/hyperram_pins) and the device model written from the data sheet (hdl/hyperram/tb/hyperram_dev, its
 -- protocol checks armed), at the real clock (98.304 MHz) and the real crystal enable; the unmodified monitor image in
@@ -56,7 +56,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use std.textio.all;
-use work.stage1_pkg.all;
+use work.vhla_synth_pkg.all;
 use work.hyperram_dev_mem.all;
 
 entity tb_stage1 is
@@ -124,7 +124,7 @@ architecture sim of tb_stage1 is
   signal pin_ck, pin_cs_n, pin_rst_n : std_logic;
   signal pin_dq : std_logic_vector(7 downto 0);
   signal pin_rwds : std_logic;
-  signal dbg : stage1_dbg_t;
+  signal dbg : core_dbg_t;
   signal f7s : natural := 0;                           -- F7H bytes received
   signal dbg2 : std_logic_vector(7 downto 0) := x"FF";  -- stage 2: 0 the LA32's /INT, 1 P2.1 at the CPU, 2 its ce
   signal int0_falls, p21_falls : natural := 0;
@@ -144,7 +144,7 @@ architecture sim of tb_stage1 is
       s_rwds : in std_logic_vector(5 downto 0);
       s_dq : in std_logic_vector(47 downto 0);
       ok : out std_logic;
-      dbg : out stage1_dbg_t;
+      dbg : out core_dbg_t;
       dbg2 : out std_logic_vector(7 downto 0));
   end component;
   signal ncyc : natural := 0;                          -- clocks since time 0
@@ -182,7 +182,7 @@ begin
   u_cg : entity work.stage1_clkgen generic map (FAULT => FAULT)
     port map (clk => clk, locked => locked, restart => done_p, rst => rst, rst_cfg => rst_cfg, xtal_ce => xtal_ce,
               step_ce => step_ce);
-  u_pads : entity work.stage1_pads port map (clk => clk, rxd_pin => rxd_pin, rxd => rxd);
+  u_pads : entity work.vhla_synth_pads port map (clk => clk, rxd_pin => rxd_pin, rxd => rxd);
   g_s1 : if STAGE = 1 generate
     u_core : entity work.stage1_core
       generic map (FAULT => FAULT)

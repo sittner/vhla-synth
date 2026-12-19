@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The additions of the full design's top level (hdl/vhla_synth/README.md 5, 8.1), read after hdl/hyperram/board/board.xdc,
-# hdl/stage1/stage1.xdc and hdl/stage4/stage4.xdc (unchanged, by reference).
+# base.xdc and audio.xdc.
 #
 # The pins: free signal pins of the 2.54 mm outline (docs/system.md 6.0.4 (c)), read from the module's schematic
 # (SCH-TE0890-01-25-1C.PDF: page 2 "A-Headers" J1 / J2 pin -> port, page 3 banks 34 / 14 port -> ball, rendered at
@@ -44,7 +44,7 @@
 # docs/system.md 6.0.4 (a)), J2-14 PORT_F3 (L14, DOUT_CSO_B: not
 # for an input that something drives during configuration), J2-19 PORT_E3 (M12). Bank 34 and bank 14 are 3.3 V.
 # The VREF pins (M2, K12) are plain I/O with LVCMOS33 (no internal VREF used); CSI_B (L12) is a configuration pin only
-# in the parallel modes (stage1.xdc: SPI x1), so a user output after configuration.
+# in the parallel modes (base.xdc: SPI x1), so a user output after configuration.
 set_property PACKAGE_PIN H3  [get_ports {key_s[0]}]
 set_property PACKAGE_PIN J3  [get_ports {key_s[1]}]
 set_property PACKAGE_PIN K3  [get_ports {key_s[2]}]
@@ -65,7 +65,7 @@ set_property SLEW SLOW [get_ports {key_s[*] key_ld_n key_clk led_chase led_mono 
 set_property PULLUP TRUE [get_ports {key_q pfail_n vol_pot}]
 # No I/O timing, each for a stated reason:
 # - the scan lines, the LEDs, the debug port: levels for milliseconds or bits of 1.09 us (the LCD's reason in
-#   stage1.xdc);
+#   base.xdc);
 # - the 74HC165: SH/LD and CLK come from registers of d550_keys; QH is sampled by the edge that raises CLK, 12 clocks
 #   (122 ns) behind the CLK rise that put the bit out, against t_co + the '165's t_pd + the input's set-up (about 6 +
 #   88 + 2 ns at 25 C, 6 + 111 + 2 at 85 C: hdl/d550/README.md 1.4). QH is not synchronised: it changes only behind the
@@ -75,7 +75,7 @@ set_property PULLUP TRUE [get_ports {key_q pfail_n vol_pot}]
 #   against windows of 2 million clocks.
 set_false_path -to [get_ports {key_s[*] key_ld_n key_clk led_chase led_mono led_midi dbg_tx}]
 set_false_path -from [get_ports {key_q pfail_n vol_pot}]
-# The configuration flash's timing (moved here from hdl/stage1/stage1.xdc: its master is the flash CPU's; the reasons and the budget are stage1.xdc's text and hdl/boot/README.md 2): the SCK
+# The configuration flash's timing (its master is the flash CPU's; the reasons and the budget are base.xdc's text and hdl/boot/README.md 2): the SCK
 # register to USRCCLKO 6 ns; S# and DQ0 from their registers to the pads 10 ns; DQ1 from its pad 8 ns. build.tcl
 # refuses a build in which these registers are not found (a renamed instance must not drop the constraint).
 set_max_delay -datapath_only -from [get_cells -hierarchical -filter {NAME =~ u_core/*u_fcpu/u_io/u_spi/u_spi/sck_q_reg}] -to [get_pins u_su/USRCCLKO] 6.0
@@ -84,7 +84,7 @@ set_max_delay -datapath_only -from [get_cells -hierarchical -filter {NAME =~ u_c
 set_max_delay -datapath_only -from [get_ports spi_miso] 8.0
 # The configuration clock (for the power-cut campaign's shorter power-on): the
 # FPGA reads its bitstream from the flash at CONFIGRATE MHz (master SPI x1: the board allows x1 only, HOLD# and W# at
-# 3.3 V; stage1.xdc). At the default (about 3 MHz) the configuration took about 3.4 s of the 5.2 s to the banner. 26 MHz
+# 3.3 V; base.xdc). At the default (about 3 MHz) the configuration took about 3.4 s of the 5.2 s to the banner. 26 MHz
 # nominal: about 0.4 s for the XC7S25's bitstream. The bound: the internal oscillator's tolerance ([O]: +/- 50 % from
 # memory of the Spartan-7 data sheet DS189, FMCCKTOL; no copy in the tree) gives at most 39 MHz at 26, under the ISSI
 # part's READ (03H) limit of 50 MHz (data sheet Rev. A18) and the Micron part's 54 MHz with room; 33 would give up to

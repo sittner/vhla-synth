@@ -257,7 +257,7 @@ images ≤ −68.3 dB where 32 − f ≥ 17.5 kHz.
 - **XSMT:** low until `boot_done`; then high. It is not reset by `rst` (the rst pulse after the boot must not toggle
   the DAC's soft mute); its initial value is 0 (the carrier's pull-down holds it low before configuration). In the
   joined design it rises at the pin two clocks behind the boot's end, before the done's `rst` pulse, during which the
-  block holds BCK, LRCK and DOUT low for one frame with the DAC already unmuted (`hdl/stage4/README.md` 3); no click
+  block holds BCK, LRCK and DOUT low for one frame with the DAC already unmuted (`hdl/vhla_synth/PARTS.md` 6); no click
   was heard with a PCM5102 board, so it stays as built.
 
 ### 4.4 Where the reference was not already a machine

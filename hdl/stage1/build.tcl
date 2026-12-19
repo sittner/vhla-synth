@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The first-stage top level (hdl/stage1/README.md 8): non-project build to a bitstream, two threads, no checkpoint.
 # vivado -mode batch -nojournal -nolog -source build.tcl -tclargs <out dir> <gen dir> [<generics>]   (absolute paths)
-#   <gen dir> holds the generated sources: stage1_eprom_pkg.vhd, boot_rom_pkg.vhd and the core's multicycle
-#   constraint mcp_stage1_gen.xdc (tools/mcp_stage1.py); <generics> e.g.
+#   <gen dir> holds the generated sources: eprom_init_pkg.vhd, boot_rom_pkg.vhd and the core's multicycle
+#   constraint mcp_gen.xdc (hdl/vhla_synth/tools/mcp.py); <generics> e.g.
 #   "MROM_INIT=1'b1" (the planted fault of hdl/boot/README.md 8: the mask ROM left in the bitstream; the
 #   image is a bench's generic, not a package the core names, so this gives an all-zero ROM)
 # Writes into <out dir>: stage1_top.bit and the reports utilization.rpt, util_hier.rpt, timing.rpt (the summary with
@@ -28,6 +28,7 @@ set cpu [exec python3 [file normalize $hdl/..]/model/tools/cpuroot.py cpu]
 set u $cpu/hdl/upd78312/rtl
 set d $hdl/d550/rtl
 set h $hdl/hyperram/rtl
+set v $hdl/vhla_synth
 set s $here/rtl
 read_vhdl -vhdl2008 [list $u/upd78312_tab_pkg.vhd \
   $u/upd78312_dp.vhd $u/upd78312_seq.vhd $u/upd78312_biu.vhd $u/upd78312_ic.vhd $u/upd78312_sys.vhd \
@@ -37,10 +38,10 @@ read_vhdl -vhdl2008 [list $u/upd78312_tab_pkg.vhd \
   $h/hyperram_pkg.vhd $h/hyperram_ctl.vhd $h/hyperram_rx.vhd $h/hyperram_pcm.vhd $h/hyperram_arb.vhd $h/hyperram.vhd \
   $h/hyperram_io.vhd \
   $gen/boot_rom_pkg.vhd $hdl/boot/rtl/boot_spi.vhd $hdl/boot/rtl/boot.vhd \
-  $gen/stage1_eprom_pkg.vhd $s/stage1_pkg.vhd $s/stage1_mem.vhd $s/stage1_clkgen.vhd $s/stage1_pads.vhd \
+  $gen/eprom_init_pkg.vhd $v/rtl/vhla_synth_pkg.vhd $v/rtl/vhla_synth_mem.vhd $s/stage1_clkgen.vhd $v/rtl/vhla_synth_pads.vhd \
   $s/stage1_test.vhd $s/stage1_core.vhd $s/stage1_top.vhd]
 read_xdc $hdl/hyperram/board/board.xdc
-read_xdc $here/stage1.xdc
+read_xdc $v/base.xdc
 # the blocks kept as hierarchy (the per-block figures; the names the generated multicycle constraint names)
 if {$gens ne ""} {
   synth_design -top stage1_top -part $part -flatten_hierarchy none -generic $gens
@@ -49,7 +50,7 @@ if {$gens ne ""} {
 }
 set_property CLOCK_DEDICATED_ROUTE FALSE [get_nets -of [get_pins -of [get_cells -hier -filter {REF_NAME == IBUF && NAME =~ *ib*}] -filter {DIRECTION == OUT}]]
 # the CPU core's one constraint (two-phase.md 1.2), generated from phases.txt for this design's instance path
-source $gen/mcp_stage1_gen.xdc
+source $gen/mcp_gen.xdc
 set nen [llength [mcp_en]]
 puts "stage1: multicycle set: $nen cells"
 opt_design
@@ -63,11 +64,12 @@ check_timing -verbose -file check_timing.rpt
 report_drc -file drc.rpt
 report_io -file io.rpt
 report_timing -to [get_ports {hr_dq[*] hr_rwds hr_cs_n}] -delay_type min_max -max_paths 40 -nworst 1 -file io_timing.rpt
-# the flash (stage1.xdc): S#, DQ0 out, DQ1 in, the SCK register to STARTUPE2's USRCCLKO
+# the flash (base.xdc): S#, DQ0 out, DQ1 in, the SCK register to STARTUPE2's USRCCLKO
 set spi [concat [get_timing_paths -to [get_ports {spi_cs_n spi_mosi}] -delay_type min_max -max_paths 4] \
                 [get_timing_paths -from [get_ports spi_miso] -delay_type min_max -max_paths 2] \
                 [get_timing_paths -to [get_pins u_su/USRCCLKO] -delay_type min_max -max_paths 2]]
-report_timing -of_objects $spi -file spi_timing.rpt
+# (none while stage1_core ties the flash's pins to constants: the flash CPU is not joined here)
+if {[llength $spi] > 0} { report_timing -of_objects $spi -file spi_timing.rpt }
 set f [open brams.txt w]
 foreach c [lsort [get_cells -hier -filter {PRIMITIVE_TYPE =~ BMEM.*.*}]] {
   set l "$c [get_property REF_NAME $c]"

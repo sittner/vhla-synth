@@ -38,7 +38,7 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use work.stage1_pkg.all;
+use work.vhla_synth_pkg.all;
 
 entity stage1_core is
   generic (
@@ -56,7 +56,7 @@ entity stage1_core is
     boot_leds  : out std_logic_vector(1 downto 0);     -- FC06 bits 1-0 (D14, C14) while boot = 1
     spi_sck, spi_cs_n, spi_mosi : out std_logic;       -- the configuration flash (SCK through STARTUPE2)
     spi_miso   : in  std_logic;
-    rxd        : in  std_logic;                        -- MIDI IN, synchronised (stage1_pads)
+    rxd        : in  std_logic;                        -- MIDI IN, synchronised (vhla_synth_pads)
     txd        : out std_logic;                        -- MIDI OUT
     lcd_d      : out std_logic_vector(7 downto 0);
     lcd_rs     : out std_logic;
@@ -67,7 +67,7 @@ entity stage1_core is
     s_rwds     : in  std_logic_vector(5 downto 0);
     s_dq       : in  std_logic_vector(47 downto 0);
     ok         : out std_logic;                        -- HyperRAM ready, boot done, no error (LED C14)
-    dbg        : out stage1_dbg_t;
+    dbg        : out core_dbg_t;
     -- the key matrix's 74HC165 (d550_wrap; stage1_top leaves it: no panel on the stage-1 board)
     key_scan   : out std_logic_vector(4 downto 0);
     key_ld_n, key_clk : out std_logic;
@@ -217,7 +217,7 @@ begin
   -- the gate array's INT2 (an edge into EXIF1 since the external interrupts are built), P2.3 INTE2 high, P2.5 RxD,
   -- P2.7 /CTS at ground, P2.4 / P2.6 their own driver or a pull-up; P3.0 - P3.3 (CI0, CTRL0, CI1, CTRL1) at ground,
   -- the rest high (P3.6 / P3.7 = CLR0 / CLR1 idle; TO0 / TO1 leave on P3.6 / P3.7's control mode, no pin). Every pin
-  -- level here is a constant or a register on clk (int2_n: d550_ga's; rxd: stage1_pads' two flip-flops): no other
+  -- level here is a constant or a register on clk (int2_n: d550_ga's; rxd: vhla_synth_pads' two flip-flops): no other
   -- synchroniser is owed in stage 1 (the key returns and the LA32's /INT come with their pins)
   g_pin : for j in 0 to 7 generate
     pin(0)(j) <= ea_n when j = 4 else pout(0)(j) when poe(0)(j) = '1' else '1';

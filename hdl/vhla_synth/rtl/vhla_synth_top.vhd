@@ -1,10 +1,9 @@
 -- Copyright (C) 2026 Sascha Ittner
 -- SPDX-License-Identifier: GPL-3.0-or-later
--- vhla_synth_top: the full design's top level on the TE0890 (hdl/vhla_synth/README.md 2, 3, 5): stage4_top's clocking, pins and
--- primitives (the MMCM cascade, hyperram_io as u_io, STARTUPE2 as u_su, the instance u_core: the names board.xdc,
--- hdl/stage1/stage1.xdc and the core's generated multicycle constraint name, read by reference) around vhla_synth_core (the
--- D-550's firmware as the program, the debug port), with stage3_clkgen (by reference); without stage 4's BUFGCE
--- (audio_out runs on clk); new pins (README 5): the key matrix (S0-S4, the 74HC165's SH/LD, CLK, QH), the LEDs CHASE,
+-- vhla_synth_top: the full design's top level on the TE0890 (hdl/vhla_synth/README.md 2, 3, 5): the clocking, the pins and
+-- the vendor primitives (the MMCM cascade, hyperram_io as u_io, STARTUPE2 as u_su, the instance u_core: the names
+-- board.xdc, base.xdc and the core's generated multicycle constraint use) around vhla_synth_core (the D-550's firmware
+-- as the program, the debug port), with vhla_synth_clkgen; pins (README 5): the LCD, the flash, MIDI, the audio, the key matrix (S0-S4, the 74HC165's SH/LD, CLK, QH), the LEDs CHASE,
 -- MONO, MIDI (MIDI XOR the flash CPU's failure blink, made in the core), the debug port's dbg_tx (test only), and
 -- the flash CPU's power-fail input pfail_n. LED D14: the boot's (FC06 bit 0) in boot mode, then a heartbeat;
 -- C14: the boot's (FC06 bit 1) in boot mode, then ok (the HyperRAM ready, no controller error, no debug record lost).
@@ -13,7 +12,7 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 library unisim;
 use unisim.vcomponents.all;
-use work.stage1_pkg.all;
+use work.vhla_synth_pkg.all;
 
 entity vhla_synth_top is
   generic (
@@ -67,7 +66,7 @@ architecture rtl of vhla_synth_top is
   signal s_dq : std_logic_vector(47 downto 0);
   signal hb : unsigned(25 downto 0) := (others => '0');
   signal hbq, okq : std_logic := '0';
-  signal dbg : stage1_dbg_t;
+  signal dbg : core_dbg_t;
 begin
   ib : IBUF port map (I => clk_100m, O => c100);
 
@@ -92,11 +91,11 @@ begin
   b1 : BUFG port map (I => m2_c1, O => clk270);
   b2 : BUFG port map (I => m2_c2, O => clk3x);
 
-  u_cg : entity work.stage3_clkgen
+  u_cg : entity work.vhla_synth_clkgen
     port map (clk => clk, locked => m2_lock, restart => done, rst => rst, rst_snd => rst_snd, rst_cfg => rst_cfg,
               xtal_ce => xtal_ce, step_ce => step_ce);
 
-  u_pads : entity work.stage1_pads port map (clk => clk, rxd_pin => uart_rxd, rxd => rxd);
+  u_pads : entity work.vhla_synth_pads port map (clk => clk, rxd_pin => uart_rxd, rxd => rxd);
 
   u_core : entity work.vhla_synth_core
     generic map (MROM_INIT => MROM_INIT, EP_INIT => EP_INIT, BUILD_ID => BUILD_ID)

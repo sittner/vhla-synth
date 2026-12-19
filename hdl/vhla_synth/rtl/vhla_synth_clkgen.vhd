@@ -1,7 +1,6 @@
 -- Copyright (C) 2026 Sascha Ittner
 -- SPDX-License-Identifier: GPL-3.0-or-later
--- stage3_clkgen: the enables and the resets of docs/system.md 7.1 for the third-stage top level (hdl/stage3/README.md
--- 3). stage1_clkgen's counters (hdl/stage1/rtl/stage1_clkgen.vhd, without its planted fault) and one change that the
+-- vhla_synth_clkgen: the enables and the resets of docs/system.md 7.1 (hdl/vhla_synth/PARTS.md 3). stage1_clkgen's counters (hdl/stage1/rtl/stage1_clkgen.vhd, without its planted fault) and one change that the
 -- real reverb core needs as the frame master:
 --   rst      high until the MMCMs' lock has been seen and one frame (3 072 clocks) behind it, and again for one frame
 --            from a restart (the boot block's done), as stage1_clkgen
@@ -15,13 +14,12 @@
 --            00 at clock 0, so its frame k starts at clock 3 072 k = crystal cycle 375 k (7.1 step 4, 7.3.4). With
 --            stage1_clkgen the first step_ce is at clock 23 and every reverb frame starts 24 clocks (2 crystal cycles)
 --            late (hdl/d550/README.md 4.1 row 21).
--- A file of its own (not a generic of stage1_clkgen: a change of that file would stale the stage-1 and stage-2
--- bitstream stamps). Both enables are registers (the next clock's value computed one clock ahead).
+-- Both enables are registers (the next clock's value computed one clock ahead).
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-entity stage3_clkgen is
+entity vhla_synth_clkgen is
   port (
     clk     : in  std_logic;
     locked  : in  std_logic;                           -- both MMCMs locked (asynchronous)
@@ -34,7 +32,7 @@ entity stage3_clkgen is
   );
 end entity;
 
-architecture rtl of stage3_clkgen is
+architecture rtl of vhla_synth_clkgen is
   signal lock_s : std_logic_vector(2 downto 0) := (others => '0');
   signal rcnt   : natural range 0 to 3071 := 0;
   signal rst_q  : std_logic := '1';

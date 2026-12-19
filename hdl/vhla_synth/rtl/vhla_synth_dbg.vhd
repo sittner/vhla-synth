@@ -6,7 +6,7 @@
 -- off). It drives nothing inside the design: no block reads its outputs (the pin, and ovf for LED C14).
 --
 -- The time base: fclk = the clock in the frame (0 - 3071), fcnt = the frame (24 bits), both 0 in the first clock behind
--- rst (the first clock of the reverb's step 00 of frame 0: docs/system.md 7.1 step 4, hdl/stage3/README.md 3); a frame
+-- rst (the first clock of the reverb's step 00 of frame 0: docs/system.md 7.1 step 4, hdl/vhla_synth/PARTS.md 3); a frame
 -- end (frame_sync and step_ce) outside boot mode must fall on fclk = 3071, else the sticky flag perr (in every BLK).
 --
 -- The records (hdl/vhla_synth/tools/s5dbg.py decodes them; its selftest and the unit bench tb_s5dbg.vhd check both sides):
@@ -26,8 +26,8 @@
 --   8 MRX    5        t 20, byte 8, stop bit low 1: a byte on RxD (MIDI IN behind the pad), t = its stop bit's middle
 --   9 MTX    5        the same on TxD (MIDI OUT, the CPU's pin register)
 --  10 BLK   30        k 14 (sent behind frame 1024 k - 1), perr 1, ovf 1, the running CRC32 (zlib, final value, from
---                     frame 0 of the run) of the LA32's words, the reverb's outputs, the chorus's outputs (stage 3's
---                     record, hdl/stage3/README.md 6.1), of the I2S slots at the pad registers, and the slots' count 24;
+--                     frame 0 of the run) of the LA32's words, the reverb's outputs, the chorus's outputs (the chain's
+--                     record, hdl/vhla_synth/PARTS.md 4), of the I2S slots at the pad registers, and the slots' count 24;
 --                     crc_s 32: the CRC32 (zlib) of the bytes put into the FIFO from the first byte of the START or BLK
 --                     record before this one up to the byte before this one's first (the receiver's check that the link
 --                     lost, added or changed no byte: s5dbg.py damage)
@@ -185,7 +185,7 @@ architecture rtl of vhla_synth_dbg is
     return v;
   end function;
 
-  -- the chain's CRC32 (stage 3's record) and the I2S decoder (stage 4's)
+  -- the chain's CRC32 and the I2S decoder (hdl/vhla_synth/PARTS.md 4, 5)
   signal crc_l, crc_r, crc_c, crc_i, crc_id : std_logic_vector(31 downto 0) := (others => '1');
   signal sh_l  : std_logic_vector(63 downto 0) := (others => '0');
   signal sh_r  : std_logic_vector(95 downto 0) := (others => '0');
@@ -257,7 +257,7 @@ begin
     end if;
   end process;
 
-  -- the I2S decoder on the pad registers (stage4_test's): a slot ends at the BCK rise whose LRCK differs from the last
+  -- the I2S decoder on the pad registers (hdl/vhla_synth/PARTS.md 5): a slot ends at the BCK rise whose LRCK differs from the last
   process (clk)
     variable w : std_logic_vector(31 downto 0);
   begin
