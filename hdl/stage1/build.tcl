@@ -68,7 +68,8 @@ report_timing -to [get_ports {hr_dq[*] hr_rwds hr_cs_n}] -delay_type min_max -ma
 set spi [concat [get_timing_paths -to [get_ports {spi_cs_n spi_mosi}] -delay_type min_max -max_paths 4] \
                 [get_timing_paths -from [get_ports spi_miso] -delay_type min_max -max_paths 2] \
                 [get_timing_paths -to [get_pins u_su/USRCCLKO] -delay_type min_max -max_paths 2]]
-report_timing -of_objects $spi -file spi_timing.rpt
+# (none while stage1_core ties the flash's pins to constants: the flash CPU is not joined here)
+if {[llength $spi] > 0} { report_timing -of_objects $spi -file spi_timing.rpt }
 set f [open brams.txt w]
 foreach c [lsort [get_cells -hier -filter {PRIMITIVE_TYPE =~ BMEM.*.*}]] {
   set l "$c [get_property REF_NAME $c]"
