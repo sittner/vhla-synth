@@ -1,8 +1,8 @@
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The first-stage top level on the TE0890 (hdl/stage1/README.md 8). Read after hdl/hyperram/board/board.xdc, which is
+# The LCD's and the configuration flash's pins on the TE0890, for vhla_synth_top and stage1_top. Read after hdl/hyperram/board/board.xdc, which is
 # taken over unchanged (the oscillator, the UART = MIDI pins E11 / C10, the LEDs D14 / C14, the HyperRAM's balls, its
-# I/O timing and the clock groups; unused pins without pull): stage1_top keeps that design's port and instance names.
+# I/O timing and the clock groups; unused pins without pull): both top levels keep that design's port and instance names.
 # Here: the LCD pins as the board test's constraints had them (hdl/boardtest/README.md 2;
 # seen working on the board 2026-12-03; docs/system.md 6.0.4 (c)).
 
@@ -25,7 +25,7 @@ set_false_path -to [get_ports {lcd_rs lcd_e lcd_db[*]}]
 
 # The configuration flash (U6, Micron N25Q064A13ESE40F; hdl/boot/README.md 2): S# on C11 (IO_L6P_T0_FCS_B_14), DQ0 on
 # B11 (IO_L1P_T0_D00_MOSI_14), DQ1 on B12 (IO_L1N_T0_D01_DIN_14), HOLD# and W# at 3.3 V on the module; the clock on
-# CCLK (A8) through STARTUPE2's USRCCLKO (stage1_top u_su). The pins are ordinary I/O after the configuration (master
+# CCLK (A8) through STARTUPE2's USRCCLKO (the top levels' u_su). The pins are ordinary I/O after the configuration (master
 # SPI x1, no persist).
 set_property CONFIG_MODE SPIx1 [current_design]
 set_property BITSTREAM.CONFIG.SPI_BUSWIDTH 1 [current_design]

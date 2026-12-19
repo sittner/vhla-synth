@@ -1,14 +1,14 @@
 -- Copyright (C) 2026 Sascha Ittner
 -- SPDX-License-Identifier: GPL-3.0-or-later
--- stage1_pkg: the first-stage core's view for the joined test bench (hdl/stage1/README.md 7). Synthesis leaves the
--- port open (no logic of its own: every field is a wire of stage1_core). The bench needs no VHDL-2008 external names
+-- vhla_synth_pkg: the core's view for the joined test benches (vhla_synth_core's and stage1_core's port dbg). Synthesis
+-- leaves the port open (no logic of its own: every field is a wire of the core). The bench needs no VHDL-2008 external names
 -- and runs on ghdl-gcc.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-package stage1_pkg is
-  type stage1_dbg_t is record
+package vhla_synth_pkg is
+  type core_dbg_t is record
     reset_n  : std_logic;                    -- the CPU's /RESET
     bus_a    : unsigned(15 downto 0);
     bus_as, bus_we, bus_rd, bus_wr : std_logic;

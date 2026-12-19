@@ -66,7 +66,7 @@ public:
 		bc = lb = 0; ti = tf = 0; n = 0;
 	}
 
-	// a cell set from outside (hdl/stage3's chain reference: the cells as the core's read port gave them; i = the
+	// a cell set from outside (a chain reference: the cells as the core's read port gave them; i = the
 	// read port's select, row << 4 | column)
 	void set_cell(int i, int16_t v) { cell[i & 0x7f] = v; }
 

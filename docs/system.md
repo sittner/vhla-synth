@@ -531,7 +531,7 @@ the module used here: `hdl/vhla_synth/README.md` 5) and the two LEDs D14 / C14 a
 | key matrix returns R0–R7 | 3 | load and clock out, data in | **through a 74HC165 on the carrier** (7.4.3): 8 lines on 3 pins, read once per scan-line write after a fixed delay; pins proposed in the full design |
 | LEDs CHASE, MONO, MIDI | 3 | out | 3.2 (P0.0–P0.2); pins proposed in the full design |
 | MIDI IN, MIDI OUT | 2 | in, out | 3.2 (RxD, TxD); opto-coupler (its output pulled up to 3.3 V) and driver outside; THRU is a buffered copy of IN made on the carrier, no pin |
-| I2S BCK, LRCK, DOUT | 3 | out | 7.5; J2-3 (ball D12), J2-4 (E13), J2-6 (F14) (`hdl/stage4/README.md`) |
+| I2S BCK, LRCK, DOUT | 3 | out | 7.5; J2-3 (ball D12), J2-4 (E13), J2-6 (F14) (`hdl/vhla_synth/PARTS.md`) |
 | XSMT (the DAC's soft mute) | 1 | out | J2-7 (ball E12); 7.5: high from the boot's end; a pull-down on the carrier keeps the DAC muted while the FPGA is not configured |
 | reset | 1 | in | 7.1; not needed if the module's own button serves ([O]: not checked) |
 | master clock for the S/PDIF transmitter | 0–1 | out | 7.5: only if the chosen part needs one |
@@ -553,7 +553,7 @@ data, `hdl/boardtest/README.md`]. The first-stage top level uses the final pins,
 | LCD DB4–DB7 | PORT_B2, B3, C0, C1 | J1-8, 9, 11, 12 | D2, F1, F3, F4 | LCD connector pins 11–14 |
 | MIDI IN (CPU RxD) | PORT_H0 | J2-1 | E11 | idle high; during development a 3.3 V USB serial adapter at 31 250 baud, its TXD through a series resistor |
 | MIDI OUT (CPU TxD) | PORT_H1 | J2-2 | C10 | idle high |
-| I2S BCK, LRCK, DOUT, XSMT | PORT_H2, H3, G0, G1 | J2-3, 4, 6, 7 | D12, E13, F14, E12 | [D: four J2 pins next to the serial pins] (`hdl/stage4/README.md` 5); a PCM5102 board, SCK at ground |
+| I2S BCK, LRCK, DOUT, XSMT | PORT_H2, H3, G0, G1 | J2-3, 4, 6, 7 | D12, E13, F14, E12 | [D: four J2 pins next to the serial pins] (`hdl/vhla_synth/PARTS.md` 7); a PCM5102 board, SCK at ground |
 
 **Proposed for the carrier** (`hdl/vhla_synth/README.md` 5; built and run on the board: a 74HC165 at
 3.3 V wired on them was checked by hand; the carrier's design may move them, only the constraint file changes):
@@ -703,11 +703,11 @@ is 2 crystal cycles (vhdl78312/docs/upd78312/cpu.md 2) = 16.4 clocks.
 2. **Boot mode** (`boot` = 1): the CPU runs the boot ROM with /EA forced low (7.4, 7.6); the HyperRAM controller
    initialises the device by itself (7.8). **`d550_ga` and `d550_card` are not held in reset**: the boot ROM writes
    its progress and its failures to the LCD through `d550_ga` (as built: `hdl/boot/README.md` 1). The three sound
-   cores and `audio_out` are held in `rst` (built: `hdl/stage3`, `hdl/stage4`). The sound cores have their own reset
+   cores and `audio_out` are held in `rst` (built: `vhla_synth_clkgen`, `vhla_synth_core`). The sound cores have their own reset
    `rst_snd`, released one clock before `rst` together with a `step_ce`, so that the reverb, reset to step 7F, starts
-   step 00 in the first clock behind `rst` and frame k starts at crystal cycle 375 k (`hdl/stage3/README.md`: with
+   step 00 in the first clock behind `rst` and frame k starts at crystal cycle 375 k (`hdl/vhla_synth/PARTS.md`: with
    one release for all, every frame started 24 clocks late). `audio_out` is released with `rst`: its 48 kHz windows
-   then start with the reverb's frames (`hdl/stage4/README.md`).
+   then start with the reverb's frames (`hdl/vhla_synth/PARTS.md`).
 3. The boot ROM writes the "done" register: `boot` := 0 and one `rst` pulse for one frame: this is the board's /RESET
    (2.3). It resets everything but the boot block, the flash CPU (whose settings and card registers FC09 / FC0A read,
    7.4), the HyperRAM controller and its I/O layer (as built: `hdl/stage1/README.md` 3, `rst_cfg`). The CPU's /RESET input
@@ -752,15 +752,15 @@ d550_top            pins (6.0.4 c), clock input + the two MMCMs (7.1), HyperRAM 
 ```
 (The optional `dbg_if` on J9 of the plan is not built. For tests, the full design has a
 transmit-only debug stream on J9-5, `vhla_synth_dbg`, which is not part of the instrument: 6.0.4 (c), 8.2.)
-**As built**: `hdl/vhla_synth` (`vhla_synth_top`, `vhla_synth_core`; `stage3_clkgen` as `clkgen`, `stage1_pads` as
+**As built**: `hdl/vhla_synth` (`vhla_synth_top`, `vhla_synth_core`; `vhla_synth_clkgen` as `clkgen`, `vhla_synth_pads` as
 `pads`) is this hierarchy (`flash_cpu` joined since build 513e6f1b, 6.0.2), with the debug port beside it, running the D-550's firmware from the
 flash on the board (8.2; `hdl/vhla_synth/README.md` 2). It places the reverb and chorus cores and their memories itself
-(`stage3_snd`), not through their `_wrap`. `d550_wrap` brings out `d550_bus`'s LA32 offset `la32_a` and chorus address
+(`vhla_synth_snd`), not through their `_wrap`. `d550_wrap` brings out `d550_bus`'s LA32 offset `la32_a` and chorus address
 `cho_a`, and the top level takes them from there; no file outside `hdl/d550` forms an address from the bus [D]. The stages before it are
 superseded test stages: `hdl/stage1` (CPU, bus, gate array, HyperRAM, boot, the monitor), `hdl/stage2` (+ the LA32),
-`hdl/stage3` (+ reverb and chorus), `hdl/stage4` (+ `audio_out`); stages 2 – 4 are **retired** [D]: not kept on the boot block's ports since the flash CPU took the load, their gates
-end with exit 1, the full design keeps using `stage3_clkgen`,
-`stage3_snd` and `stage4_audio` (8.1).
+stage 3 (+ reverb and chorus), stage 4 (+ `audio_out`); stages 2 – 4 are **retired** [D]: not kept on the boot block's ports since the flash CPU took the load, their gates
+are deleted; `vhla_synth_clkgen`, `vhla_synth_snd` and `vhla_synth_audio` come from them (8.1;
+`hdl/vhla_synth/PARTS.md`).
 
 Every block is `<block>` (the core, its memory ports, a `dbg` record of its reference dump that synthesis removes) and
 `<block>_wrap` with its memories, which is the unit a synthesis figure is taken of; the ROM packages are VHDL sources
@@ -845,7 +845,7 @@ in the core's edges: S a state's start, H its middle (`vhdl78312/docs/upd78312/c
 |---|---|---|
 | reverb `frame_sync` | chorus `frame_sync`, LA32 `frame_start`, `d550_ga` | high during step 7F |
 | LA32 output words | reverb `la32_l2` / `l1` / `u2` / `u1` | held from slot 31 clock 95 for one frame. As built the LA32 presents its four output latches `la_word(0 to 3)`; they are wired directly (`hdl/stage2/README.md` 11) |
-| reverb `dcbus`, `y3a_stb` / `y3b_stb` | chorus `x_lo` / `x_up` with their strobes | stores 39 / 79 (the board's INCK came at 3C / 7C; the chorus reads its inputs only in its words 63–77, so the word is the same: `hdl/mb87126/README.md` workaround 5). Its `x_up` reads (words 64–77) come before the store 79, so the chorus uses in frame m the Y3b of frame m − 1, on the board as in the core (`hdl/stage3/README.md` 11 item 4) |
+| reverb `dcbus`, `y3a_stb` / `y3b_stb` | chorus `x_lo` / `x_up` with their strobes | stores 39 / 79 (the board's INCK came at 3C / 7C; the chorus reads its inputs only in its words 63–77, so the word is the same: `hdl/mb87126/README.md` workaround 5). Its `x_up` reads (words 64–77) come before the store 79, so the chorus uses in frame m the Y3b of frame m − 1, on the board as in the core (`hdl/vhla_synth/PARTS.md` 2) |
 | chorus `out_l`, `out_r` | reverb `chorus_l`, `chorus_r` | held; read at 1F / 5F |
 | reverb `dac_*` with strobes | `audio_out` | once per frame each |
 | `d550_ga` word port | reverb `wr`, `wr_step`, `word1`, `word2` | presented in step 7F (7.7) |
@@ -1214,7 +1214,7 @@ power-fail pin.
 2. The flash CPU waits for the HyperRAM (FC08's bit), reads the directory and loads the fixed images, each checked by
    its CRC32 on the flash stream and read back from its sink: the mask ROM through the core's second port (`mrom_we`
    / `mrom_wa`, `vhdl78312/hdl/upd78312/rtl/upd78312_core.vhd`), the EPROM's 2000–FFFF through `mem_eprom`'s free second port
-   (`hdl/stage1/rtl/stage1_mem.vhd`: one port used by the fetch), the EPROM's 0000–1FFF and PCM A / B into the
+   (`hdl/vhla_synth/rtl/vhla_synth_mem.vhd`: one port used by the fetch), the EPROM's 0000–1FFF and PCM A / B into the
    HyperRAM (6.2). FC09 from the settings record.
 3. **The slot store** (READs only, so a cut leaves the flash as it was):
 
@@ -2042,7 +2042,7 @@ tolerance is the larger term.
   in the top bits of a 32-bit slot. L = LOWER, R = UPPER. **XSMT** is low from configuration until the boot
   has ended (7.4), then high; it is not reset by `rst`, so the `rst` pulse after the boot does not toggle the
   DAC's soft mute. As built it rises at the pin two clocks behind the boot's end, before the done's `rst` pulse,
-  during which `audio_out` holds BCK, LRCK and DOUT low for one frame with the DAC already unmuted [D: heard with a PCM5102 board: no click; it stays as built] (`hdl/stage4/README.md` 3, 9.3). The mode bits (raw,
+  during which `audio_out` holds BCK, LRCK and DOUT low for one frame with the DAC already unmuted [D: heard with a PCM5102 board: no click; it stays as built] (`hdl/vhla_synth/PARTS.md` 6, 8). The mode bits (raw,
   no offset) are taken while `rst` is high: FC09 must be written before "done" and hold through the `rst` pulse that
   follows (7.1). `audio_out` leaves `rst` in the first clock of the reverb's step 00 of frame 0; the reverb leaves its
   own `rst_snd` one clock earlier (7.1 step 2), so the reverb's frame k is `audio_out`'s frame k, and the DAC strobes
@@ -2340,7 +2340,7 @@ on the computing host; every gate with its trigger and what only it covers). The
 | `hyperram_ctl` (`hdl/hyperram`) | a HyperRAM model written from the ISSI data sheet (`tb/hyperram_dev.vhd`: latency, RWDS, CR0, tRWR, the row stall) | `make check-hdl-hyperram` (the bench with the real `d550_bus`: the worst cases of 7.8 swept, PCM at slot clocks 6 / 8, a soak; each answer bounded: PCM word 1 / 2 ≤ 37 / 50 clocks against 74 / 73, the CPU ≤ 63 clocks, its waits counted: three at the worst, 7.8; the two-word read exactly when the second address is the first + 1 and not across a row; data equal), `-plants` (12), `-xsim` (the I/O primitives), `-syn`; stamps | [M] passed (`hdl/hyperram/README.md` 2); the board memory test on the TE0890: 191 passes, no error (README 4) |
 | `boot` | the flash images and their CRCs; a flash model written from both data sheets | `check-hdl-boot-units` (the SPI master, the mask ROM's second port, boot mode's decode), `check-hdl-stage1-boot` (the six failure boots in the joined design), its joined plants; the good boot in `check-hdl-stage1` | [M] 10 / 10 unit cases with their plants, 6 / 6 failure boots, 6 / 6 joined plants; on the board (`hdl/boot/README.md` 6, 9) |
 | first-stage top level (`hdl/stage1`) | the host test `stage1test.py` (the same program in simulation and on the board), the bench's monitors (crystal enable, LCD pins, the HyperRAM device's protocol, wait states, INT2), the image files | `check-hdl-stage1` (the short joined simulation), `-plants`, `stage1-build` (timing, no Roland byte in the bitstream), **`make stage1-board`** (the board gate) | [M] the simulation 53 / 53; the board gate passed (`hdl/stage1/README.md` 7, 9) |
-| stages 2 – 4 (`hdl/stage2` … `hdl/stage4`: + the LA32, + reverb and chorus, + `audio_out`) | the monitor's host tests with the blocks' references fed with the same writes (the stepped chain, the replays of firmware logs) | `check-hdl-stage2` / `-stage3-chain` / `-stage4-chain`, their plants, the builds and board gates (deleted) | [M] the board gates passed (2 336, 2 600, 2 638 checks); **superseded test stages, retired** [D]: their top levels and chain benches are not kept on the ports `d550_wrap`, `mem_eprom` and `boot` have since the flash CPU took the load; the gates named here end with exit 1 ("retired") except `check-hdl-stage2-unit` (live, `stage2_test` alone); the full design uses and tests `stage3_clkgen`, `stage3_snd`, `stage4_audio` and the PCM images |
+| stages 2 – 4 (+ the LA32, + reverb and chorus, + `audio_out`) | the monitor's host tests with the blocks' references fed with the same writes (the stepped chain, the replays of firmware logs) | `check-hdl-stage2` / `-stage3-chain` / `-stage4-chain`, their plants, the builds and board gates (deleted) | [M] the board gates passed (2 336, 2 600, 2 638 checks); **superseded test stages, retired** [D]: their top levels and chain benches are not kept on the ports `d550_wrap`, `mem_eprom` and `boot` have since the flash CPU took the load; the gates named here end with exit 1 ("retired") except `check-hdl-stage2-unit` (live, `stage2_test` alone); the full design uses and tests `vhla_synth_clkgen`, `vhla_synth_snd`, `vhla_synth_audio` and the PCM images |
 | **the instrument (`hdl/vhla_synth`)** | the emulator on the design's own MIDI input where that is exact; the chain's references fed with the design's own writes (8.2) | `check-hdl-synth-unit` (the debug port), `-int` (the CPU and the LA32 joined under the firmware's interrupt pattern), `-fw` (the firmware's first 330 ms on the RTL), `bitfile`, **`make board-gate`**, `board-failboots`, `stage5-board-plant-run` | [M] on build 94a0a348: the board gate 18 / 18, the plants 3 / 3, the firmware bench 15 / 15 (`hdl/vhla_synth/README.md` 7, 9.4) |
 | the flash CPU (`flash_cpu`) | a flash model with the write commands and the cut residues; the model of 7.4.1 / 7.4.2 and its judge (7.4.2, "How it is checked") | its program on the host cut at every flash step, then the RTL bench: every image one moment of its history; a store during a snapshot gives no save; the card switch and the power-fail save | 7.4.2, "The core and its size"; `fw/flash/README.md`, `hdl/flash_cpu/README.md` |
 | `audio_out` | its own bit-exact model of the high pass and the interpolator (the emulator has none: 7.5) | `make check-hdl-audio`: words equal with the I2S stream decoded in the testbench, in three modes; raw mode = the DAC words; I2S clock periods exact | [M] passed |
@@ -2521,7 +2521,7 @@ The numbers are the order in which the parts were taken; other pages cite a row 
    at fXX / 8 and 4 at fXX / 2 (two states) at every phase; 24 was kept then, **32 now** (7.7), a margin of 16 crystal periods (1.33 µs)
    (`hdl/stage1/README.md` 10, `tb/tb_trel.vhd` in `check-hdl-stage1`).
 4. **Discharged:** the LA32's output form is the four held words `la_word(0 to 3)`, wired directly to the
-   reverb's four inputs since `hdl/stage3` (7.3.2, 7.3.3; `hdl/stage3/README.md` 11 item 8).
+   reverb's four inputs (7.3.2, 7.3.3; `hdl/vhla_synth/PARTS.md` 2).
 5. **The board comparison prints CPU times and the per-device sequences instead of judging them** (8.2), because the
    emulator's CPU is not the chip's to the state and the firmware's tick-paced machines sample time. Removes it: a
    board reference whose CPU is timed as the core is (the machine `m2`, or an emulator aligned to the core).

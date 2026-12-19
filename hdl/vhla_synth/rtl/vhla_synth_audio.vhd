@@ -1,26 +1,21 @@
 -- Copyright (C) 2026 Sascha Ittner
 -- SPDX-License-Identifier: GPL-3.0-or-later
--- stage4_audio: the audio output of the fourth-stage top level (hdl/stage4/README.md 2, 3): the block audio_out
--- (hdl/audio_out) on the reverb's DAC words, its volume input from the full design's vol_pot (unity when left open), and the pad registers of its four pins.
---   audio_out   on clk_ao: clk itself in the instrument; in stage 4 the top level's BUFGCE, which the test block
---               disables while the chain stands between stepped frames (README 6.2), so that audio_out's own counter
---               counts only the clocks of the frames that run. Its rst is given from outside (rst or boot or the test
---               block's hold: README 3). Its mclk stays inside (no pin: the PCM5102 makes its clock from BCK).
+-- vhla_synth_audio: the audio output (hdl/vhla_synth/PARTS.md 5, 6): the block audio_out (hdl/audio_out) on the reverb's
+-- DAC words, its volume input from vol_pot (unity when left open), and the pad registers of its four pins.
+--   audio_out   on clk_ao, which is clk itself in the instrument. Its rst is given from outside (rst or boot). Its mclk
+--               stays inside (no pin: the PCM5102 makes its clock from BCK).
 --   pad registers  bck_q, lrck_q, dout_q, xsmt_q: one register each on clk behind audio_out's own output registers;
---               each drives its pin and the test block's I2S decoder, so that the decoder judges what goes to the pads
---               (README 6.2). Not packed into the IOB (a register with a fabric load cannot be): the pins' skew is a
---               few ns of routing against BCK's 162 ns half period (README 8.1).
--- FAULT (the board plants, README 7.3): 4 DOUT one bit clock late (a register that takes DOUT at BCK's rise: the shifter
--- out of step with the word clock); 5 XSMT from not rst (the form 7.5 rules out: high in boot mode, low again in the
--- done's rst pulse); 6 the two channels exchanged at audio_out's inputs, word and strobe (the wiring between the reverb
--- and audio_out). (A first form of 6, LOWER fed the reverb's UPPER word at LOWER's strobe, was too weak: the chips put
--- LOWER a frame behind UPPER for one sound, so the word it took, UPPER of the frame before, equalled LOWER for the
--- first 280 frames of the note start: history 3.)
+--               each drives its pin and the debug port's I2S decoder, so that the decoder judges what goes to the pads.
+--               Not packed into the IOB (a register with a fabric load cannot be): the pins' skew is a few ns of
+--               routing against BCK's 162 ns half period (PARTS.md 7).
+-- FAULT (planted faults, PARTS.md 5; 0 in the instrument): 4 DOUT one bit clock late; 5 XSMT from not rst (the form 7.5
+-- rules out: high in boot mode, low again in the done's rst pulse); 6 the two channels exchanged at audio_out's inputs,
+-- word and strobe.
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
-entity stage4_audio is
+entity vhla_synth_audio is
   generic (FAULT : natural := 0);
   port (
     clk, clk_ao   : in  std_logic;
@@ -39,7 +34,7 @@ entity stage4_audio is
   );
 end entity;
 
-architecture rtl of stage4_audio is
+architecture rtl of vhla_synth_audio is
   signal lo_w, up_w : signed(19 downto 0);
   signal lo_s, up_s : std_logic;
   signal bck, lrck, dout, xsmt, mclk : std_logic;

@@ -1,8 +1,8 @@
 /* Copyright (C) 2026 Sascha Ittner */
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-// s5chain: the reference of the full design's chain in free run (hdl/vhla_synth/README.md 6.3): hdl/stage3/tools/s3chain.cpp's
-// joining (the reverb's step machine, model/emu/mb87126_step.h, and the chorus's ROM interpreter, model/emu/mb87137_rom.h,
-// frame by frame as stage3_snd joins the cores) with the CPU's chorus writes inside a frame where the core takes them:
+// s5chain: the reference of the full design's chain in free run (hdl/vhla_synth/README.md 6.3, PARTS.md 4): the reverb's
+// step machine (model/emu/mb87126_step.h) and the chorus's ROM interpreter (model/emu/mb87137_rom.h) joined frame by
+// frame as vhla_synth_snd joins the cores, with the CPU's chorus writes inside a frame where the core takes them:
 // the commit (a write of F001) sets the core's pending write; the core takes it in the first clock behind the commit
 // whose phase in the step is >= 6 (PH_IDLE) in a step whose word does not fetch (hdl/mb87137/rtl/mb87137.vhd: take,
 // hdl/mb87137/README.md 4.4), and the words of the steps behind that one see it. So a commit at frame clock C acts
@@ -30,7 +30,7 @@ int main(int argc, char **argv) {
 	static Mb87126Step rv;
 	static Mb87137Rom ch;
 	if (!ch.load(argv[1])) { fprintf(stderr, "s5chain: cannot load 128 words from %s\n", argv[1]); return 2; }
-	for (int a = 0; a < 128; a++) {                 // the coupling's premise (as s3chain)
+	for (int a = 0; a < 128; a++) {                 // the coupling's premise (a word that reads x_lo before 39 or x_up after 79 stops the tool)
 		const int n7 = ch.ctrl[a] >> 28;
 		if (n7 == 0xE && a <= 0x39) { fprintf(stderr, "s5chain: word %02X reads x_lo before the store 39\n", a); return 2; }
 		if (n7 == 0xC && a >= 0x79) { fprintf(stderr, "s5chain: word %02X reads x_up after the store 79\n", a); return 2; }

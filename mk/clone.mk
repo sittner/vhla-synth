@@ -839,9 +839,9 @@ check-hdl-boot-flash: need/check-hdl-boot-flash build/boot/flash_s1.bin
 # RAM only, with hdl/boardtest's xsdb script. On the board: python3 hdl/stage1/tools/stage1test.py
 # --port /dev/ttyUSB0
 S1_W   = build/hdl/stage1
-S1_RTL = hdl/stage1/rtl/stage1_pkg.vhd hdl/stage1/rtl/stage1_mem.vhd hdl/stage1/rtl/stage1_clkgen.vhd \
-         hdl/stage1/rtl/stage1_pads.vhd hdl/stage1/rtl/stage1_test.vhd hdl/stage1/rtl/stage1_core.vhd
-S1_DEP = $(S1_RTL) hdl/stage1/tb/tb_stage1.vhd hdl/stage1/tools/build_sim.sh hdl/stage1/tools/gen_eprom.py \
+S1_RTL = hdl/vhla_synth/rtl/vhla_synth_pkg.vhd hdl/vhla_synth/rtl/vhla_synth_mem.vhd hdl/stage1/rtl/stage1_clkgen.vhd \
+         hdl/vhla_synth/rtl/vhla_synth_pads.vhd hdl/stage1/rtl/stage1_test.vhd hdl/stage1/rtl/stage1_core.vhd
+S1_DEP = $(S1_RTL) hdl/stage1/tb/tb_stage1.vhd hdl/stage1/tools/build_sim.sh hdl/vhla_synth/tools/gen_eprom.py \
          $(BOOT_RTL) hdl/flash_cpu/rtl/fcpu_chan.vhd hdl/d550/tb/hc165.vhd hdl/boot/tools/gen_bootrom.py \
          fw/boot/boot.asm hdl/boot/tools/mkflash.py hdl/stage1/tools/s1images.py \
          $(wildcard $(CPU)/hdl/upd78312/rtl/*.vhd) $(GA_RTL) $(HR_RTL) hdl/hyperram/tb/hyperram_dev_pkg.vhd \
@@ -884,17 +884,17 @@ S1_KEEP2 = stage1_top_1b.bit
 S1_KEEP3 = stage1_top_1c.bit
 S1_ROMS = $(IROM) build/boot/s1_eprom.bin build/remon/remon.bin
 stage1-build: $(C3_PKG) build/remon/remon.bin build/boot/boot.bin build/boot/s1_eprom.bin \
-              $(S1_RTL) $(BOOT_RTL) hdl/stage1/rtl/stage1_top.vhd hdl/stage1/stage1.xdc hdl/stage1/build.tcl \
-              hdl/stage1/tools/mcp_stage1.py $(CPU)/hdl/upd78312/phases.txt hdl/boot/tools/romcheck.py
+              $(S1_RTL) $(BOOT_RTL) hdl/stage1/rtl/stage1_top.vhd hdl/vhla_synth/base.xdc hdl/stage1/build.tcl \
+              hdl/vhla_synth/tools/mcp.py $(CPU)/hdl/upd78312/phases.txt hdl/boot/tools/romcheck.py
 	@$(OUT_READY)
 	@if pgrep -x vivado > /dev/null; then echo "another vivado runs: wait"; false; fi
 	@df -h / | tail -1
 	mkdir -p $(S1_OUT); find $(S1_OUT) -mindepth 1 -maxdepth 1 ! -name '$(S1_KEEP)' ! -name '$(S1_KEEP2)' ! -name '$(S1_KEEP3)' ! -name 'flash_*' \
 	  ! -name 'plants' ! -name 'board' -exec rm -rf {} +
 	mkdir -p $(S1_OUT)/gen
-	python3 hdl/stage1/tools/gen_eprom.py build/remon/remon.bin $(S1_OUT)/gen/stage1_eprom_pkg.vhd
+	python3 hdl/vhla_synth/tools/gen_eprom.py build/remon/remon.bin $(S1_OUT)/gen/eprom_init_pkg.vhd
 	python3 hdl/boot/tools/gen_bootrom.py build/boot/boot.bin $(S1_OUT)/gen/boot_rom_pkg.vhd 4096
-	python3 hdl/stage1/tools/mcp_stage1.py $(S1_OUT)/gen/mcp_stage1_gen.xdc
+	python3 hdl/vhla_synth/tools/mcp.py $(S1_OUT)/gen/mcp_gen.xdc
 	cd $(S1_OUT) && $(VIVADO) -mode batch -nojournal -nolog -source $(CURDIR)/hdl/stage1/build.tcl \
 	  -tclargs $(S1_OUT) $(S1_OUT)/gen > $(S1_OUT)/vivado.out 2>&1 || (tail -30 $(S1_OUT)/vivado.out; false)
 	rm -rf $(S1_OUT)/.Xil $(S1_OUT)/gen
@@ -960,19 +960,16 @@ stage1-load:
 	$(XSDB) hdl/boardtest/tools/load.tcl $(S1_BIT)
 .PHONY: stage1-sim check-hdl-stage1 check-hdl-stage1-boot stage1-build stage1-load
 
-# ---- what the full design uses of stages 2 to 4 (their top levels, chain benches and targets were retired
-# and deleted): the PCM images (s2images.py), the generated packages' copy steps (S2_GEN / S3_GEN /
-# S4_GEN), their prerequisites (S3_PRE / S4_PRE), the sound cores as stage3_snd uses them (S3_RV / S3_CHO, S4_AU) and
-# the chain reference's sources (S3_CHREF, the base of s5chain.cpp); check-hdl-stage2-unit (stage2_test alone, the LA32
-# preamble).
+# ---- the PCM images of the flash data (hdl/vhla_synth/PARTS.md 9), and what is left of stage 2: check-hdl-stage2-unit
+# (stage2_test alone, the LA32 preamble)
+S5_PCM = build/boot/s2_pcma.bin build/boot/s2_pcmb.bin build/boot/s2_pcma8k.bin build/boot/s2_pcmb8k.bin
+$(S5_PCM): hdl/vhla_synth/tools/pcmimages.py $(LA_PCM)
+	python3 hdl/vhla_synth/tools/pcmimages.py build/boot
 S2_W   = build/hdl/stage2
-S2_PCM = build/boot/s2_pcma.bin build/boot/s2_pcmb.bin build/boot/s2_pcma8k.bin build/boot/s2_pcmb8k.bin
-$(S2_PCM): hdl/stage2/tools/s2images.py $(LA_PCM)
-	python3 hdl/stage2/tools/s2images.py build/boot
 # the simulation's flash data image: the stock mask ROM, the monitor as the EPROM (stage 1b's, with the test pattern in
 # its unused 0000-1FFF), PCM A / B's first 8 KiB, settings 02H
 S2F_ARGS = --mrom $(IROM) --eprom build/boot/s1_eprom.bin --settings 2
-build/boot/flash_s2_sim.bin: build/boot/s1_eprom.bin $(S2_PCM) hdl/boot/tools/mkflash.py
+build/boot/flash_s2_sim.bin: build/boot/s1_eprom.bin $(S5_PCM) hdl/boot/tools/mkflash.py
 	python3 hdl/boot/tools/mkflash.py $@ $(S2F_ARGS) --pcma build/boot/s2_pcma8k.bin --pcmb build/boot/s2_pcmb8k.bin
 $(S2_W)/s2pre.bin: hdl/stage2/tools/s2pre.asm $(CPU)/model/tools/aslcheck.py build/dasm78k3
 	@mkdir -p $(S2_W)
@@ -984,29 +981,14 @@ $(S2_W)/s2pre.bin: hdl/stage2/tools/s2pre.asm $(CPU)/model/tools/aslcheck.py bui
 # counts, the capture's CRC32 and frame count, the buffer, the build identity, the /INT count) and its plant 2 (the
 # words one clock early: the buffer one frame late); plus the board tool's selftest
 NEED_check-hdl-stage2-unit = $(N_PCM)
-check-hdl-stage2-unit: need/check-hdl-stage2-unit $(LA_W)/tb.stamp build/la32sim $(S2_PCM) $(S2_W)/s2pre.bin \
+check-hdl-stage2-unit: need/check-hdl-stage2-unit $(LA_W)/tb.stamp build/la32sim $(S5_PCM) $(S2_W)/s2pre.bin \
                        build/d550emu build/remon/remon.bin
 	python3 hdl/stage2/tools/s2unit.py
 	python3 hdl/stage2/tools/s2unit.py --stale
 	python3 hdl/stage2/tools/board.py selftest > /dev/null
 	python3 hdl/stage2/tools/stage2test.py --preamble-check
 	python3 hdl/stage2/tools/s2precheck.py
-S2_ROMS = $(IROM) build/boot/s1_eprom.bin build/remon/remon.bin build/boot/s2_pcma.bin build/boot/s2_pcmb.bin
-S2_GEN  = python3 hdl/stage1/tools/gen_eprom.py build/remon/remon.bin $$d/gen/stage1_eprom_pkg.vhd && \
-  python3 hdl/boot/tools/gen_bootrom.py build/boot/boot.bin $$d/gen/boot_rom_pkg.vhd 4096 && \
-  python3 hdl/stage1/tools/mcp_stage1.py $$d/gen/mcp_stage1_gen.xdc
 .PHONY: check-hdl-stage2-unit
-# the sound cores as stage3_snd uses them (the cores and their memories; not the blocks' wrappers)
-S3_RV  = hdl/mb87126/rtl/mb87126_pkg.vhd hdl/mb87126/rtl/mb87126.vhd hdl/mb87126/rtl/mb87126_mem.vhd
-S3_CHO = hdl/mb87137/rtl/mb87137_pkg.vhd hdl/mb87137/rtl/mb87137.vhd hdl/mb87137/rtl/mb87137_lines.vhd
-S3_CHREF = hdl/stage3/tools/s3chain.cpp model/emu/mb87126_step.h model/emu/mb87126_step_table.h model/emu/mb87126_core.h \
-           model/emu/mb87137_rom.h model/tools/ramprog/mb87137_rom.txt
-S3_GEN  = $(S2_GEN)
-S3_PRE  = $(C3_PKG) $(LA_PKG) $(RV_PKG) $(CHO_PKG) \
-          build/remon/remon.bin build/boot/boot.bin
-S4_AU  = $(AU_W)/audio_out_coef_pkg.vhd hdl/audio_out/rtl/audio_out.vhd
-S4_GEN  = $(S3_GEN) && cp $(AU_W)/audio_out_coef_pkg.vhd $$d/gen/
-S4_PRE  = $(S3_PRE) $(AU_W)/audio_out_coef_pkg.vhd
 
 # ---- the full design's top level (hdl/vhla_synth/README.md): stage 4 with the D-550's own firmware as the program (the flash
 # data carries the EPROM v1.02 and a factory tone RAM), without stage 4's test block, the key matrix and the LEDs on
@@ -1020,7 +1002,19 @@ S4_PRE  = $(S3_PRE) $(AU_W)/audio_out_coef_pkg.vhd
 # the bitstream; flash-images the flash files; board-gate the board gate; board-song the
 # song with the hang's watch; board-play a listening test.
 S5_W   = build/hdl/vhla_synth
-S5_RTL = hdl/vhla_synth/rtl/vhla_synth_dbg.vhd hdl/vhla_synth/rtl/vhla_synth_core.vhd
+S5_RTL = $(foreach f,pkg mem pads clkgen snd audio dbg core top,hdl/vhla_synth/rtl/vhla_synth_$(f).vhd)
+# the sound cores and their memories as vhla_synth_snd uses them (not the blocks' wrappers), the audio output
+S5_RV  = hdl/mb87126/rtl/mb87126_pkg.vhd hdl/mb87126/rtl/mb87126.vhd hdl/mb87126/rtl/mb87126_mem.vhd
+S5_CHO = hdl/mb87137/rtl/mb87137_pkg.vhd hdl/mb87137/rtl/mb87137.vhd hdl/mb87137/rtl/mb87137_lines.vhd
+S5_AU  = $(AU_W)/audio_out_coef_pkg.vhd hdl/audio_out/rtl/audio_out.vhd
+# the generated packages and constraint, written into $$d/gen; the benches' and the build's prerequisites
+S5_GEN = python3 hdl/vhla_synth/tools/gen_eprom.py build/remon/remon.bin $$d/gen/eprom_init_pkg.vhd && \
+  python3 hdl/boot/tools/gen_bootrom.py build/boot/boot.bin $$d/gen/boot_rom_pkg.vhd 4096 && \
+  python3 hdl/vhla_synth/tools/mcp.py $$d/gen/mcp_gen.xdc && cp $(AU_W)/audio_out_coef_pkg.vhd $$d/gen/
+S5_PRE = $(C3_PKG) $(LA_PKG) $(RV_PKG) $(CHO_PKG) build/remon/remon.bin build/boot/boot.bin $(AU_W)/audio_out_coef_pkg.vhd
+# the chain reference's models
+S5_CHREF = model/emu/mb87126_step.h model/emu/mb87126_step_table.h model/emu/mb87126_core.h model/emu/mb87137_rom.h \
+           model/tools/ramprog/mb87137_rom.txt
 # the flash CPU in the full design (hdl/flash_cpu; its program fw/flash, the gcc RV32IC build, into fcpu_prog_pkg)
 FCPU_RTL = $(foreach f,fcpu_mem fcpu_dbus fcpu_neorv32 fcpu_spi fcpu_crc fcpu_chan fcpu_hr fcpu_io flash_cpu,hdl/flash_cpu/rtl/$(f).vhd)
 FCPU_NEO = $(wildcard hdl/ext/neorv32/rtl/core/neorv32_*.vhd)
@@ -1047,10 +1041,9 @@ build/boot/s5_tone.bin: build/d550emu hdl/vhla_synth/tools/s5tone.txt fw/cov/bul
 # (48 kHz with the half-sample offset: docs/system.md 7.5's default); the failure boots reuse stage 1's
 S5F_ARGS = --mrom $(IROM) --eprom $(FW_EPROM) --pcma build/boot/s2_pcma.bin --pcmb build/boot/s2_pcmb.bin \
            --tone build/boot/s5_tone.bin --settings 0
-build/boot/flash_s5.bin: build/boot/s5_tone.bin $(S2_PCM) hdl/boot/tools/mkflash.py
+build/boot/flash_s5.bin: build/boot/s5_tone.bin $(S5_PCM) hdl/boot/tools/mkflash.py
 	python3 hdl/boot/tools/mkflash.py $@ $(S5F_ARGS)
 	python3 hdl/boot/tools/mkflash.py --dump $@
-S5_PRE = $(S4_PRE)
 NEED_check-hdl-synth-quick = $(N_IROM) $(N_NEO)
 check-hdl-synth-quick: need/check-hdl-synth-quick $(S5_PRE) build/remon/remon.bin build/boot/boot.bin $(FCPU_BIN)
 	hdl/vhla_synth/tools/analyse.sh
@@ -1095,23 +1088,22 @@ check-hdl-synth-int-plants: need/check-hdl-synth-int-plants $(S5_W)/s5int.bin $(
 	python3 hdl/vhla_synth/tools/s5int.py --plant
 # the firmware bench (hdl/vhla_synth/README.md 7.2): ghdl-gcc; the firmware's first S5FW_US microseconds on vhla_synth_core
 S5FW_US ?= 330000
-build/s5chain: hdl/vhla_synth/tools/s5chain.cpp $(S3_CHREF)
+build/s5chain: hdl/vhla_synth/tools/s5chain.cpp $(S5_CHREF)
 	g++ -O2 -std=c++17 -Wall -Wno-unused -Imodel/emu -o $@ $<
 NEED_check-hdl-synth-fw = $(N_IROM) $(N_EMU) $(N_PCM) $(N_NEO)
-check-hdl-synth-fw: need/check-hdl-synth-fw $(S5_PRE) $(FCPU_BIN) $(S5_W)/s5simboot.bin build/d550emu build/la32sim build/s5chain $(S2_PCM)
+check-hdl-synth-fw: need/check-hdl-synth-fw $(S5_PRE) $(FCPU_BIN) $(S5_W)/s5simboot.bin build/d550emu build/la32sim build/s5chain $(S5_PCM)
 	hdl/vhla_synth/tools/build_fw.sh
 	python3 hdl/vhla_synth/tools/s5fw.py run --us $(S5FW_US) > $(S5_W)/fw.out 2>&1; rc=$$?; cat $(S5_W)/fw.out; test $$rc -eq 0
 # the bitstream: the build identity (tools/buildid.py over S5_ID_DEP, given to synthesis as BUILD_ID and kept in
 # $(S5_OUT)/build_id.txt: the board gate compares it with the running design's), romcheck5 (no Roland bytes in
 # any block RAM's INIT or the bit file; the EPROM v1.02 among the probed images)
-S5_ID_DEP = $(S5_RTL) hdl/vhla_synth/rtl/vhla_synth_top.vhd hdl/stage4/rtl/stage4_audio.vhd hdl/stage3/rtl/stage3_clkgen.vhd \
-  hdl/stage3/rtl/stage3_snd.vhd hdl/stage1/rtl/stage1_pkg.vhd hdl/stage1/rtl/stage1_mem.vhd hdl/stage1/rtl/stage1_pads.vhd \
-  $(BOOT_RTL) $(wildcard $(CPU)/hdl/upd78312/rtl/*.vhd) $(GA_RTL) $(HR_RTL) hdl/hyperram/rtl/hyperram_io.vhd \
-  $(LA_RTL) $(RV_PKG) $(S3_RV) $(CHO_PKG) $(S3_CHO) $(S4_AU) hdl/stage1/stage1.xdc \
-  $(VP_RTL) hdl/stage4/stage4.xdc hdl/vhla_synth/vhla_synth.xdc hdl/vhla_synth/build.tcl hdl/stage1/tools/mcp_stage1.py $(CPU)/hdl/upd78312/tools/mcpgen.py \
-  $(CPU)/hdl/upd78312/phases.txt hdl/hyperram/board/board.xdc fw/boot/boot.asm hdl/boot/tools/gen_bootrom.py \
-  $(FCPU_RTL) $(FCPU_NEO) $(FCPU_BIN) hdl/flash_cpu/syn/neorv32_rf.xdc hdl/flash_cpu/tools/bin2pkg.py
-S5_ROMS = $(S2_ROMS) $(FW_EPROM)
+S5_ID_DEP = $(S5_RTL) $(BOOT_RTL) $(wildcard $(CPU)/hdl/upd78312/rtl/*.vhd) $(GA_RTL) $(HR_RTL) \
+  hdl/hyperram/rtl/hyperram_io.vhd $(LA_RTL) $(RV_PKG) $(S5_RV) $(CHO_PKG) $(S5_CHO) $(S5_AU) $(VP_RTL) \
+  $(foreach f,base audio vhla_synth,hdl/vhla_synth/$(f).xdc) hdl/vhla_synth/build.tcl hdl/vhla_synth/tools/mcp.py \
+  $(CPU)/hdl/upd78312/tools/mcpgen.py $(CPU)/hdl/upd78312/phases.txt hdl/hyperram/board/board.xdc \
+  fw/boot/boot.asm hdl/boot/tools/gen_bootrom.py $(FCPU_RTL) $(FCPU_NEO) $(FCPU_BIN) hdl/flash_cpu/syn/neorv32_rf.xdc \
+  hdl/flash_cpu/tools/bin2pkg.py
+S5_ROMS = $(IROM) build/boot/s1_eprom.bin build/remon/remon.bin build/boot/s2_pcma.bin build/boot/s2_pcmb.bin $(FW_EPROM)
 # the build's reports: kept with the bitstream in $(S5_OUT) and copied to build/ (never committed; a document
 # quotes a figure with the build's identity); check-fcpu-rfcheck reads util_hier6.rpt there
 S5_REP = $(S5_W)/reports
@@ -1125,13 +1117,13 @@ NEED_bitfile = $(N_NEO) $(if $(BIT_ROMCHECK),$(BIT_IMAGES))
 have-vivado:
 	@command -v $(VIVADO) > /dev/null || { echo "bitfile: no Vivado at $(VIVADO): install AMD Vivado 2026.1 or name yours, make VIVADO=/path/to/bin/vivado"; exit 1; }
 .PHONY: have-vivado
-bitfile: need/bitfile have-vivado $(S5_PRE) $(FCPU_BIN) $(if $(BIT_ROMCHECK),build/boot/s1_eprom.bin $(S2_PCM))
+bitfile: need/bitfile have-vivado $(S5_PRE) $(FCPU_BIN) $(if $(BIT_ROMCHECK),build/boot/s1_eprom.bin $(S5_PCM))
 	@$(OUT_READY)
 	@if pgrep -x vivado > /dev/null; then echo "another vivado runs: wait"; false; fi
 	@df -h / | tail -1
 	mkdir -p $(S5_OUT); find $(S5_OUT) -mindepth 1 -maxdepth 1 ! -name 'flash_*' ! -name 'plants' ! -name 'cut' ! -name '*.dbg' \
 	  ! -name '*.midi' ! -name '*_run.out' -exec rm -rf {} +
-	d=$(S5_OUT); mkdir -p $$d/gen && $(S4_GEN)
+	d=$(S5_OUT); mkdir -p $$d/gen && $(S5_GEN)
 	python3 hdl/flash_cpu/tools/bin2pkg.py $(FCPU_BIN) $(S5_OUT)/gen/fcpu_prog_pkg.vhd
 	id=$$(python3 hdl/vhla_synth/tools/buildid.py "" $(S5_ID_DEP)); echo "vhla_synth: build id $$id"; echo $$id > $(S5_OUT)/build_id.txt; \
 	cd $(S5_OUT) && TMPDIR=$(VIVADO_TMP) $(VIVADO) -mode batch -nojournal -nolog -source $(CURDIR)/hdl/vhla_synth/build.tcl \
@@ -1213,7 +1205,7 @@ $(GATE_TONE): build/d550emu hdl/vhla_synth/tools/s5tone.txt fw/cov/bulkload1.key
 GATE_TONE_OK = $(if $(GATE_OTHER),@cmp $(GATE_TONE) build/boot/s5_tone.bin || { echo "board-gate: the tone RAM \
   image $(GATE_EPROM) makes is not the flash data's (build/boot/s5_tone.bin, made with $(FW_EPROM)): the reference \
   would not start from what the board holds; nothing judged"; exit 1; })
-S5_HOST = build/d550emu build/la32sim build/s5chain build/boot/s5_tone.bin $(S2_PCM) build/boot/flash_s1.bin \
+S5_HOST = build/d550emu build/la32sim build/s5chain build/boot/s5_tone.bin $(S5_PCM) build/boot/flash_s1.bin \
           $(foreach f,blank magic crc noeprom,build/boot/flash_s1_$(f).bin) $(GATE_EPROM) $(if $(GATE_OTHER),$(GATE_TONE))
 DBG_PORT ?= /dev/ttyUSB1
 NEED_board-gate = $(N_SYX) $(N_EMU) $(N_IROM) $(N_PCM)

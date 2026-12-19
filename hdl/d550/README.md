@@ -72,7 +72,7 @@ too), cleared at the edge at which `hy_valid` = 1 loads the byte into `hyd`; no 
    S while `bus_rd` is high: the last load is that S), whatever the target does in the half state behind it (the gate
    array's report flags and the key register change at any clock); the multiplexer behind it selects by `sel_q`
    (latched with the first `bus_rd` clock), the HyperRAM's byte from `hyd`. `ga_smp` marks a load with the gate array's
-   byte (below). The constraint's held input is `din_q` (8 / 7 clocks to the core's set: `hdl/stage1/tools/mcp_stage1.py`).
+   byte (below). The constraint's held input is `din_q` (8 / 7 clocks to the core's set: `hdl/vhla_synth/tools/mcp.py`).
 3. **The HyperRAM read has no fixed deadline**: its byte must be in `hyd` at an edge V with V
    <= D − 1, D the S that starts the last state; `bus_wait` holds the cycle one state (two phases) at a time until it
    is. From the request: **305 / 478 / 641 / 804 ns** for 0 / 1 / 2 / 3 waits at fXX / 2, m = 0 (the fewest clocks;

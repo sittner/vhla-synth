@@ -69,14 +69,14 @@ touch, which block serves it in stage 1, and what is tied off to which value and
 | P2.1 INTE0 | 1 | the LA32's /INT; no LA32: its idle level (no edge) |
 | P2.2 INTE1 | `d550_ga`'s `int2_n` | 3.2: IC28's INT2; through the external interrupts' sampler and edge detector into EXIF1 (INTM = 00H: the falling edge), and as P2.2's level |
 | P2.3 INTE2 | 1 | tied high (3.2) |
-| P2.4 TxD, P2.5 RxD | J2-2 (C10), J2-1 (E11) through `stage1_pads` | MIDI OUT / IN; RxD through two flip-flops |
+| P2.4 TxD, P2.5 RxD | J2-2 (C10), J2-1 (E11) through `vhla_synth_pads` | MIDI OUT / IN; RxD through two flip-flops |
 | P2.6 /SCK | its own driver, else 1 | pull-up |
 | P2.7 /CTS | 0 | at ground (3.2) |
 | P3.0-P3.3 | 0 | at ground (3.2): the count unit's CI0, CTRL0, CI1, CTRL1 idle |
 | P3.4-P3.7 | the latch where driven, else 1 | P3.6 is IC16d's constant high (3.2); P3.6 / P3.7 are CLR0 / CLR1 (idle high); TO0 / TO1 leave only through P3.6 / P3.7's control mode, which the monitor does not select: no pin |
 | AN0-AN3 | AN1 = AN2 = 99H, AN0 = AN3 = 00H, every busy '0' (`S1_AN0` - `S1_AN3`, `S1_BUSY`; the D-550's values, `docs/system.md` 3.4) | the A/D converter (`vhdl78312/hdl/upd78312/README.md` 17). The monitor does not use it |
 | the open group `x_*` of `upd78312_chip` (the PWM unit) | `x_rd` = FFFFH, `x_flag` = 0, `x_pwm` = 00 | `vhdl78312/hdl/upd78312/README.md` 11 |
-| synchronisers | RxD only (`stage1_pads`) | every other pin level is a constant or a register on `clk` (`int2_n` is `d550_ga`'s): nothing else crosses a clock domain in stage 1 |
+| synchronisers | RxD only (`vhla_synth_pads`) | every other pin level is a constant or a register on `clk` (`int2_n` is `d550_ga`'s): nothing else crosses a clock domain in stage 1 |
 | `boot` | `hdl/boot`'s register | 1 from the configuration to done |
 | the configuration flash | S# C11, DQ0 B11, DQ1 B12, C through STARTUPE2 | `hdl/boot/README.md` 2 |
 | `bus_wait` | `d550_bus`'s `wt_q` | 7.6 |
@@ -103,7 +103,7 @@ touch, which block serves it in stage 1, and what is tied off to which value and
 stage1_top           pins; IBUF, MMCM 1, BUFG, MMCM 2, 3 BUFG (the cascade of hdl/hyperram/board); hyperram_io (u_io);
                      LED D14 heartbeat, LED C14 ok
   stage1_clkgen      rst, xtal_ce, step_ce (docs/system.md 7.2's clkgen; no vendor primitive)
-  stage1_pads        RxD's two flip-flops (7.2's pads)
+  vhla_synth_pads        RxD's two flip-flops (7.2's pads)
   u_su               STARTUPE2: the boot block's SCK to CCLK (hdl/boot/README.md 2)
   stage1_core        7.2's d550_core as far as stage 1 goes (no vendor primitive; the joined bench's unit)
     u_cpu            upd78312_chip (vhdl78312/hdl/upd78312: the core, serial, ports, the timer side), MROM_INIT false: the mask
@@ -117,11 +117,12 @@ stage1_top           pins; IBUF, MMCM 1, BUFG, MMCM 2, 3 BUFG (the cascade of hd
     (process)        the frame stand-in: the reverb core's 7-bit step counter on step_ce, frame_sync in step 7F
 ```
 
-Files: `rtl/stage1_top.vhd`, `rtl/stage1_core.vhd`, `rtl/stage1_clkgen.vhd`, `rtl/stage1_pads.vhd`,
-`rtl/stage1_mem.vhd`, `rtl/stage1_test.vhd`, `rtl/stage1_pkg.vhd` (the bench's view `dbg`); `stage1.xdc`, `build.tcl`;
-`tb/tb_stage1.vhd`, `tb/tb_trel.vhd`; `tools/` (`build_sim.sh`, `gen_eprom.py`, `s1images.py`, `mcp_stage1.py`,
-`stage1test.py`, `s1hyper.asm`, `trelcheck.py`, `board.py`). The implementation's reports stay in the Makefile's output
-folder `S1_OUT` (none committed).
+Files: `rtl/stage1_top.vhd`, `rtl/stage1_core.vhd`, `rtl/stage1_clkgen.vhd`, `rtl/stage1_test.vhd`; `build.tcl`;
+`tb/tb_stage1.vhd`, `tb/tb_trel.vhd`; `tools/` (`build_sim.sh`, `s1images.py`, `stage1test.py`, `s1hyper.asm`,
+`trelcheck.py`, `board.py`). By reference from the full design (`hdl/vhla_synth`): `rtl/vhla_synth_pads.vhd`,
+`rtl/vhla_synth_mem.vhd`, `rtl/vhla_synth_pkg.vhd` (the bench's view `dbg`), `base.xdc`, `tools/gen_eprom.py`,
+`tools/mcp.py`, `tools/boardflash.py`. The implementation's reports stay in the Makefile's output folder `S1_OUT` (none
+committed).
 
 The full top level adds the sound blocks beside `u_d550` (their ports on `d550_wrap`'s `la32_*`, `cho_*`, `rv_*` are
 there and open now), replaces the frame stand-in by the reverb core's `frame_sync`, `u_test` by the LA32 on the PCM
@@ -178,7 +179,7 @@ loaded: the host test writes before it reads.
 | Signal | Port | Ball | Note |
 |---|---|---|---|
 | 100 MHz oscillator | `clk_100m` | L5 | |
-| MIDI IN (RxD) | `uart_rxd` | E11 (J2-1) | pull-up on, two flip-flops (`stage1_pads`) |
+| MIDI IN (RxD) | `uart_rxd` | E11 (J2-1) | pull-up on, two flip-flops (`vhla_synth_pads`) |
 | MIDI OUT (TxD) | `uart_txd` | C10 (J2-2) | the serial unit's pin register (idle high) |
 | LCD RS, E | `lcd_rs`, `lcd_e` | A2, C4 (J1-1, J1-2) | `d550_ga`'s registers |
 | LCD DB0-DB7 | `lcd_db[0..7]` | D4, A3, B2, C1, D2, F1, F3, F4 | |
@@ -188,7 +189,7 @@ loaded: the host test writes before it reads.
 | HyperRAM | `hr_*` | N1, P2, P3, P4, P11, P12, N4, P10, P5, N10, N11, P13 | as `hdl/hyperram/board/board.xdc` |
 
 The pins and their properties are `hdl/hyperram/board/board.xdc` (read unchanged: the port names are kept) and
-`stage1.xdc` (the LCD pins). Unused pins: no pull (`BITSTREAM.CONFIG.UNUSEDPIN Pullnone`).
+`base.xdc` (the LCD pins). Unused pins: no pull (`BITSTREAM.CONFIG.UNUSEDPIN Pullnone`).
 The board LEDs show stage 1's state instead of P0.0-P0.2: those LEDs have no pins yet, and the monitor never lights
 them.
 
@@ -227,12 +228,12 @@ Checks: no level-2 line; level 3: `docs/checks.md`.
 
 ### 7.1 The bench (`tb/tb_stage1.vhd`)
 
-`stage1_clkgen` + `stage1_pads` + `stage1_core` (everything of `stage1_top` but the vendor primitives) on
+`stage1_clkgen` + `vhla_synth_pads` + `stage1_core` (everything of `stage1_top` but the vendor primitives) on
 `hdl/hyperram/tb/hyperram_pins` (the I/O layer's behavioural stand-in) and `hdl/hyperram/tb/hyperram_dev` (the device
 model from the data sheet: tCKD 1-7 ns per transaction, the narrowest valid window TX_PRE = 1.58 ns, a row stall of 2
 clocks, every protocol check armed), at the real clock (10.172 527 ns) and the real crystal enable; the configuration
 flash's model (`hdl/boot/tb/n25q_model`, its protocol checks armed) with the flash image `build/boot/flash_s1.bin`
-behind the STARTUPE2 stand-in (`hdl/boot/tb/startupe2_cclk`): the boot loads the unmodified monitor (`hdl/boot`). **Back end: `ghdl-gcc` (-O2)**: the bench reads the core through a debug record (`stage1_pkg`), not
+behind the STARTUPE2 stand-in (`hdl/boot/tb/startupe2_cclk`): the boot loads the unmodified monitor (`hdl/boot`). **Back end: `ghdl-gcc` (-O2)**: the bench reads the core through a debug record (`vhla_synth_pkg`), not
 through VHDL-2008 external names, so the compiled simulator runs it (the core's own benches need mcode for their
 external names: `vhdl78312/hdl/upd78312/README.md` workaround 11). The phase monitor of the core's gates is not in this bench
 (it needs external names); the core's gates run it.
@@ -314,17 +315,17 @@ reply" alone is never the evidence.
 
 - `hdl/hyperram/board/board.xdc`, read unchanged (the oscillator, the UART pins = MIDI, the LEDs, the HyperRAM's balls,
   its output timing ±1.0 ns around CK's edges, CS#, the inputs on a virtual clock asynchronous to the design, the
-  clock groups; `Pullnone` on unused pins); `stage1.xdc`: the LCD pins (false path:
+  clock groups; `Pullnone` on unused pins); `base.xdc`: the LCD pins (false path:
   microseconds against 10 ns). `build.tcl` takes over the board design's `CLOCK_DEDICATED_ROUTE FALSE` on the
   oscillator's net, its HyperBus output report and its input-skew measurement with the 0.40 ns bound unchanged.
-- **The core's one constraint**: `tools/mcp_stage1.py` imports `vhdl78312/hdl/upd78312/tools/mcpgen.py` unchanged and writes its
+- **The core's one constraint**: `hdl/vhla_synth/tools/mcp.py` imports `vhdl78312/hdl/upd78312/tools/mcpgen.py` unchanged and writes its
   `--top mcu` set (the core, the serial interface, the ports: 148 registers of `phases.txt` at H or S, 854 cells) for
   this design's instance path `u_core/u_cpu`; 8 / 7 clocks between them. The shortest enable gap is 8 clocks (section 3).
 - **The held input `din_q`** is `d550_bus`'s (`hdl/d550/README.md` 1.2 item 2; stage 1a had it in `stage1_core`): it
   loads at every S while `bus_rd` is high, and the constraint gives it the chip synthesis' r_d rule (8 / 7 to the set,
-  `tools/mcp_stage1.py`). Without it a first build of stage 1a failed by 6.2 ns on 367 endpoints (the EPROM's block RAM
+  `hdl/vhla_synth/tools/mcp.py`). Without it a first build of stage 1a failed by 6.2 ns on 367 endpoints (the EPROM's block RAM
   through `bus_din` into the instruction latch's enable).
-- **The flash's pins and STARTUPE2's clock**: `stage1.xdc`, `hdl/boot/README.md` 2 (each leg bounded by a maximum
+- **The flash's pins and STARTUPE2's clock**: `base.xdc`, `hdl/boot/README.md` 2 (each leg bounded by a maximum
   delay; the pad-to-CCLK delay has no timing arc).
 - The three clocks of MMCM 2 are timed against each other (one MMCM), the oscillator's and the HyperRAM inputs' clock
   groups are board.xdc's.
@@ -337,7 +338,7 @@ reply" alone is never the evidence.
 **+2.481 ns**, hold +0.073 ns; clk → clk270 +2.943 / +2.069 ns; the core's multicycle set +48.391 ns (1 279 cells: the
 chip's set, the timer side's units included). HyperBus outputs beyond tIS / tIH: +0.351 / +0.410 ns; the inputs'
 sampling skew 0.024 ns (bound 0.40). **The flash's legs** (the maximum delays of
-`stage1.xdc`, `hdl/boot/README.md` 2): the SCK register to USRCCLKO 1.810 ns of 6 (+4.190); DQ0 to its pad 6.196 of 10
+`base.xdc`, `hdl/boot/README.md` 2): the SCK register to USRCCLKO 1.810 ns of 6 (+4.190); DQ0 to its pad 6.196 of 10
 (+3.804); S# 5.817 of 10 (+4.183); DQ1 from its pad 3.956 of 8 (+4.073). Bitstream `stage1_top.bit` in `S1_OUT`
 (1.24 MB, outside git); stage 1a's and stage 1b's beside it as `stage1_top_1a.bit`, `stage1_top_1b.bit`.
 
@@ -348,7 +349,7 @@ wait's second path `wt_q` → the core's `cs`: +7.036 ns.
 **`boot_q` into the core's /EA**: a first build failed by 1.99 ns on the path from the boot block's `boot_q` through
 `d550_bus`'s /EA into the core (18 levels to the sequencer's ROMs): a single-cycle register into the core's
 multicycle set. It is the chip synthesis' EA strap (`r_e`, held): it changes once, at done, with the core in /RESET
-behind it; `tools/mcp_stage1.py` gives it that rule (8 / 7).
+behind it; `hdl/vhla_synth/tools/mcp.py` gives it that rule (8 / 7).
 
 **check_timing**: no_clock 0, constant_clock 0, pulse_width_clock 0,
 **unconstrained_internal_endpoints 0**, multiple_clock 0, generated_clocks 0, loops 0, latch_loops 0. Not zero, each by
@@ -416,7 +417,7 @@ run, `--soak N` more runs with random modes.
 |---|---|---|---|
 | (a) CA → `bus_a` → `d550_bus`'s decode → `wt_q` (and `hq` / `ha`) timed and met in the joined design | 8.2 (a), 7.8; `vhdl78312/hdl/upd78312/README.md` 6; `hdl/d550/README.md` 6 | **done** | setup +2.812 ns, hold +0.316 ns (section 8.2) |
 | (b) the core and `d550_bus` simulated joined at the D-550's real phase lengths | 8.2 (b); both READMEs | **done for what the monitor makes**: fetches and data reads from the EPROM block RAM (2000-7FFF and the bank window), the work RAM, writes, the gate array's ports (LCD buffer, F87F, F9BF, F800-F804), the card's status byte, HyperRAM reads with 0-2 waits and buffered writes in three windows, /EA switched at run time, the bank bits — at 8.192 clocks per crystal period with the real crystal enable | the joined bench, 7.2. **Handed on**: `hdl/d550`'s gate 1 at the real lengths (its five firmware coverage runs against the emulator's board log: the key matrix, the chorus and LA32 addresses, 36 million accesses) belongs to 8.2's lockstep of the full top level: it needs the firmware, which stage 1 does not run |
-| the pins' synchronisers (RxD and the board's other inputs: two flip-flops) | `vhdl78312/hdl/upd78312/README.md` 6, 11 | **done** for RxD (`stage1_pads`); the timer side's pins (INTE0 - 2, CI / CTRL / CLR) are constants or `d550_ga`'s register on `clk` in stage 1: none owed; the key returns and the LA32's /INT have no pins yet: handed on | |
+| the pins' synchronisers (RxD and the board's other inputs: two flip-flops) | `vhdl78312/hdl/upd78312/README.md` 6, 11 | **done** for RxD (`vhla_synth_pads`); the timer side's pins (INTE0 - 2, CI / CTRL / CLR) are constants or `d550_ga`'s register on `clk` in stage 1: none owed; the key returns and the LA32's /INT have no pins yet: handed on | |
 | `T_REL` against the CPU's INTE edge detector | 9.5 workaround 3; `hdl/d550/README.md` 1.2 item 6 | **done** | `tb/tb_trel.vhd` (judged by `tools/trelcheck.py`): INTE1 held low, released for W crystal periods at every phase of the state, then low again; the edge detector (`upd78312_extint`: two samples at H, the level filter at S) makes a new EXIF1 for every offset from **W = 16 at fXX / 8 and W = 4 at fXX / 2** (two states); `T_REL` = 24 leaves **8 crystal periods (0.67 µs) of margin**, kept (not lowered to 16). In the joined design every INT2 fall of the monitor's run reaches P2.2 and sets EXIF1 (section 7.2) |
 | the 74HC165's pad and board delays from the top level's I/O report | `hdl/d550/README.md` workaround 6 | **handed on** | no key pins in stage 1 |
 | the CPU's /RESET for `N_RST` crystal cycles at boot's end | 7.1 step 3 | **done** (stage 1b) | N_RST = 16 crystal cycles behind the done pulse's frame (section 3) |
@@ -439,7 +440,7 @@ run, `--soak N` more runs with random modes.
    tables are at CF00-CFBF (`remon.asm` RAMVEC, RAMCT); and the LCD shows "D-550 remote monitor v2" (line 93) where
    the image says v3.
 7. **`vhdl78312/hdl/upd78312/tools/mcpgen.py`** has its instance prefixes fixed to `dut/`; stage 1 uses it by import with its own
-   prefix (`tools/mcp_stage1.py`), no change to the tool. A `--prefix` option would serve the full top level.
+   prefix (`hdl/vhla_synth/tools/mcp.py`), no change to the tool. A `--prefix` option would serve the full top level.
 8. **6.0.2's EPROM row (28 RAMB18)** holds for the firmware's image; the monitor's takes 24 (constant bits trimmed),
    and a 56 KiB array indexed as one 16-bit address takes 32 (section 8.2).
 9. **7.8's three-wait case does not occur with the writer idle**: the joined design measured 0, 1, 2 (simulation and

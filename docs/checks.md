@@ -161,8 +161,8 @@ The plants (rule 3), each its own target in no aggregate, run once when its chec
 
 - **Stages 2 to 4** (superseded by stage 5, now `hdl/vhla_synth`): every target, top level, chain bench and
   their tools are deleted (`stage2-sim`, `check-hdl-stage2`, `check-hdl-stage3-quick` / `-chain`,
-  `check-hdl-stage4-quick` / `-chain`, `stage3-logs` no longer exist). What the full design uses from the three folders
-  (`stage3_clkgen`, `stage3_snd`, `stage4_audio`, the PCM images) is tested by its gates; `check-hdl-stage2-unit`
+  `check-hdl-stage4-quick` / `-chain`, `stage3-logs` no longer exist). What the full design uses of them
+  (`vhla_synth_clkgen`, `vhla_synth_snd`, `vhla_synth_audio`, the PCM images) is in its folder and tested by its gates; `check-hdl-stage2-unit`
   stays live.
 - **Multi-hour runs with no catch**: `check-hdl-la32-gate2` (3 h), `check-hdl-audio-gate2-music` (5.4 h),
   `check-hdl-cpu-gates-xp4`, `check-emu-int-song` (the board song covers it), `check-fw-shift`, `check-machine` (a

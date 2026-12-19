@@ -1,8 +1,8 @@
 -- Copyright (C) 2026 Sascha Ittner
 -- SPDX-License-Identifier: GPL-3.0-or-later
--- The first-stage top level's two block RAMs (docs/system.md 7.2 `mem_eprom`, `mem_work`; hdl/stage1/README.md 4):
+-- The core's two block RAMs (docs/system.md 7.2 `mem_eprom`, `mem_work`; shared with hdl/stage1):
 --   mem_eprom  the EPROM's 2000-FFFF, 56 KiB: all zero at configuration (EP_INIT = false: the flash CPU loads it,
---              docs/system.md 7.4.2) or the package stage1_eprom_pkg (EP_INIT = true), which tools/gen_eprom.py writes
+--              docs/system.md 7.4.2) or the package eprom_init_pkg (EP_INIT = true), which tools/gen_eprom.py writes
 --              into build/ from build/remon/remon.bin. Two ports (7.2's "second port"): port A the CPU's, read only, at
 --              d550_bus's eprom_a (a register: valid from the clock behind the cycle's first bus_rd clock), registered
 --              read (the byte from the clock behind that); port B the flash CPU's (fw/flash/hw.h EPROM_BASE: byte
@@ -13,7 +13,7 @@
 library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
-use work.stage1_eprom_pkg.all;
+use work.eprom_init_pkg.all;
 
 entity mem_eprom is
   generic (EP_INIT : boolean := false);

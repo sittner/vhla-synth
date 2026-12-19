@@ -7,16 +7,15 @@ This file describes the current state.
 Stage 2 was stage 1 with the LA32 (`hdl/la32`) joined, the PCM ROMs loaded from the flash and a test block that let the
 host judge the LA32's output words against the scheduled reference. **Retired**: the full design
 (`hdl/vhla_synth`) is the design. Stage 2's top level, core, build, joined simulation, board gate and their tools are
-deleted; what stays here is what the full design shares by reference.
+deleted; what stays here is its test block with the unit check, which no design uses any more. The PCM images for the flash
+are the full design's (`hdl/vhla_synth/PARTS.md` 9).
 
-Checks: no level-2 line; level 3: `docs/checks.md` (`check-hdl-stage2-unit`). The PCM images are tested by the full design's
-gates (level-2 line `synth`).
+Checks: no level-2 line; level 3: `docs/checks.md` (`check-hdl-stage2-unit`).
 
 ## 1. The units and who uses them
 
 | Unit | What it is | Used by |
 |---|---|---|
-| `tools/s2images.py` | the PCM images for the flash (4.2) | the Makefile's `S2_PCM`: the full design's flash data (`build/boot/flash_s5.bin`), `check-hdl-synth-fw`, `check-hdl-stage2-unit` |
 | `rtl/stage2_test.vhd` | the stage-2 test block: the LA32's `ce` and reset, the output capture, the PCM watch (6) | `tb/tb_s2test.vhd` only (no top level places it any more) |
 | `tb/tb_s2test.vhd`, `tools/s2unit.py` | the unit bench of `stage2_test` and its judge (7.4) | `check-hdl-stage2-unit` |
 | `tools/s2pre.asm` | the LA32 preamble, a routine for the monitor `fw/remon` (6.2) | `build/hdl/stage2/s2pre.bin`, read by `stage2test.py` and `s2precheck.py` |
@@ -26,19 +25,6 @@ gates (level-2 line `synth`).
 
 The LA32 takes a CPU write in any clock, with no wait and no busy bit (`hdl/la32/README.md` 1.3): the preamble and the
 stepped mode below rely on it.
-
-## 4. Memory
-
-### 4.2 The PCM images (`tools/s2images.py`)
-
-The PCM ROMs (inputs outside the repository, `D50-PCM-ROM-A-IC30.bin` and `D50-PCM-ROM-B-IC29.bin`) are each a 512 KiB dump of a
-256 KiB chip read twice (`docs/pcm_rom.md`). `s2images.py OUTDIR` checks that the two halves are equal (it stops
-otherwise) and writes the chips: `s2_pcma.bin`, `s2_pcmb.bin` (256 KiB each; CRC32 1461c0fb and e50599bf) and their
-first 8 KiB, `s2_pcma8k.bin`, `s2_pcmb8k.bin`. The boot loads PCM A to HyperRAM 040000H and PCM B to 080000H
-(`docs/system.md` 6.2: the LA32's byte address unchanged).
-
-**No Roland bytes in the bitstream**: the PCM ROMs, like the mask ROM and the EPROM image, are flash data only; stage
-5's romcheck probes them (`hdl/vhla_synth/README.md` 8.3).
 
 ## 6. The test block (`rtl/stage2_test.vhd`)
 

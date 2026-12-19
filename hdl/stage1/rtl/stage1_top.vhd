@@ -7,7 +7,7 @@
 --   cascade of hdl/hyperram/board/hyperram_board.vhd taken over unchanged, with its port names, so that its constraint
 --   file board.xdc applies as it is)
 --   hyperram_io (ODDR, IOBUF, ISERDESE2) as u_io (the instance name board.xdc's I/O constraints name)
---   stage1_clkgen (rst behind MMCM 2's lock, xtal_ce, step_ce), stage1_pads (RxD's two flip-flops), stage1_core
+--   stage1_clkgen (rst behind MMCM 2's lock, xtal_ce, step_ce), vhla_synth_pads (RxD's two flip-flops), stage1_core
 --   STARTUPE2: the boot block's SPI clock to the configuration flash's CCLK (A8) through USRCCLKO (hdl/boot/README.md 2);
 --   the flash's S#, DQ0, DQ1 on C11, B11, B12 (ordinary I/O after the configuration)
 --   LED D14 (led1, red), C14 (led2, green): in boot mode the boot ROM's (FC06 bits 0, 1: hdl/boot/README.md 5); after it
@@ -20,7 +20,7 @@ use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 library unisim;
 use unisim.vcomponents.all;
-use work.stage1_pkg.all;
+use work.vhla_synth_pkg.all;
 
 entity stage1_top is
   generic (
@@ -59,7 +59,7 @@ architecture rtl of stage1_top is
   signal s_dq : std_logic_vector(47 downto 0);
   signal hb : unsigned(25 downto 0) := (others => '0');
   signal hbq, okq : std_logic := '0';
-  signal dbg : stage1_dbg_t;
+  signal dbg : core_dbg_t;
 begin
   ib : IBUF port map (I => clk_100m, O => c100);
 
@@ -89,7 +89,7 @@ begin
     port map (clk => clk, locked => m2_lock, restart => done, rst => rst, rst_cfg => rst_cfg, xtal_ce => xtal_ce,
               step_ce => step_ce);
 
-  u_pads : entity work.stage1_pads port map (clk => clk, rxd_pin => uart_rxd, rxd => rxd);
+  u_pads : entity work.vhla_synth_pads port map (clk => clk, rxd_pin => uart_rxd, rxd => rxd);
 
   u_core : entity work.stage1_core
     generic map (MROM_INIT => MROM_INIT, EP_INIT => EP_INIT, FAULT => FAULT)

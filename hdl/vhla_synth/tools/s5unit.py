@@ -143,7 +143,7 @@ def model_blk(k):
 
 
 def model_i2s(tmax):
-    """the slots tb_s5dbg's I2S stream gives the decoder (stage4_test's rule) up to clock tmax (t from rst's end)"""
+    """the slots tb_s5dbg's I2S stream gives the decoder (PARTS.md 5) up to clock tmax (t from rst's end)"""
     slots, sr, started, lr_at = [], 0, False, 0
     for t in range(4, tmax, 8):                         # the BCK rises
         b = (t // 8) % 32

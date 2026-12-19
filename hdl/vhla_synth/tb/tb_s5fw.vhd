@@ -1,7 +1,7 @@
 -- Copyright (C) 2026 Sascha Ittner
 -- SPDX-License-Identifier: GPL-3.0-or-later
 -- tb_s5fw: the full design running the D-550's firmware from its reset (hdl/vhla_synth/README.md 7.2; driven and
--- judged by hdl/vhla_synth/tools/s5fw.py). stage3_clkgen + stage1_pads + vhla_synth_core (everything vhla_synth_top holds but the
+-- judged by hdl/vhla_synth/tools/s5fw.py). vhla_synth_clkgen + vhla_synth_pads + vhla_synth_core (everything vhla_synth_top holds but the
 -- vendor primitives) at the real clock and crystal enable, on the HyperRAM I/O layer's stand-in and the device model
 -- (hdl/hyperram/tb, protocol checks armed); the mask ROM and the EPROM image in their block RAMs from the start (the
 -- core's simulation generics MROM_INIT / EP_INIT: build_fw.sh generates the packages from the image files), the tone
@@ -13,7 +13,7 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 use std.textio.all;
-use work.stage1_pkg.all;
+use work.vhla_synth_pkg.all;
 use work.hyperram_dev_mem.all;
 use work.upd78312_maskrom_pkg.all;                -- the mask ROM image (build_fw.sh generates it; never committed)
 
@@ -46,16 +46,16 @@ architecture sim of tb_s5fw is
   signal s_dq : std_logic_vector(47 downto 0);
   signal pin_ck, pin_cs_n, pin_rst_n, pin_rwds : std_logic;
   signal pin_dq : std_logic_vector(7 downto 0);
-  signal dbg : stage1_dbg_t;
+  signal dbg : core_dbg_t;
   signal loaded : boolean := false;
 begin
   clk <= not clk after TCLK / 2 when not fin;
   locked <= '1' after 200 ns;
 
-  u_cg : entity work.stage3_clkgen
+  u_cg : entity work.vhla_synth_clkgen
     port map (clk => clk, locked => locked, restart => done_p, rst => rst, rst_snd => rst_snd, rst_cfg => rst_cfg,
               xtal_ce => xtal_ce, step_ce => step_ce);
-  u_pads : entity work.stage1_pads port map (clk => clk, rxd_pin => '1', rxd => rxd);
+  u_pads : entity work.vhla_synth_pads port map (clk => clk, rxd_pin => '1', rxd => rxd);
   u_core : entity work.vhla_synth_core
     generic map (MROM_INIT => true, MROM_IMG => MASKROM_IMG, EP_INIT => true, BUILD_ID => x"5F5F5F5F", FCPU => false)   -- no flash here: the block out (README 7.2)
     port map (clk => clk, rst => rst, rst_snd => rst_snd, rst_cfg => rst_cfg, xtal_ce => xtal_ce, step_ce => step_ce,

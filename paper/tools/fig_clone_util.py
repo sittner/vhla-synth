@@ -22,7 +22,7 @@ vhla_synth_top/u_core (depth 2) and the three sound cores under u_core/u_snd (de
   EPROM 14, the work RAM 2 and the boot ROM 1 (4 KiB, two RAMB18 halves) = CORE_RAMS (hdl/vhla_synth/README.md 4.1 and the
   block table of 8.2, whose row "boot, mem_eprom, mem_work" read 16 / 1 before the boot ROM grew to 4 KiB;
   docs/system.md 6.0.2). Their logic is counted in "glue".
-- stage3_snd places the reverb's working memory and the chorus's delay lines itself (hdl/vhla_synth/README.md 2): its own
+- vhla_synth_snd places the reverb's working memory and the chorus's delay lines itself (hdl/vhla_synth/README.md 2): its own
   14 RAMB36 are the reverb's 12 and the chorus's 2 (the block table of hdl/vhla_synth/README.md 8.2) = SND_SPLIT.
 "glue" is the rest of the total: the top level's own logic and u_core's own (the boot block, the memories' muxes).
 The script fails loudly when the hierarchy is not the one expected (a child of vhla_synth_top, u_core or u_snd missing or
@@ -33,7 +33,7 @@ Public inputs only (a synthesis report of our own design).
 import re
 import sys
 
-SND_SPLIT = {'reverb + memory': 12, 'chorus + lines': 2}      # stage3_snd's own RAMB36 (hdl/vhla_synth/README.md 8.2)
+SND_SPLIT = {'reverb + memory': 12, 'chorus + lines': 2}      # vhla_synth_snd's own RAMB36 (hdl/vhla_synth/README.md 8.2)
 CORE_RAMS = 14 + 2 + 1                                        # u_core's own RAMB36: EPROM 14, work RAM 2, boot ROM 1
 CORE_KIDS = {'u_vol', 'g_fcpu.u_fcpu', 'u_au', 'u_cpu', 'u_d550', 'u_dbg', 'u_hr', 'u_snd'}
 SND_KIDS = {'u_ch', 'u_la', 'u_rv'}
@@ -93,7 +93,7 @@ def main():
     snd36 = t[snd][2] - sum(s(k)[2] for k in SND_KIDS)
     snd18 = t[snd][3] - sum(s(k)[3] for k in SND_KIDS)
     if (snd36, snd18) != (sum(SND_SPLIT.values()), 0):
-        sys.exit(f'fig_clone_util: stage3_snd holds {snd36} RAMB36 / {snd18} RAMB18 itself, the split names '
+        sys.exit(f'fig_clone_util: vhla_synth_snd holds {snd36} RAMB36 / {snd18} RAMB18 itself, the split names '
                  f'{sum(SND_SPLIT.values())} / 0')
     core36 = t[core][2] - sum(r(k)[2] for k in CORE_KIDS)
     core18 = t[core][3] - sum(r(k)[3] for k in CORE_KIDS)
