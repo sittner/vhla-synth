@@ -15,7 +15,7 @@ Inputs:
 - instrument: penv_1.wav, penv2_1.wav of the capture set 2026-11-27/fwbench (the bench round, stock EPROM v1.02);
 - emulator: DIR/penv_emu.wav, penv2_emu.wav (default build/paper-firmware). A missing one is made with the bench
   tool's `emu SCRIPT --audio` (build/d550emu in its cycle mode, about a minute and a half each). That needs the
-  firmware images and the coverage runs' p0.syx (`make fw-cov` / `make wt-setup`).
+  firmware images and the coverage runs' p0.syx (`make fw-cov`).
 
 The test tone of both scripts is the firmware bench cases': the temporary area loaded from build/fw-cov/p0.syx and cut down
 by ten parameter messages to one sawtooth partial, key mode Whole, filter open, no LFO, no chorus, no reverb; its

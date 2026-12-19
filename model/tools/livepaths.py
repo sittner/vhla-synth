@@ -447,7 +447,7 @@ def private_tokens(text):
         for m in PRIV_RX.finditer(ln):
             t = m.group(0).rstrip('.,;:)}\'"')
             if t.rstrip('/') in ('roms', 'assets', 'captures', 'ext-storage'):
-                continue                                   # the folder's bare name (a wt-setup link, a help text)
+                continue                                   # the folder's bare name (a link, a help text)
             out.add(t)
     return out
 

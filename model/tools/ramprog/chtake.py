@@ -47,7 +47,7 @@ def main(tool):
     import chdacint as C
     files = sorted(glob.glob(os.path.join(C.OUT, 'W_*.json')))
     if not files:
-        print(f'no captures in {C.OUT}: the stored captures are not here (a worktree: make wt-setup)')
+        print(f'no captures in {C.OUT}: the stored captures are not here (docs/checks.md, Inputs outside the public tree)')
         return False
     runs = chrom.runs(chrom.load())
     ev = []                                      # (register, c, run start, fetch word)

@@ -66,7 +66,7 @@ head of its top file, the legend in `fw/ann/d550.asm.ann`).
   Local fix: `upd78k3d.cpp` lines 440/444 passed an integer to `%s` (MOVW !abs,rp). Patched to use `s_rp_names[]`. This crashes with printf; MAME's type-safe formatter only printed it as a number. **Worth reporting upstream.**
 - `model/tools/fwtrace.py`: recursive-descent tracer → `build/fw-*/{L,B4,B6}.lst` + `report.txt`. With your own images of the EPROM (v1.02) and the mask ROM:
   ```sh
-  model/tools/fwtrace.py D550-V1.02.bin --irom D550-uPD78312G-022-irom.bin \
+  model/tools/fwtrace.py D550-V1.02.bin --irom upd78312-irom.bin \
       --entries fw/cov/d550-v102.entries -o build/fw-comb
   ```
   With `--irom` the mask ROM is the low 8 KiB (the image as the CPU sees it); without it the EPROM's own low 8 KiB.

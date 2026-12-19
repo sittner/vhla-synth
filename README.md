@@ -27,9 +27,10 @@ The board it calls "the test board" (`vhdl78312/docs/upd78312/test-board.md`) is
 chip is the D-550's µPD78312G-022. What the CPU's documents once argued from the D-550's firmware and board, the
 monitor's procedure on the instrument, and how this repository uses the core's additions (the internal ROM's second
 port, the wait input) are in `docs/cpu-d550.md`. The system emulator the CPU repository's tools ask for (`SYS_EMU`)
-is this repository's `build/d550emu`; the Makefile sets it. The CPU's gates read the mask ROM image under the
-generic name of the input `irom` (`docs/checks.md`); some tools here still read the same dump under its D-550 name
-(a link of one name to the other is enough).
+is this repository's `build/d550emu`; the Makefile sets it. The CPU's gates need no mask ROM image: they load the CPU
+repository's own test ROM. The checks here that run the D-550's firmware or call the chip's ROM need your dump of the
+mask ROM: one 8 KiB image that the tools read under two names, the inputs `irom` and `ic25` (`docs/checks.md`, "Inputs
+outside the public tree"; a link of one name to the other is enough).
 
 ## What is not in it, and why
 

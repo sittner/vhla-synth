@@ -945,7 +945,7 @@ def asl_paths():
     inc = cpuroot.cpu('asm', 'asl-current', 'include')
     for x in (asl, p2b):
         if not os.path.exists(x):
-            raise Fault(f'{x} is not built: make wt-setup (make -C asm/asl-current asl p2bin)')
+            raise Fault(f'{x} is not built: make -C vhdl78312/asm/asl-current asl p2bin (README, First commands)')
     return asl, p2b, inc
 
 

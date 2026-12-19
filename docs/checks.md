@@ -110,12 +110,15 @@ dumps and captures there:
 | Key | Place (relative to the tree) | What |
 |---|---|---|
 | `irom` | `roms/firmware/upd78312-irom.bin` | the µPD78312's mask ROM, dumped (8 KiB) |
-| `ic25` | `roms/firmware/d78312g-022_15179266.ic25` | the same mask ROM as an EPROM-sized image |
+| `ic25` | `roms/firmware/d78312g-022_15179266.ic25` | the same 8 KiB image under MAME's file name, which the emulator runs read; a link to `irom`'s file is enough |
 | `eprom`, `eprom101` | `roms/firmware/D550-V1.02.bin`, `D550-V1.01.bin` | the D-550 EPROM, v1.02 and v1.01 |
 | `pcm_a`, `pcm_b`, `pcm` | `roms/pcm/D50-PCM-ROM-A-IC30.bin`, `D50-PCM-ROM-B-IC29.bin`, their folder | the PCM ROMs |
 | `sysex` | `assets/sysex/PN-D50-00.syx` | the factory patch bank |
 | `assets`, `captures` | `assets`, `assets/captures` | the stored bench captures; a capture set `DATE/NAME` below `captures` |
 | `memcard` | `fw/cov/memcard.card` | a memory card image of the factory data |
+
+The CPU's own gates need neither name: they load the test ROM of the CPU repository (`TROM` in its `mk/cpu.mk`). Only
+`check-cycle-bus` sets `TROM` to your `irom`, because the chip ran those programs with its own mask ROM.
 
 Three programs keep their own default places, the same as the table's: the emulator (`model/emu/d550.cpp`, the PCM
 ROMs; its source is not changed for this), `model/tools/la32/la32sim.cpp` (the PCM ROMs) and the LA32 dump bench
@@ -125,8 +128,7 @@ against what their recipes, prerequisites and programs name (`model/tools/livepa
 
 Outputs: the bitstream builds and the board runs write their large outputs under `OUT_ROOT` (default `build/out`:
 `stage1`, `stage5`, `hyperram`), Vivado's temporary files under `VIVADO_TMP` (default `build/tmp`). A machine with a
-disk for large data sets both in an untracked `local.mk` beside the Makefile, which the Makefile reads when it exists
-(`make wt-setup` links the main checkout's into a worktree):
+disk for large data sets both in an untracked `local.mk` beside the Makefile, which the Makefile reads when it exists:
 
     OUT_ROOT = /path/to/disk
     VIVADO_TMP = /path/to/disk/tmp
