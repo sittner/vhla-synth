@@ -6,20 +6,20 @@ This file describes the current state.
 
 Stage 3 was stage 2 with the reverb core (`hdl/mb87126`) and the chorus core (`hdl/mb87137`) joined into the chain
 LA32 → reverb → chorus, and a test block that stepped the chain by whole frames. **Retired**:
-stage 5 (`hdl/stage5`) is the design. Stage 3's top level, core, test block, chain bench, build, board gate and their
-tools are deleted; what stays here is what stage 5 shares by reference.
+the full design (`hdl/vhla_synth`) replaced it. Stage 3's top level, core, test block, chain bench, build, board gate and their
+tools are deleted; what stays here is what the full design shares by reference.
 
-Checks: `docs/checks.md`, level-2 line `stage5` (stage 5's gates build and test the two units below).
+Checks: `docs/checks.md`, level-2 line `synth` (the full design's gates build and test the two units below).
 
 ## 1. The units and who uses them
 
 | Unit | What it is | Used by |
 |---|---|---|
-| `rtl/stage3_clkgen.vhd` | the enables and resets of `docs/system.md` 7.1 with the sound cores' own reset (3) | `stage5_top` (`u_cg`), the stage-5 benches `tb_s5fw`, `tb_s5join` |
-| `rtl/stage3_snd.vhd` | the sound chain: the LA32, the reverb core and memory, the chorus core and lines, wired (2) | `stage5_core` (`u_snd`, with `clr_en = '0'`) |
-| `tools/s3chain.cpp` | the stage-3 chain reference (6.2); nothing builds it | the base of `hdl/stage5/tools/s5chain.cpp` (the Makefile's `S3_CHREF`, among `build/s5chain`'s prerequisites) |
+| `rtl/stage3_clkgen.vhd` | the enables and resets of `docs/system.md` 7.1 with the sound cores' own reset (3) | `vhla_synth_top` (`u_cg`), the full design's benches `tb_s5fw`, `tb_s5join` |
+| `rtl/stage3_snd.vhd` | the sound chain: the LA32, the reverb core and memory, the chorus core and lines, wired (2) | `vhla_synth_core` (`u_snd`, with `clr_en = '0'`) |
+| `tools/s3chain.cpp` | the stage-3 chain reference (6.2); nothing builds it | the base of `hdl/vhla_synth/tools/s5chain.cpp` (the Makefile's `S3_CHREF`, among `build/s5chain`'s prerequisites) |
 
-The Makefile keeps `S3_RV` / `S3_CHO` (the sound cores as `stage3_snd` uses them), `S3_GEN` and `S3_PRE` for stage 5.
+The Makefile keeps `S3_RV` / `S3_CHO` (the sound cores as `stage3_snd` uses them), `S3_GEN` and `S3_PRE` for the full design.
 
 ## 2. `stage3_snd`: the chain
 
@@ -33,7 +33,7 @@ in front of each memory port (below). The wiring is `docs/system.md` 7.3.3's:
   frame);
 - the reverb's `dcbus` with `y3a_stb` / `y3b_stb` → the chorus's `x_lo` / `x_up` with their strobes (stores 39 / 79);
 - the chorus's `out_l` / `out_r` → the reverb's `chorus_l` / `chorus_r` (held; read at steps 1F / 5F);
-- the reverb's `dac_lower` / `dac_upper` with their strobes → out (stage 5: `stage4_audio`).
+- the reverb's `dac_lower` / `dac_upper` with their strobes → out (the full design: `stage4_audio`).
 
 **What reads what in frame m** (from a hand drawing of one frame): the reverb reads the LA32's
 words of frame m − 1 and the chorus's outputs of frame m − 1; the chorus reads Y3a of frame m and Y3b of frame m − 1
@@ -45,11 +45,11 @@ clear, below); the LA32's CPU port (`la_cs`, `la_wr`, `la_addr` 9 bits, `la_din`
 (`pcm_req`, `pcm_addr`, `pcm_valid`, `pcm_data`), `la_word`; the reverb's word port from `d550_ga` (`rv_wr`, `rv_step`,
 `rv_word1`, `rv_word2`); the chorus's CPU port from `d550_bus` (`ch_cs`, `ch_wr`, `ch_rd`, `ch_addr` 3 bits, `ch_din`,
 `ch_dout`); out for watching: `dcbus`, `y3a_stb`, `y3b_stb`, `ch_out_l`, `ch_out_r`, `dac_lower`, `dac_upper` and their
-strobes. In stage 5: `snd_ce` = `step_ce`, `la_ce` = 1 (the chain free, the instrument's form).
+strobes. In the full design: `snd_ce` = `step_ce`, `la_ce` = 1 (the chain free, the instrument's form).
 
 **The clear select (test only)**: each memory port has a 2:1 select through which a test block wrote zeros into every
 word (`clr_en`, `clr_a`: the reverb's 16 K words, the chorus's 4 K) while it held the two cores in reset. The memories
-are not cleared by `rst` (`hdl/mb87126/README.md` workaround 3, `hdl/mb87137/README.md` workaround 2). Stage 5 ties
+are not cleared by `rst` (`hdl/mb87126/README.md` workaround 3, `hdl/mb87137/README.md` workaround 2). The full design ties
 `clr_en` to '0': the selects are constant and synthesis removes them; the memories start from their configuration
 contents (zero).
 
@@ -79,12 +79,12 @@ released with `rst_snd`.
 `stage3_clkgen.vhd` is a file of its own, not a generic of `stage1_clkgen`, so that stage 1's bitstream inputs stay
 unchanged.
 
-## 6. The test block's rules that stage 5 still uses
+## 6. The test block's rules that the full design still uses
 
 ### 6.1 The chain's record
 
-The order in which the chain's words of one frame are recorded and checked, kept by stage 5's debug port (its BLK
-record's running CRC32, `hdl/stage5/rtl/stage5_dbg.vhd`): 12 words, the LA32's four (`la_word` 0-3, latched in the
+The order in which the chain's words of one frame are recorded and checked, kept by the full design's debug port (its BLK
+record's running CRC32, `hdl/vhla_synth/rtl/vhla_synth_dbg.vhd`): 12 words, the LA32's four (`la_word` 0-3, latched in the
 frame's last clock), Y3a and Y3b (the reverb's `dcbus` at `y3a_stb` / `y3b_stb`), the chorus's `out_l`, `out_r`, the
 reverb's `dac_lower` bits 15-0 and bits 19-16 sign-extended, `dac_upper` likewise. CRC32 (zlib, each word low byte
 first): the LA32's over words 0-3, the reverb's over 4, 5, 8-11, the chorus's over 6, 7.
@@ -95,7 +95,7 @@ The reverb's step machine (`model/emu/mb87126_step.h`) and the chorus's ROM inte
 joined frame by frame as the cores are (section 2): reverb frame m with the LA32's words of frame m − 1 and the
 chorus's outputs of frame m − 1; chorus frame m with Y3a of frame m and Y3b of frame m − 1. The tool checks the ROM's
 reads against that at its start (a word that reads `x_lo` before 39 or `x_up` after 79 stops it). Writes only between
-frames; stage 5's `s5chain.cpp` adds the chorus writes inside a frame where the core takes them. The models are the
+frames; the full design's `s5chain.cpp` adds the chorus writes inside a frame where the core takes them. The models are the
 blocks' judges (their gates); the tool only joins them.
 
 ## 11. Differences with `docs/system.md` and other blocks

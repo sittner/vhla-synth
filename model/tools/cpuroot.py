@@ -89,7 +89,7 @@ def work(*p):
 
 def name(path):
     """the name a file has in its own tree, the same in every layout: a file of the CPU tree relative to the CPU tree's
-    root, any other relative to this tree's root (a hash over names and contents, such as the stage-5 build's identity,
+    root, any other relative to this tree's root (a hash over names and contents, such as the bitstream's build identity,
     then does not depend on where the CPU tree lies)"""
     p = os.path.abspath(path)
     if CPU != ROOT and (p + os.sep).startswith(os.path.join(CPU, '')):

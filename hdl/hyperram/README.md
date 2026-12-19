@@ -167,7 +167,7 @@ Tool problem fixed in the script: Vivado's linker does not search Debian's multi
 
 ### 2.5 Synthesis per entity
 
-The block is no longer synthesised alone (`docs/checks.md`, "Retired": `stage5-build` is the synthesis that counts).
+The block is no longer synthesised alone (`docs/checks.md`, "Retired": `bitfile` is the synthesis that counts).
 The last per-entity run (Vivado 2026.1, out of context, `xc7s25ftgb196-1`, 98.304 MHz; for `hyperram_io` also clk270
 and the 3 × clock; synthesis, placement and routing; the run of 2026-12-03):
 

@@ -1,8 +1,8 @@
 % Copyright (C) 2026 Sascha Ittner
 % SPDX-License-Identifier: CC-BY-SA-4.0
-% The stage-5 board gate's steps (hdl/stage5/README.md 6.2, 9.1, 9.2; hdl/stage5/tools/s5board.py: gate, run_session,
+% The stage-5 board gate's steps (hdl/vhla_synth/README.md 6.2, 9.1, 9.2; hdl/vhla_synth/tools/s5board.py: gate, run_session,
 % session, judged_session, LINK_TRIES, the START check, checks(); s5port.py for ports on another machine; the
-% Makefile's stage5-board, stage5-load, stage5-flash-data and stage5-board-failboots). Hand-drawn from those.
+% Makefile's board-gate, board-load, flash-data and board-failboots). Hand-drawn from those.
 \begin{tikzpicture}[box/.style={chip, minimum width=27mm, minimum height=13mm, font=\footnotesize\sffamily}]
   % first row, left to right: what the run needs
   \node[box] (s0) at (0,0) {0\quad the build\\[-1pt]\scriptsize its identity, to which\\[-2pt]\scriptsize the result belongs};

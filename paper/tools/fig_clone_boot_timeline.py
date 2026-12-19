@@ -6,8 +6,8 @@
 
   fig_clone_boot_timeline.py CAPTURE OUT_TEX
 
-CAPTURE is a stage-5 debug-port capture (hdl/stage5/README.md 6; the record format is
-hdl/stage5/rtl/stage5_dbg.vhd's header, decoded by hdl/stage5/tools/s5dbg.py): one power-on of the joined design with
+CAPTURE is a stage-5 debug-port capture (hdl/vhla_synth/README.md 6; the record format is
+hdl/vhla_synth/rtl/vhla_synth_dbg.vhd's header, decoded by hdl/vhla_synth/tools/s5dbg.py): one power-on of the joined design with
 the flash CPU, recorded from before the configuration's end (the board's first boot with the flash CPU, build dce8bc9f:
 boot-2026-12-11-fcpu-first.dbg, outside the public tree, paper/tools/README.md). The capture
 holds the firmware's display writes after the boot, of which this script takes nothing but the times of the first
@@ -41,7 +41,7 @@ import os
 import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
-sys.path.insert(0, os.path.join(ROOT, 'hdl', 'stage5', 'tools'))
+sys.path.insert(0, os.path.join(ROOT, 'hdl', 'vhla_synth', 'tools'))
 import s5dbg  # noqa: E402
 
 CLK = 98_304_000

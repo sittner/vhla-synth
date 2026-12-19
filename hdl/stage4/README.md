@@ -6,19 +6,19 @@ This file describes the current state.
 
 Stage 4 was stage 3 with the block `audio_out` (`hdl/audio_out`) on the reverb's DAC words, its I2S lines and XSMT on
 four pins of J2 to a PCM5102 DAC board, and a test block that decoded the I2S lines behind the pad registers.
-**Retired**: stage 5 (`hdl/stage5`) is the design. Stage 4's top level, core, test block, chain
-bench, build, board gate, demo and their tools are deleted; what stays here is what stage 5 shares by reference.
+**Retired**: the full design (`hdl/vhla_synth`) replaced it. Stage 4's top level, core, test block, chain
+bench, build, board gate, demo and their tools are deleted; what stays here is what the full design shares by reference.
 
-Checks: `docs/checks.md`, level-2 line `stage5` (stage 5's gates build and test the units below).
+Checks: `docs/checks.md`, level-2 line `synth` (the full design's gates build and test the units below).
 
 ## 1. The units and who uses them
 
 | Unit | What it is | Used by |
 |---|---|---|
-| `rtl/stage4_audio.vhd` | `audio_out` with its volume input and the pad registers of its four pins (2) | `stage5_core` (`u_au`, on `clk`, `FAULT` 0) |
-| `stage4.xdc` | the four audio pins and their false path (5, 8.1) | `hdl/stage5/build.tcl`, read after `hdl/stage1/stage1.xdc` |
+| `rtl/stage4_audio.vhd` | `audio_out` with its volume input and the pad registers of its four pins (2) | `vhla_synth_core` (`u_au`, on `clk`, `FAULT` 0) |
+| `stage4.xdc` | the four audio pins and their false path (5, 8.1) | `hdl/vhla_synth/build.tcl`, read after `hdl/stage1/stage1.xdc` |
 
-The Makefile keeps `S4_AU`, `S4_GEN` and `S4_PRE` for stage 5. Stage 5's I2S decoder (`hdl/stage5/rtl/stage5_dbg.vhd`)
+The Makefile keeps `S4_AU`, `S4_GEN` and `S4_PRE` for the full design. The full design's I2S decoder (`hdl/vhla_synth/rtl/vhla_synth_dbg.vhd`)
 follows stage 4's test block's rule: at each BCK rise DOUT is shifted in; a rise at which LRCK differs from its value
 at the previous rise ends the slot of that previous value (I2S: a slot's last bit comes one bit clock after the LRCK
 edge, `docs/system.md` 7.5).
@@ -31,10 +31,10 @@ edge, `docs/system.md` 7.5).
 - **The pad registers** `bck_q`, `lrck_q`, `dout_q`, `xsmt_q`: one register each on `clk` behind `audio_out`'s own output
   registers; each drives its pin (and in stage 4 also the test block's decoder). Not packed into the IOB (a register
   with a fabric load cannot be).
-- Ports: `clk`, `clk_ao` (stage 5: both `clk`, the instrument's form; stage 4 gave `clk_ao` through a BUFGCE, section
-  6), `rst_ao` (`audio_out`'s reset, synchronous on `clk_ao`; stage 5: `rst or boot`), `rst_sys` (the system's `rst`,
+- Ports: `clk`, `clk_ao` (the full design: both `clk`, the instrument's form; stage 4 gave `clk_ao` through a BUFGCE, section
+  6), `rst_ao` (`audio_out`'s reset, synchronous on `clk_ao`; the full design: `rst or boot`), `rst_sys` (the system's `rst`,
   read by FAULT 5 only).
-- **Generic `FAULT`** (0 in stage 5): 4 DOUT one bit clock late (a register that takes DOUT at BCK's rise: the shifter
+- **Generic `FAULT`** (0 in the full design): 4 DOUT one bit clock late (a register that takes DOUT at BCK's rise: the shifter
   out of step with the word clock); 5 XSMT from `not rst` (the form `docs/system.md` 7.5 rules out: high in boot mode,
   low again in the done's `rst` pulse); 6 the two channels exchanged at `audio_out`'s inputs, word and strobe. A first
   form of 6 (LOWER fed the reverb's UPPER word at LOWER's strobe) was too weak: the chips put LOWER a frame behind
@@ -75,7 +75,7 @@ function: rendered at 400 dpi, the ball names and net labels on one row above ea
 half a row lower paired by order, not by eye: in bank 14's left column the 22 balls E11, M10, B11, B12, D10, C10, B10,
 A10, A12, A13, B13, B14, C11, C12, F12, E12, D12, D13, G14, F14, F13, E13 against the 22 functions IO_0, IO_25, L1P ...
 L10N in order; checked against the known pairs C10 = IO_L2N_T0_D03 and C11 = IO_L6P_T0_FCS_B of stage 1), then
-confirmed against Vivado's package data (stage 4's build a084a2f4, the run of 2026-12-06; stage 5's build writes its own
+confirmed against Vivado's package data (stage 4's build a084a2f4, the run of 2026-12-06; the full design's build writes its own
 `pins.rpt`).
 
 | Signal | Port | Header pin | Ball | Function (schematic = Vivado) | Bank |
@@ -110,12 +110,12 @@ board's own silk screen):
 
 Stage 4 ran `audio_out` on a BUFGCE of `clk` that its test block stopped while the chain stood between stepped frames,
 so that `audio_out`'s own count saw only the clocks of the frames that ran. That clock, the test block and the hold
-are gone with the design; in stage 5 `clk_ao` is `clk`.
+are gone with the design; in the full design `clk_ao` is `clk`.
 
 ## 7. Planted faults
 
 The `FAULT` values of `stage4_audio` are in section 2. Stage 4's chain bench and board plants that used them are
-deleted; stage 5 sets 0.
+deleted; the full design sets 0.
 
 ## 8. Constraints
 

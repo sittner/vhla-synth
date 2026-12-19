@@ -21,7 +21,7 @@ ROM and the monitor in its block RAMs) check 2 must fail only if the bitstream s
 import sys
 
 OURS = ('u_core/u_boot/', 'u_core/u_cpu/mcu/core/seq/')
-# cells whose contents are ours BY CONTENT (stage 5's flash CPU program RAM): (name prefix, check) with
+# cells whose contents are ours BY CONTENT (the full design's flash CPU program RAM): (name prefix, check) with
 # check(cell, data, vals) -> None when the INIT is exactly what it must be, else the reason; a cell named so with any
 # other contents fails. Empty here: romcheck5.py fills it.
 KNOWN = []

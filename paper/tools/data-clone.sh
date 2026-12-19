@@ -4,7 +4,7 @@
 # paper/data for chapter 11 (the FPGA clone); run from the repository root by make paper-data
 set -e
 . paper/tools/inputs.sh
-# resources per block in the whole instrument: the report of the last `make stage5-build` in build/ and the build's
+# resources per block in the whole instrument: the report of the last `make bitfile` in build/ and the build's
 # identity; without them the committed extract stays (it names its build in paper/data/clone-util-build.tex)
 if have "$N_S5_UTIL" "$N_S5_BUILD_ID"; then
   python3 paper/tools/fig_clone_util.py "$N_S5_UTIL" "$N_S5_BUILD_ID" paper/data/clone-util.csv \

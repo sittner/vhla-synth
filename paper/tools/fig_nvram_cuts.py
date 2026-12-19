@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Table data: the board's power-cut campaign on the flash CPU's final program (bitstream 2d3464fd), cut by cut as
-hdl/stage5/tools/s5cut.py judged it (docs/system.md 7.4.2 "The power-cut campaign on the board").
+hdl/vhla_synth/tools/s5cut.py judged it (docs/system.md 7.4.2 "The power-cut campaign on the board").
 
   fig_nvram_cuts.py OUTFILE CUTDIR
       CUTDIR: the campaign's readbacks (outside the public tree: they hold the flash's content; paper/tools/README.md);

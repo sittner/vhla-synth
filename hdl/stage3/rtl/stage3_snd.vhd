@@ -13,7 +13,7 @@
 -- used because of one test-only addition: each memory port has a 2:1 select in front of it, through which a test
 -- block can write zeros into every word (clr_en, clr_a: the reverb's 16 K words, the chorus's 4 K) while it holds the
 -- two cores in reset. The memories are not cleared by rst (hdl/mb87126/README.md workaround 3, hdl/mb87137/README.md
--- workaround 2). The instrument (stage5_core) places this entity, not the wrappers, with clr_en = '0': the selects are
+-- workaround 2). The instrument (vhla_synth_core) places this entity, not the wrappers, with clr_en = '0': the selects are
 -- constant there and synthesis removes them.
 --   snd_ce   the reverb's and the chorus's step_ce (the test block withholds the one that would end step 7F to make
 --            the chain stand between frames: README 6.2); la_ce the LA32's ce

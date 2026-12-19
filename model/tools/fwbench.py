@@ -15,7 +15,7 @@ showed, played on the D-550 with its own EPROM image.
         --ab    the A/B bench: OUT.wav has all four inputs, 1 + 2 the D-550, 3 + 4 the FPGA clone
                 behind the D-550's MIDI THRU (implies --audio; read it with `channels`, not `audio`)
         --dbg   PORT on the bench host (the clone's debug stream, 921 600 baud): its bytes into OUT.dbg (raw, as
-                hdl/stage5/tools/s5dbg.py reads them), OUT.json's "dbg" = [[t, offset]] per chunk read
+                hdl/vhla_synth/tools/s5dbg.py reads them), OUT.json's "dbg" = [[t, offset]] per chunk read
         --skip  seconds cut from the script's times (default: the first event's time less 0.5: the emulator's
                 scripts wait for its boot)
         --tail  seconds logged after the last event (default 2)

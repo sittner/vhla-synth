@@ -10,7 +10,7 @@ Paths: emulator `model/emu/` (d550.cpp, cpu78k3.cpp, cpu78k3_cycle.cpp, la32/la3
 
 Classes: (a) deliberate clone-only choice, (b) real disagreement where the clone's chip evidence or adopted definition should decide, (c) the emulator has chip evidence the clone lacks, (=) not a difference (shared, or equal by construction).
 
-### 0. What the stage-5 judge compares against (`hdl/stage5/tools/s5ref.py`, README 6.3 / 6.4)
+### 0. What the full design's judge compares against (`hdl/vhla_synth/tools/s5ref.py`, README 6.3 / 6.4)
 
 There are two references.
 
@@ -50,9 +50,9 @@ There are two references.
 | A11 | Unused E800-FDFF and F9BE/F9FF read FFH (d550.cpp). | FFH (system.md 7.6). | The original floats; F9BE/F9FF return their low address byte [C, 4.1]. | (=) on both sides; both differ from the chip; the firmware never reads them. |
 | A12 | Card: empty slot reads F8H, card FFH, protected FEH (d550.cpp). Note: the comment at d550.cpp says FFH, which is stale. | `d550_card`: F8H, or FCH \| 2 \| writable. | [C] the captures of 2026-11-28 (set T1). | (=) |
 | A13 | `--ga-fx-resend`, `--chorus-busy`, `--card-drop`, `--nv-drop`, `--card-status` (fault options). | Not circuits (4.1 row 14). | — | (a), emulator-only test hooks. |
-| A14 | Tone RAM defaults to all FFH; `--nvram` saves at exit. | Loaded by the flash CPU from its record in the flash's slot store and saved back by it (system.md 7.4.2; stage5 README). | — | (a) |
+| A14 | Tone RAM defaults to all FFH; `--nvram` saves at exit. | Loaded by the flash CPU from its record in the flash's slot store and saved back by it (system.md 7.4.2; hdl/vhla_synth/README.md). | — | (a) |
 | A15 | EPROM 0000-1FFF with /EA low is read directly, in 4+m states. Tone RAM / card reads take 4+m states. | Through the HyperRAM with `bus_wait`: 4 to 7 states at m = 0 (system.md 7.6, 7.8). | [D]. | (a): CPU timing only. |
-| A16 | **The card at power-on.** Without `--card` C3:BFFF reads F8H (no card): the firmware shows "Card Not Ready" for a card function. | Card 0 of the flash's slot store is mounted at every power-on (`mkflash.py` selection 00H, `fw/flash/store.c` `mount`): `mkflash.py` writes it as the empty writable card (32 KiB of FFH, flags 01H), so C3:BFFF reads FFH and a card function shows "Illegal Card" (an unformatted card). | `d550emu --keys fw/cov/memcard.keys`, 20 s, the run of 2026-12-15: "Card Not Ready" without `--card`, "Illegal Card" with an all-FFH card; the power-on alone (3 s) reads C3:BFFF never. | (a), the clone's default (decided: card 0 stays). The stage-5 judge's emulator (`s5ref.py`) runs with the same card (`--card`, 32 KiB of FFH, writable), so both read FFH; what still differs: every other emulator run (`fw-cov`, `fwbench`, the gates) has no card (F8H), and the clone keeps a card written in a session in its flash while the judge's card image ends with the run. |
+| A16 | **The card at power-on.** Without `--card` C3:BFFF reads F8H (no card): the firmware shows "Card Not Ready" for a card function. | Card 0 of the flash's slot store is mounted at every power-on (`mkflash.py` selection 00H, `fw/flash/store.c` `mount`): `mkflash.py` writes it as the empty writable card (32 KiB of FFH, flags 01H), so C3:BFFF reads FFH and a card function shows "Illegal Card" (an unformatted card). | `d550emu --keys fw/cov/memcard.keys`, 20 s, the run of 2026-12-15: "Card Not Ready" without `--card`, "Illegal Card" with an all-FFH card; the power-on alone (3 s) reads C3:BFFF never. | (a), the clone's default (decided: card 0 stays). The full design's judge's emulator (`s5ref.py`) runs with the same card (`--card`, 32 KiB of FFH, writable), so both read FFH; what still differs: every other emulator run (`fw-cov`, `fwbench`, the gates) has no card (F8H), and the clone keeps a card written in a session in its flash while the judge's card image ends with the run. |
 
 ### B. LA32
 
@@ -119,9 +119,9 @@ There are two references.
 ### G. Docs that state "the emulator differs" (verified)
 - system.md 7.7 / 9.5 item 3: `T_REL` vs the emulator's instant edge. This is A1.
 - d550 README 4.1: rows 1 and 13 (parity, 3-bit scan lines) are fixed in the emulator (d550.cpp). Rows 2-23 are A2-A12 above.
-- la32_registers.md "/INT step" and stage5 README 11 item 14: left out of this table.
+- la32_registers.md "/INT step" and hdl/vhla_synth/README.md 11 item 14: left out of this table.
 - mb87126.md workarounds 1, 3, 4: D1 and D2.
-- stage5 README 11 item 10: `docs/firmware.md` "Emulator" wrongly says "P2.2 reads 0 always / not modelled"; the emulator models P2.2 = INT2 (d550.cpp). This is a doc fault, not a behaviour difference.
+- hdl/vhla_synth/README.md 11 item 10: `docs/firmware.md` "Emulator" wrongly says "P2.2 reads 0 always / not modelled"; the emulator models P2.2 = INT2 (d550.cpp). This is a doc fault, not a behaviour difference.
 - system.md 7.3.2: ADCR FFH vs emulator `--adcr 0xff` (C5).
 
 ### H. Not modelled at all on one side, and it changes what the firmware or audio sees

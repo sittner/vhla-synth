@@ -5,18 +5,18 @@
 This file describes the current state.
 
 Stage 2 was stage 1 with the LA32 (`hdl/la32`) joined, the PCM ROMs loaded from the flash and a test block that let the
-host judge the LA32's output words against the scheduled reference. **Retired**: stage 5
-(`hdl/stage5`) is the design. Stage 2's top level, core, build, joined simulation, board gate and their tools are
-deleted; what stays here is what stage 5 shares by reference.
+host judge the LA32's output words against the scheduled reference. **Retired**: the full design
+(`hdl/vhla_synth`) is the design. Stage 2's top level, core, build, joined simulation, board gate and their tools are
+deleted; what stays here is what the full design shares by reference.
 
-Checks: no level-2 line; level 3: `docs/checks.md` (`check-hdl-stage2-unit`). The PCM images are tested by stage 5's
-gates (level-2 line `stage5`).
+Checks: no level-2 line; level 3: `docs/checks.md` (`check-hdl-stage2-unit`). The PCM images are tested by the full design's
+gates (level-2 line `synth`).
 
 ## 1. The units and who uses them
 
 | Unit | What it is | Used by |
 |---|---|---|
-| `tools/s2images.py` | the PCM images for the flash (4.2) | the Makefile's `S2_PCM`: stage 5's flash data (`build/boot/flash_s5.bin`), `check-hdl-stage5-fw`, `check-hdl-stage2-unit` |
+| `tools/s2images.py` | the PCM images for the flash (4.2) | the Makefile's `S2_PCM`: the full design's flash data (`build/boot/flash_s5.bin`), `check-hdl-synth-fw`, `check-hdl-stage2-unit` |
 | `rtl/stage2_test.vhd` | the stage-2 test block: the LA32's `ce` and reset, the output capture, the PCM watch (6) | `tb/tb_s2test.vhd` only (no top level places it any more) |
 | `tb/tb_s2test.vhd`, `tools/s2unit.py` | the unit bench of `stage2_test` and its judge (7.4) | `check-hdl-stage2-unit` |
 | `tools/s2pre.asm` | the LA32 preamble, a routine for the monitor `fw/remon` (6.2) | `build/hdl/stage2/s2pre.bin`, read by `stage2test.py` and `s2precheck.py` |
@@ -38,7 +38,7 @@ first 8 KiB, `s2_pcma8k.bin`, `s2_pcmb8k.bin`. The boot loads PCM A to HyperRAM 
 (`docs/system.md` 6.2: the LA32's byte address unchanged).
 
 **No Roland bytes in the bitstream**: the PCM ROMs, like the mask ROM and the EPROM image, are flash data only; stage
-5's romcheck probes them (`hdl/stage5/README.md` 8.3).
+5's romcheck probes them (`hdl/vhla_synth/README.md` 8.3).
 
 ## 6. The test block (`rtl/stage2_test.vhd`)
 
@@ -128,7 +128,7 @@ judges made-up runs. Plant 2's form is the unit bench's `STALE` run (7.4).
 
 ## 11. Differences with `docs/system.md`
 
-The design's other items were folded into `docs/system.md` and the blocks' READMEs. Two still hold for stage 5:
+The design's other items were folded into `docs/system.md` and the blocks' READMEs. Two still hold for the full design:
 
 1. **The LA32's output port** is four held words `la_word(0 to 3)`, wired directly to the reverb (`docs/system.md`
    7.3.2, 7.3.3), not the `la_word` / `la_slot` / `la_strobe` form first described.

@@ -40,7 +40,7 @@ p. 7-36 ff.) and MAME's disassembler:
   the others are counter mode 4 and the timer's external trigger start). An earlier patch here had added them, and ASL
   reached them for any 16-bit address that is no saddrp / sfrp operand of the instruction, e.g. `movw hl,0fe80h`
   (a saddrp, but MOVW rp,saddrp exists for AX only: p. 10-9 / 10-10 = PDF 256 / 257, codes p. 10-44 = PDF 291) came
-  out as `09 87 80 FE` (met in the test program `hdl/stage5/tb/s5int.asm`). Cpu 78310 stops with "MOVW rp,!addr16 /
+  out as `09 87 80 FE` (met in the test program `hdl/vhla_synth/tb/s5int.asm`). Cpu 78310 stops with "MOVW rp,!addr16 /
   !addr16,rp (09 8x / 09 9x) is uPD78312A-only (NEC IEU-1265D Table 1-2); the uPD78312 has MOVW AX,saddrp /
   saddrp,AX only, else byte moves" and emits no bytes; there is no µPD78312 encoding to emit instead. MAME's µPD78312
   disassembler decodes them (as the A chip), so `aslcheck.py` has its own rule: an instruction `09 80-87` / `09 90-97`

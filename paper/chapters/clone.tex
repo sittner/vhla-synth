@@ -71,7 +71,7 @@ This is the one phase at which the clone's frame start, the \lathirtytwo's sampl
 the same instant, which is what the emulator's board model assumes for the gate array's answer times. Against the
 emulator, which computes a \lathirtytwo{} sample and then the reverb's frame from it, the clone's dry path is one frame
 later: a fixed offset of every comparison, not a delay to remove.
-\src{docs/system.md §1, §2.1, §2.2, §6.0.2--6.0.4, §6.1, §7.1--7.3, §9.1; hdl/boardtest/README.md; hdl/stage5/README.md
+\src{docs/system.md §1, §2.1, §2.2, §6.0.2--6.0.4, §6.1, §7.1--7.3, §9.1; hdl/boardtest/README.md; hdl/vhla_synth/README.md
 §2 (the hierarchy as built); private: the project's logbook ("3. FPGA", "System level": the ESP32 plan).}
 
 \section{The blocks, each from its first design on paper}
@@ -133,8 +133,8 @@ ones, and the read now clears only what it returned. And the \lathirtytwo's /INT
 high for fewer clocks than the CPU's input filter needs; that one was found only by music on the board
 (\cref{sec:la32-int}, \cref{ch:validation}).
 \src{hdl/mb87137, mb87126, la32, d550, upd78312 READMEs §1, §3; docs/system.md §6.0.2, §6.0.3; docs/checks.md "Retired"
-(per-block synthesis); hdl/stage5/README.md §1.1, §4.1, §8.2; the stage-5 build's util\_hier6.rpt (build c1b89c52;
-a report of make stage5-build, not committed: paper/data/clone-util.csv); private: the assessment before the FPGA work
+(per-block synthesis); hdl/vhla_synth/README.md §1.1, §4.1, §8.2; the stage-5 build's util\_hier6.rpt (build c1b89c52;
+a report of make bitfile, not committed: paper/data/clone-util.csv); private: the assessment before the FPGA work
 (the order), the blocks' design records (stage 3 §1.3; the boot block's "What the session found").}
 
 \section{Memories: block RAM and HyperRAM}
@@ -361,9 +361,9 @@ form's times), §7.4.1 (the layout, the address gate), §7.4.2 "The boot", §7.6
 firmware reads none); hdl/boot/README.md §1--5 (§4: the sequence and the decision; §5: the failures), §7 (the plant
 "shipping"), §8; fw/boot/boot.asm (header, the decision dc1); the boot ROM's size from build/boot/boot.bin as
 gen\_bootrom.py counts it (3 522 bytes; hdl/boot/README.md 4); hdl/stage1/README.md §7.2 (458.7 ms on
-the board); hdl/stage5/stage5.xdc (CONFIGRATE 26); data/clone-boot-timeline.tex (paper/tools/fig\_clone\_boot\_timeline.py
+the board); hdl/vhla_synth/vhla_synth.xdc (CONFIGRATE 26); data/clone-boot-timeline.tex (paper/tools/fig\_clone\_boot\_timeline.py
 on the debug port's capture of the board's first boot with the flash CPU, build dce8bc9f); Xilinx UG470 p. 89
-(USRCCLKO); hdl/boot/tools/romcheck.py, hdl/stage5/tools/romcheck5.py (selftest), hdl/stage5/README.md §8.3; the
+(USRCCLKO); hdl/boot/tools/romcheck.py, hdl/vhla_synth/tools/romcheck5.py (selftest), hdl/vhla_synth/README.md §8.3; the
 romcheck log of build 5dd779d8 (counts only, data/clone-boot-romcheck.tex by paper/tools/fig\_clone\_boot\_romcheck.py;
 images: the Makefile's S5\_ROMS); hdl/stage1/README.md §8.3 (the planted build); hdl/mb87126/README.md §1 (the control
 ROM in LUTs); private: the boot block's design records (the first form: the window, the CRC unit, its third finding;

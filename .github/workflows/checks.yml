@@ -84,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [check-hdl-cpu-quick, check-hdl-audio-volume, check-hdl-stage5-unit, check-hdl-stage5-join]
+        target: [check-hdl-cpu-quick, check-hdl-audio-volume, check-hdl-synth-unit, check-hdl-synth-join]
     steps:
       - *packages
       - *checkout

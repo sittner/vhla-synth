@@ -39,7 +39,7 @@ A `\src{}` closes a section and says where each of its statements can be checked
 hides it, but it stands in the public source, so it names only what a reader of the public tree can open, or says in
 words what kind of record it was:
 1. a public file by its path, with the section (number or quoted heading) or the lines: `docs/mb87137.md "Clock and
-   timing"`, `hdl/stage5/README.md 6.3`, `model/tools/reverbir.py`; a figure's script by its path (its extract in
+   timing"`, `hdl/vhla_synth/README.md 6.3`, `model/tools/reverbir.py`; a figure's script by its path (its extract in
    `data/` names the input in its first line);
 2. a stored capture by its set name, never by a folder of ours: "capture set `2026-11-10/hw/chorus` (`trem_d*`)",
    the CPU's bench sets by their names (`q47`) and the bus captures by theirs (`cpubus_bench_2026-11-28b/halt`);

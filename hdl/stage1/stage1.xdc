@@ -36,12 +36,12 @@ set_property IOSTANDARD LVCMOS33 [get_ports {spi_cs_n spi_mosi spi_miso}]
 set_property DRIVE 8 [get_ports {spi_cs_n spi_mosi}]
 set_property SLEW FAST [get_ports {spi_cs_n spi_mosi}]
 # The timing of the SPI master boot_spi (hdl/boot/README.md 2), which stage 1 does not drive its pins with (stage1_core
-# ties spi_* to constants) and stage 5's flash CPU does (fcpu_spi's u_spi): SCK = clk / 4, S#, DQ0 and SCK from
+# ties spi_* to constants) and the full design's flash CPU does (fcpu_spi's u_spi): SCK = clk / 4, S#, DQ0 and SCK from
 # boot_spi's registers, DQ1 straight into its shift register; the flash's figures from its data sheet p. 70 (tDVCH 2 ns, tCHDX 3 ns, tSLCH / tCHSH 4 ns, tCLQV 7 ns, tCLQX 1 ns). STARTUPE2's path from USRCCLKO to
 # the CCLK pad has no timing arc in the tools, so each leg is bounded by a maximum delay from its register and the
 # budget is a sum over the legs (README 2): the SCK register to USRCCLKO 6 ns; S# and DQ0 from their registers to the
 # pads 10 ns; DQ1 from its pad to the register that takes it 8 ns. With the pad-to-CCLK delay assumed <= 10 ns ([O]):
 # DQ1 taken 40.7 ns behind the fall that put the bit out >= 6 + 10 + 7 + 1 (board) + 8 = 32 ns; DQ0 set up 20.3 ns
 # before the rise the flash sees, held 20.3 - (6 + 10) - 3 = 1.3 ns at the least.
-# Stage 5 constrains the flash CPU's SPI master with these figures (hdl/stage5/stage5.xdc); stage 1 has no SPI master
+# The full design constrains the flash CPU's SPI master with these figures (hdl/vhla_synth/vhla_synth.xdc); stage 1 has no SPI master
 # (its spi_* ports idle), so no set_max_delay stands here.

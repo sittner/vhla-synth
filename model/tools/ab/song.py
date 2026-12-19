@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The stage-5 board check's test song (`make stage5-song`: hdl/stage5/tools/s5song.py and its standard MIDI file, your own,
+"""The test song of the full design's board check (`make board-song`: hdl/vhla_synth/tools/s5song.py and its standard MIDI file, your own,
 lead = channel 5 on patch I-72, pad = channel 1 on patch I-55) as a script for the A/B bench.
 
   python3 model/tools/ab/song.py [--length S] [--rounds N]
@@ -22,7 +22,7 @@ import sys
 
 import abgen
 
-sys.path.insert(0, os.path.join(abgen.ROOT, 'hdl', 'stage5', 'tools'))
+sys.path.insert(0, os.path.join(abgen.ROOT, 'hdl', 'vhla_synth', 'tools'))
 import s5song  # noqa: E402
 import smf  # noqa: E402
 

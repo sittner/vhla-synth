@@ -40,7 +40,7 @@ that two free-running instruments repeat. This chapter describes both, and what 
   is compared with, so its agreement shows how far the fitting went, not that the model is right.}
   \label{tab:val-claims}
 \end{table}
-\src{hdl/stage5/README.md 6.3--6.5, 10; docs/checks.md; private: the board gate's log of build 5dd779d8 (the RAM load,
+\src{hdl/vhla_synth/README.md 6.3--6.5, 10; docs/checks.md; private: the board gate's log of build 5dd779d8 (the RAM load,
 19 / 19, its info lines LA32, RVW, CHO, LCD, NV, P0), the record of the A/B of 2026-12-07 ("Results", "Line by
 line", "The second session"), the audio block's design record of the treble refit.}
 
@@ -111,8 +111,8 @@ must catch. The judge's emulator also mounts the clone's empty card. Two kinds o
 emulator was the closer to the chip, as in the CPU's interrupt priority scan; and where no check of the emulator
 could exercise a change, as in the chorus port, where the emulator applies every one of two commits made before one
 take and the clone's single write latch keeps the later, a case the firmware never reaches.
-\src{hdl/stage5/README.md 6.1--6.5, 7.1; docs/emu-clone-differences.md (0, A--H, the state line; A1, A16, E5);
-docs/system.md 7.7 (T\_REL); hdl/stage5/tools/s5ref.py (AN\_D550, the card); private: the stage-5 design record of the
+\src{hdl/vhla_synth/README.md 6.1--6.5, 7.1; docs/emu-clone-differences.md (0, A--H, the state line; A1, A16, E5);
+docs/system.md 7.7 (T\_REL); hdl/vhla_synth/tools/s5ref.py (AN\_D550, the card); private: the stage-5 design record of the
 first build (1--3), the brief of the emulator's alignment with the clone (the judges; the alignment; reverb, chorus
 and serial line in the emulator; T\_REL 32; the judge's card; E5).}
 
@@ -238,10 +238,10 @@ and the fault inputs have since been removed from the design. The four failure b
 purpose, are a target of their own, since only the boot, the boot block or the flash layout can change their result
 (\cref{sec:clone-boot}). The gate judges one session of \SI{17}{s}: its audio is exact against our references, its
 state at three points exact against the emulator, its timing not judged.
-\src{hdl/stage5/tools/s5board.py (SESSION, QUIET, SESSION\_END, checks(): the FILL check, the stream, power-on, the
+\src{hdl/vhla_synth/tools/s5board.py (SESSION, QUIET, SESSION\_END, checks(): the FILL check, the stream, power-on, the
 quiet points, MIDI OUT, the tone RAM; the session timed from START's arrival (StartWatch, late\_bound); the start patch as a precondition; quiet\_distances, QUIET\_MIN; the HELLO and the firmware check; judged\_session, LINK\_TRIES; selftest: make check-s5board);
-hdl/stage5/tools/s5ref.py (judge\_blocks: the flags and the four CRC32; emulator(): the EPROM image named as the board's,
-IROM\_EMU, the card); hdl/stage5/tools/s5dbg.py (FIFO, LONGEST); hdl/stage5/README.md 6.2--6.5, 7.3, 9.1, 9.2, 10;
+hdl/vhla_synth/tools/s5ref.py (judge\_blocks: the flags and the four CRC32; emulator(): the EPROM image named as the board's,
+IROM\_EMU, the card); hdl/vhla_synth/tools/s5dbg.py (FIFO, LONGEST); hdl/vhla_synth/README.md 6.2--6.5, 7.3, 9.1, 9.2, 10;
 docs/system.md 7.4.2 (SI1: the start-up banner unchanged); fw/patches/README.md (si1.patch: the hooks, the SysEx
 F0~7D); paper/tools/fig\_validation\_gate.py; private: the project's status record (SI1 written to the board's flash),
 the board gate's logs of build 5dd779d8 (RAM load and reboot from the flash, 20 / 20 each, with the SI1 reference; a first attempt started on another patch, 12 / 20; the earlier pair: RAM load 19 / 19, from the flash 19 / 19 as first judged, 13 / 19 with quiet points 2 and 3 void under the judge's distance rule;
@@ -331,7 +331,7 @@ flash has its own judge, with cuts at every write and seeded random runs, and a 
 \src{docs/checks.md ("The goal", levels 1--3, "Inputs outside the public tree", "Retired", "Rules" 1--3, the level-2
 table and its measurements); hdl/upd78312/tools/cmp\_bus\_known.txt (68 traces), the Makefile's check-cycle-bus;
 private: the review of the checks; the build log of 5dd779d8 (setup 0.351~ns, hold 0.028~ns) and its romcheck log;
-the baseline run's logs (level 2: 34 targets, 33 pass, 1 not run, 36.2~min; check-hdl-stage5-join 713~s;
+the baseline run's logs (level 2: 34 targets, 33 pass, 1 not run, 36.2~min; check-hdl-synth-join 713~s;
 check-fcpu-rfcheck on the synthesis reports, pass, its planted reports failing as they must; check-cycle-bus, 68 of
 784 differ); the fresh tree's repairs (the stage-1 bench's images, plant 16; the function tests' work folder;
 check-fw-si1's p0.syx; fw/cov/etimes.txt, 0 figures rewritten) in the repository's history.}
@@ -363,8 +363,8 @@ The song became a check of its own, with a watch that calls the firmware hung af
 run on demand, not with every build. Among the clone's design faults and what found them (\cref{tab:finders}) it
 stands first: found by playing music, in four minutes. Whether the chip steps its /INT by the slot, as the clone now
 does, is not known.
-\src{hdl/stage5/README.md 7.4, 9.1a, 10; docs/checks.md level 3 (stage5-song); private: the stage-5 design record of the
-hang (1--5), the review of the checks (1, row 1), the project's status record (stage5-song out of level 1), the
+\src{hdl/vhla_synth/README.md 7.4, 9.1a, 10; docs/checks.md level 3 (board-song); private: the stage-5 design record of the
+hang (1--5), the review of the checks (1, row 1), the project's status record (board-song out of level 1), the
 captures song\_hang1.dbg, song\_hang2.dbg, the /INT step, the joined bench and build 94a0a348 in the repository's
 history.}
 
@@ -689,6 +689,6 @@ battery RAM kept in the flash, the MIDI loader and the patched firmware with its
 the card panel has not yet been tried on the board either, and the volume control waits for the carrier board's
 potentiometer. The four failure boots of the flash data, which now all end in the MIDI loader, have not run as their
 own target since the loader was added.
-\src{hdl/stage5/README.md 9.1, 10 ("Not run yet"); private: the record of the
+\src{hdl/vhla_synth/README.md 9.1, 10 ("Not run yet"); private: the record of the
 A/B of 2026-12-07 ("Not judged yet", "The three small ones"), the project's status record ("Open": the volume; the
 panel check), the plan of the split, 11.2 ("Not covered").}
