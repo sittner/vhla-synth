@@ -428,9 +428,14 @@ margin).
 `make bitfile`: Vivado 2026.1, `xc7s25ftgb196-1`, two threads; the bitstream and its outputs in
 `S5_OUT`, the reports copied to `build/hdl/vhla_synth/reports` (never committed: a document quotes a figure
 with its build identity). The build ends with `rfcheck.py` on the flash CPU's subtree (`hdl/flash_cpu/README.md` 3)
-and `romcheck5.py` (8.3); either failing fails the build.
+and `romcheck5.py` (8.3); either failing fails the build. Without the ROM images `romcheck5.py` cannot run: the build then
+ends with a warning and `romcheck.txt` says NOT CHECKED (`ROMCHECK=required` refuses such a build).
 
-**The latest build, 55323aad** (the CPU repository's `v0.1.0`; built from a fresh clone, 534 s): timing met, setup
+**The latest build, 4cf171f8** (the first with the name `vhla_synth_top`; the same logic as 55323aad): timing met, setup
++0.351 ns, hold +0.040 ns, the flash CPU's setup +0.755 ns, the debug port's +1.655 ns; 10 424 LUT (71 %), 7 850 FF,
+44.5 of 45 block RAM tiles, 5 DSP48; the CPU 3 729 / 1 242; 523 s. The board gate on it, loaded into the RAM: 20 / 20.
+
+**Build 55323aad** (the CPU repository's `v0.1.0`; built from a fresh clone, 534 s): timing met, setup
 +0.351 ns, hold +0.031 ns, the flash CPU's setup +1.020 ns, the debug port's +0.567 ns; 10 420 LUT (71 %), 7 850 FF,
 44.5 of 45 block RAM tiles, 5 DSP48; the CPU 3 733 / 1 242. The board gate on it, loaded into the RAM: 20 / 20.
 
@@ -554,7 +559,7 @@ The board's evidence is in section 10.
 |---|---|---|
 | the firmware as the program, loaded from the flash (7.4.1) | done | 4.2; the joined bench (7.6); the board boots from the flash to the firmware's banner, about 1.74 s with the flash CPU (measured 2026-12-11) |
 | the key matrix and the LEDs (7.4.3, 3.2) | built as far as the module goes: the FPGA side on proposed pins, QH pulled up; a 74HC165 on those pins worked by hand | 5; the carrier decides the pins |
-| the board-level comparison against the emulator (8.2) | done as 6.4 says (the exact parts judged, the rest printed); the audio exact against the reference (6.3) | the board gate on 94a0a348: 18 / 18, four CRC32s equal over 540 blocks = 552 960 frames from frame 0 (160 264 LA32 writes, 788 reverb words, 732 chorus writes fed in), the registers equal at three quiet points, MIDI OUT 74 bytes; the debug link undamaged (347 619 records); on c1b89c52: 19 / 19, 549 blocks through the volume stage at full volume; on 55323aad, with the patched firmware SI1 in the flash: 20 / 20 |
+| the board-level comparison against the emulator (8.2) | done as 6.4 says (the exact parts judged, the rest printed); the audio exact against the reference (6.3) | the board gate on 94a0a348: 18 / 18, four CRC32s equal over 540 blocks = 552 960 frames from frame 0 (160 264 LA32 writes, 788 reverb words, 732 chorus writes fed in), the registers equal at three quiet points, MIDI OUT 74 bytes; the debug link undamaged (347 619 records); on c1b89c52: 19 / 19, 549 blocks through the volume stage at full volume; on 55323aad and 4cf171f8, with the patched firmware SI1 in the flash: 20 / 20 |
 | the firmware's run without a stop | the test song played six times through on 94a0a348 and listened to; before the /INT fix it stopped at 52 s and 56 s | 9.1a, 7.4 |
 | `hdl/d550` gate 1 at the real phase lengths (8.2 (b), handed on) | the firmware's own accesses on the joined design: the firmware bench's 330 ms and every board session | 7.2, 9 |
 | the battery RAM's saves (7.4.2) | the flash CPU's; the power-cut campaign on the board (315 cuts, every one fully old or fully new) | `tools/s5cut.py` (the judge of every cut) |
