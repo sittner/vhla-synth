@@ -18,6 +18,13 @@ head of its top file, the legend in `fw/ann/d550.asm.ann`).
   document with its page; `[O: class …]` open, a guess with what would decide it.
   Documents quoted by name: [M50] the D-50 MIDI implementation, [M550] the D-550's own in its owner's manual, [OM]
   the D-550 owner's manual (PDF pages), [SN] the D-550 service notes.
+- **Targets that are not here.** Some `make` targets this document names as a statement's evidence compare with the
+  hand-kept source, which is not public; they ran where that source is and do not exist in this repository:
+  `check-fw`, `check-fw-ann` (with `-plants`), `-docs`, `-etimes`, `-gen`, `-interface`, `-mem`, `-names`, `-open`,
+  `-patches`, `-ram`, `-shift` (with `-static`), `-src`, `-tools`, `-versions`, and `fw-ann` (with `-comments`),
+  `fw-etimes-update`, `fw-ram-update`, `fw-routines`, `fw-runfields`, `fw-scan`, `fw-shift-ref`. The other firmware
+  documents, `fw/ann/README.md` and `fw/patches/README.md` name them in the same sense. What runs here with your own
+  images: `make check-fw-ann-images`, `fw-gen`, `fw-patch`, `fw-rebase`, `fw-cov`, `fw-stats`, `fw-callgraph`.
 - **Cycle mode, fast mode:** the emulator's two timings. The cycle mode (the default) models the
   bus and is within 1 % of the chip on main code; the fast mode (`--fast`) counts the manual's states and is about
   5 % short. A time without a mode is the cycle mode's; older fast-mode times say so. A string instruction (MOVM,

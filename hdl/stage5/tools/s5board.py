@@ -5,21 +5,23 @@
 against the emulator (where that is exact) and against the chain's reference fed with the design's own writes. Run
 with the TE0890 attached, the MIDI adapter on J2-1 / J2-2 (31 250 baud:
 the host plays MIDI IN / OUT), a second USB-serial adapter's RXD on J9-5 (the debug port, 921 600 baud, test only) and
-the configuration flash holding the build's flash_full.mcs (OUT below, the Makefile's S5_OUT). Built on hdl/stage1/tools/board.py (imported: the
-reboot from the flash, the flash helpers).
+the configuration flash's data area holding stage 5's images (the Makefile's stage5-flash-data). OUT below is the
+Makefile's S5_OUT. Built on hdl/stage1/tools/board.py (imported: the load, the reboot from the flash, the flash helpers).
 
-  s5board.py gate --port P --dbg D [--eprom IMAGE] [--tone TONE]
+  s5board.py gate --port P --dbg D [--eprom IMAGE] [--tone TONE] [--flash]
       0. the build in OUT (build_id.txt, the bitstream): what the result is attributed to
-      1. the debug port captured from before a reboot from the flash (a failed reboot stops the gate: nothing judged);
-         the firmware's START must carry the build's identity, else the gate stops (the flash holds another bitstream)
+      1. the debug port captured from before the bitstream is loaded into the FPGA's RAM (--flash: from before a reboot
+         from the flash instead; a failed load or reboot stops the gate: nothing judged); the firmware's START must
+         carry the build's identity, else the gate stops. The gate writes nothing into the flash
       2. the session (SESSION below: a patch request, notes on the power-on patch, a patch change, notes, our HELLO
          behind the last quiet point), the MIDI OUT bytes read at the adapter; then the checks (CHECKS: the emulator
          run of the design's own MIDI IN, its bytes at the crystal cycles the debug port saw them, on IMAGE: the EPROM
          image the board's flash holds, default the stock v1.02, and from TONE, the tone RAM image it starts from; the
          chain's reference on the design's writes; the firmware check: the board's answer to HELLO as the reference's)
-      3. the failure boots (stage 1's failure images: MIDI OUT's F0 7D 42 0n F7; n = 3, 7, 6, 3 all end in the loader
-        , which sends it once on entry), then stage 5's flash_data written back
-         and verified, a reboot, the power-on part of the checks again
+  s5board.py failboots --port P --dbg D [--eprom IMAGE]
+      the failure boots (stage 1's failure images: MIDI OUT's F0 7D 42 0n F7; n = 3, 7, 6, 3 all end in the loader,
+      which sends it once on entry), then stage 5's flash_data written back and verified, a reboot, the power-on part
+      of the checks again. This erases and programs the flash's data sectors
   s5board.py play --port P [--smf FILE.mid]
       the listening test (README 9.3): a patch change and a few notes (or a standard MIDI file), with what the LCD shows
   s5board.py selftest [--si1 IMAGE] [--ram-cap DBG] [--flash-cap DBG] [--timing]   the firmware chain on the emulator

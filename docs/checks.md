@@ -15,15 +15,15 @@ firmware can observe. Anything else is a diagnostic.
 
 | Check | What it judges | Cost |
 |---|---|---|
-| `make stage5-build` | timing met, pins, romcheck, rfcheck (the flash CPU) | ~11 min (665 s with the flash CPU) |
+| `make stage5-build` | timing met, pins, romcheck, rfcheck (the flash CPU) | ~9-11 min |
 | `make stage5-board` | the firmware against the emulator, audio CRC32s against the reference | ~4.5 min |
-| **A/B against the real D-550** (the bench's MIDI player `model/tools/fwbench.py play --ab`; the comparison tools are not part of this repository) | the same MIDI into both, both outputs captured and compared line by line | a bench session (~15 min a take plus a calibration take); rerun when the audio path changes (a new DAC / analog stage: the carrier), not per bitstream |
+| **A/B against the real D-550** (the bench's MIDI player `model/tools/fwbench.py play --ab`, the test material `model/tools/ab`, the comparison `model/tools/abcmp.py`) | the same MIDI into both, both outputs captured and compared line by line | a bench session (~15 min a take plus a calibration take); rerun when the audio path changes (a new DAC / analog stage: the carrier), not per bitstream |
 
 The A/B comparison is the only check against the real instrument: two sessions so far (about 30 000 lines,
 median 0.00 dB; the output high pass and the treble refit found and fixed). Grow the song and A/B runs with the
 emulator run list (patches, the panel, bulk dumps, long play) rather than growing block gates.
 
-## Level 2: the merge set (every merge, ≤ 10 min total on this VM)
+## Level 2: the merge set (every merge, ≤ 10 min for the lines a change touches)
 
 Run the line of each folder the change touches. Nothing else. `make check-level2 LINES="boot vol"` runs the named
 lines (the Makefile's `L2_<line>`; without `LINES` every line) one target after the other, each under a 900 s time-out,
@@ -64,8 +64,9 @@ failed there with "No space left on device"; the Makefile now exports `TMPDIR` =
 `flash-fw-sizes` 6, `check-hdl-fcpu` 10, `check-fcpu-rfcheck` 0. Over the 900 s limit, and so moved to level 3:
 `check-flash-fw-cuts-quick` (the four shards passed, 2823 cases; the time ran out in `pf-large-change`, which alone then
 passed 401 cases in 220 s) and `check-hdl-fcpu-rtl` (one of its three GHDL runs alone took 619 s; the "fixed" run
-passed). The whole set then: 64 min, those two lines alone over a quarter hour.
-**The one exception to the 10 min budget: `check-hdl-stage5-join`, 757 s** (lines `boot` and `stage5`; the joined boot is
+passed). The whole set then: 64 min, those two lines alone over a quarter hour; 37 min without them in a later run with the ROM images present.
+**The one exception to the 10 min budget: `check-hdl-stage5-join`, 757 s** (850 s in a later run, close to the 900 s
+limit: after a time-out run it alone, `make check-hdl-stage5-join`, which has none) (lines `boot` and `stage5`; the joined boot is
 the only check of `rtl/boot.vhd`'s own process and of the flash CPU inside `stage5_core` below level 1). It stays at
 level 2 by decision; `check-level2` runs it once even when both lines are named.
 
@@ -205,7 +206,7 @@ The plants (rule 3), each its own target in no aggregate, run once when its chec
    computing host (~35 - 55 min) while the board is away.
 2. **Level 1 while the hardware is away:** `check-hdl-stage5-fw` on the computing host stands in for `stage5-board`
    until the board is set up again; the A/B waits for the bench.
-3. **The A/B exists** (the bench's tools, not part of this repository; its first run found the output
+3. **The A/B exists** (`model/tools/abcmp.py`, `model/tools/ab`; its first run found the output
    filter's treble). Missing: the bench set up
    again, a dry patch set, the scripts prepared and dry-run beforehand. A take is about 15 min plus a calibration take.
 4. **Findings have a home.** A result that explains the design or closes a question ("the records cannot separate 7

@@ -7,6 +7,8 @@ assembles to (generated from your own images and the annotation `fw/ann` by `mod
 gets no commented source of its own: it is described here by its differences. The tool is `model/tools/fwver.py`, the check `make check-fw-versions` (the table below between the
 marks must equal the tool's output; the tool's planted faults must each be found).
 
+(`make` targets named here that this repository does not have: `docs/firmware.md`, "How to read this document".)
+
 | Image | File (your own dumps; not in this repository) | CRC32 | Version text (L:7FB0) |
 |---|---|---|---|
 | v1.01 | `D550-V1.01.bin` | `c267019f` | "D-550   Ver 1.01", "… 20G7 D.000/0.9" |

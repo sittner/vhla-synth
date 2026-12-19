@@ -4,7 +4,8 @@
 
 A patch is a file of `fwann.py make-patch`: replace / insert operations on items of `fw/ann`, anchored by item id
 (`VIEW:ADDR`); the literal lines are our own code. `fwann.py generate --patch` gives the patched source tree and,
-with `--assemble`, its images. The annotation `fw/ann` is not changed by a patch. `make check-fw-patches` makes the
+with `--assemble`, its images. The annotation `fw/ann` is not changed by a patch. `make check-fw-patches` (a target
+where the hand-kept source is; here `make check-fw-ann-images` checks the patches) makes the
 test patches of `model/tools/fwann_test.py` afresh and makes every patch here again through the leak guard
 (`fw/ann/README.md`: copied instruction runs, the 3 + 3 pattern, `db` / `dw` bytes of an image, code in comments are
 refused; a run that is not a copy is accepted by name with `--accept-copy`). `si1.patch` accepts one:

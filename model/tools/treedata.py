@@ -85,6 +85,8 @@ LIVE_NOT_READ = {
         'the fallback of CHIP_ITEST, which the recipe sets (its need line names $(CHIP_ITEST)/bq)',
     ('check-gabench', 'assets/captures/2026-11-29/ga-sw', 'model/tools/gabench.py'):
         'a part of the check (benchcmp): without the captures it prints its own SKIP line (need.line) and the rest runs',
+    ('check-emu-extint', 'assets/cpubus_bench_2026-11-28d', 'vhdl78312/model/tools/extint/q54pulses.py'):
+        'optional: where the captures are, the committed pulse table is made again and compared; without them it says so',
 }
 # programs a CPU file runs that are built from this tree's sources: listed (NOTE), not failed
 LIVE_PRODUCTS = {'build/d550emu': 'model/emu/d550.cpp'}

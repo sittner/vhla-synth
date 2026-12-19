@@ -16,7 +16,7 @@ The program writes only to CPU-internal RAM and the working RAM (stack). The bat
 ```sh
 make build/irom_dump/dump78312.bin          # 64 KiB image for a 27C512
 ```
-Needs ASL (`asl`, `p2bin`; `ASLINC` defaults to `/usr/local/include/asl`). After assembling, `vhdl78312/model/tools/aslcheck.py`
+Needs ASL (`asl`, `p2bin`; `ASLINC` defaults to the include folder of the ASL submodule when that is checked out). After assembling, `vhdl78312/model/tools/aslcheck.py`
 disassembles the image with MAME's µPD78312 disassembler and checks every instruction against ASL's listing:
 same length, same mnemonic, same branch target, no illegal opcodes.
 
@@ -48,7 +48,7 @@ p. 7-36 ff.) and MAME's disassembler:
   register pair, and the spellings that reached them: must be refused with the message), `aforms.asm` / `aforms.expect`
   (the µPD78312's own 16-bit moves: must assemble to their bytes), `aslcheck.py --selftest` (the rule flags the bytes the
   old patch emitted; the plant, the rule off, misses them).
-- **From the round trip of the firmware source** (`make check-fw-src`; test
+- **From the round trip of the firmware source** (`make check-fw-src`, not in this repository; test
   `vhdl78312/asm/test78k3/forms.asm`): a register written by number keeps the general form (`MOV R1,R0` = `24 10`, not `D0` =
   `MOV A,R0`; same for `XCH`); `XCH r,r1` is `25`, r << 4 | r1 (data sheet p. 7-38; stock: nibbles swapped);
   `ADD … CMP saddr,saddr` in bytes is `78 + op` (stock: the word form's opcode). `include/reg78310.inc`: NEC's names

@@ -8,6 +8,8 @@ window, and the devices. **The table below is written by `model/tools/fwsrc.py r
 what the tool reads out of the source and the coverage runs is an error, in either direction; and a symbol with a
 site in an address range marked as read must have a description.
 
+(`make` targets named here that this repository does not have: `docs/firmware.md`, "How to read this document".)
+
 **How to read a row**
 - *Address:* the symbol's address, or its extent if `d550.inc` gives it a size: **a comment that begins with
   `{N}` says the symbol is N bytes** (decimal; `rx_ring equ 0c000h ; {512} …`, a word is `{2}`). A symbol with a

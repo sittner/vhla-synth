@@ -131,6 +131,10 @@ is neither a copy written as references nor accepted, and the comment rules on e
 
 ## Checks (repository targets)
 
+Only `make fw-rebase` and `make check-fw-ann-images` (your own images: the annotation and every patch generate the
+source, which assembles to the stored hashes) run in this repository. The other targets below need the hand-kept source and run
+where that is.
+
 - `make fw-ann`: unbake, which writes this folder from the commented source we keep and its listing (the private
   direction: it runs only where that source is). Run it after every change of that source.
 - `make check-fw-ann`: this folder equals a fresh unbake; generate gives the kept source text-identically and assembles to the images; the leak check; the render check: the default rendering of every instruction in this folder, and of every PSW bit form, assembles back to its bytes.

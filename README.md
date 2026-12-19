@@ -6,6 +6,12 @@ The D-550's digital part rebuilt in VHDL from the chips' behaviour, measured on 
 generator, the reverb and chorus chips, the gate array and the bus, the boot path, the flash CPU that keeps the
 battery RAM, the audio output; and the research behind it.
 
+**State:** the D-550's own firmware runs on the design on a Trenz TE0890 module (Spartan-7 `xc7s25`), with MIDI, the LCD
+and sound through an I2S DAC board; the board gate compares such a session with the emulator and the chips' models
+(`hdl/stage5/README.md` 9, 10). There is no finished instrument yet: the carrier board (keys, LEDs, card, MIDI
+and audio connectors) does not exist, the parts above hang on a breadboard. No ready bitstream is in git: you build it with
+Vivado and load your own ROM images beside it.
+
 - `hdl/`: the chips and the glue (`la32`, `mb87126`, `mb87137`, `d550`, `hyperram`, `audio_out`, `vol_pot`), the
   boot path (`boot`), the flash CPU (`flash_cpu`), the stages up to the instrument (`stage5`).
 - `model/emu/`: the emulator's board and chips (the CPU is the µPD78312 repository's); `model/sys/`: the emulator
