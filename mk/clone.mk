@@ -43,7 +43,7 @@ check-live-paths:
 # target docs/checks.md names, each path outside the public tree that its tree's recipes, its prerequisites, the
 # programs its recipes run or the C / C++ sources of the programs it builds name is in a need line of that tree, and
 # need/<target> is the first prerequisite of every target that has one; nothing private, seconds. The planted fault:
-# make check-need-lines NEED_PLANT=NEED_check-fw= (a need line taken away) must fail
+# make check-need-lines NEED_PLANT=NEED_check-la32= (a need line taken away) must fail
 check-need-lines:
 	python3 model/tools/livepaths.py needs $(NEED_PLANT)
 .PHONY: check-need-lines
@@ -648,10 +648,12 @@ check-emu-strexit-plants: need/check-emu-strexit-plants build/d550emu-plant-str 
 #                         the write, SER_PLANT_AT_ONCE) must fail
 build/d550emu-plant-ser: $(EMU_SRC) model/emu/*.h $(CPU)/model/emu/*.h model/emu/la32/*.h build/emu/sfr_names.inc build/emu/timing_table.inc
 	$(CXX) $(CXXFLAGS) -DSER_PLANT_AT_ONCE -I$(CPU)/model/emu -I$(CPU)/model/tools/dasm78k3/mame -Ibuild/emu -include emu.h -o $@ $(EMU_SRC)
-check-emu-serial: build/sertx_test build/d550emu build/remon/remon.bin
+N_SERCAP = assets/captures/2026-11-28/periph
+NEED_check-emu-serial = $(N_PCM) $(N_SERCAP)
+check-emu-serial: need/check-emu-serial build/sertx_test build/d550emu build/remon/remon.bin
 	build/sertx_test
 	python3 $(CPU)/model/tools/emuserial.py build/d550emu
-NEED_check-emu-serial-plants = $(N_PCM)
+NEED_check-emu-serial-plants = $(N_PCM) $(N_SERCAP)
 check-emu-serial-plants: need/check-emu-serial-plants build/d550emu-plant-ser build/remon/remon.bin
 	@if python3 $(CPU)/model/tools/emuserial.py build/d550emu-plant-ser > build/emuserial-plant.txt; \
 	  then cat build/emuserial-plant.txt; echo "plant at-once: NOT CAUGHT"; exit 1; \
@@ -709,7 +711,7 @@ write-chip-pkgs:
 # emulator cycle mode (model/emu/busq.h, cpu78k3_cycle.cpp) against the chip: the stored bus captures cycle by cycle,
 # and the timer measurements of all forms. Both need the chip data in build/itest (git-ignored, fw/itest/README.md).
 # the traces known to differ are listed (set, test, cycle counts, sites); the check passes on exactly that list.
-# After an emulator change that was looked at trace by trace: make check-cycle-bus CYCLE_BUS_EXPECT='--write-expect hdl/upd78312/tools/cmp_bus_known.txt'
+# After an emulator change that was looked at trace by trace: make check-cycle-bus CYCLE_BUS_EXPECT='--write-expect vhdl78312/hdl/upd78312/tools/cmp_bus_known.txt'
 # CYCLE_BUS_MORE_SETS / CYCLE_BUS_MORE_KNOWN: further sets and their list, for a tree that has them (empty here)
 CYCLE_BUS_EXPECT ?= --expect $(CPU)/hdl/upd78312/tools/cmp_bus_known.txt$(CYCLE_BUS_MORE_KNOWN)
 # the chip's bus captures and timer measurements of fw/itest (build/itest/<set>, git-ignored: the bench's results)
@@ -1332,3 +1334,8 @@ check-fcpu-rfcheck: need/check-fcpu-rfcheck
 .PHONY: flash-fw check-flash-fw-host check-flash-fw-cuts check-flash-fw-cuts-quick check-flash-fw-random flash-fw-plants flash-fw-sizes fcpu-cycles fcpu-syn check-fcpu-syn-guard
 # the phony targets of this part whose .PHONY line stood among another part's rules
 .PHONY: fw-la32who
+# the targets of this part that start the monitor in the emulator or on the machine from the test ROM (mk/cpu.mk TROM,
+# model/tools/cpuroot.py irom; check-cycle-bus loads your mask ROM image instead); in a rule of its own, so that
+# need/<target> stays their first prerequisite
+check-remon check-gabench check-hdl-ga-gate2 check-emu-strexit check-emu-strexit-plants check-emu-serial \
+check-emu-serial-plants check-cycle-timing check-periph check-hdl-stage2-unit: $(TROM)
