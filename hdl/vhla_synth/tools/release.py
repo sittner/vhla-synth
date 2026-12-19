@@ -128,7 +128,7 @@ def notes(tag):
 | `vhla-synth-{tag}.bit` | the bitstream |
 | `vhla-synth-{tag}-build.txt` | its build identity, timing, size and board test |
 | `vhla-synth-{tag}-timing.rpt`, `-utilization.rpt` | Vivado's reports of that build |
-| `d50-research-{tag}.pdf` | the research document |
+| `d50-research.pdf` | the research document |
 | `vhla-synth-{tag}-source.tar.gz` | the complete sources with the submodules the build needs |
 | `NOTICE.md` and the licence texts | the licences of all parts |
 | `{SUMS}` | the checksums |
@@ -234,7 +234,7 @@ def upload(out):
     if not rel['isDraft']:
         die(f'the release {tag} is published already: its files are not changed')
     have = {a['name'] for a in rel['assets']}
-    missing = {f'd50-research-{tag}.pdf', f'vhla-synth-{tag}-source.tar.gz', 'NOTICE.md'} - have
+    missing = {'d50-research.pdf', f'vhla-synth-{tag}-source.tar.gz', 'NOTICE.md'} - have
     if missing:
         die(f'the draft lacks {", ".join(sorted(missing))}: look at its workflow run')
     with tempfile.TemporaryDirectory() as tmp:
