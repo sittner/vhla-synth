@@ -23,10 +23,6 @@ private model/tools/fwcov.py private-input 5 the last coverage run: fwcov.py's d
 # commands (unbake, rename, the source report, the test trees, the figures' check) default to the private source fw/d550
 # by design; the targets that run those commands are this repository's (mk/private.mk).
 private model/tools/fwram.py brief 1 decided rest: the private-direction report's rule for the documents it skips
-# ---- decided rest: the licence file each public tree writes as its own: 2 hits in 1 line
-# REUSE.toml here holds the blocks of every side; the split writes each public tree its own (splitdry.py), so the
-# CPU repository's file has no block of the emulator's sound-chip model (rule sound-chip of the class product)
-product REUSE.toml sound-chip 2 decided rest: the private tree's licence blocks of all sides; the CPU repository's own file has none
 # ---- the paper sessions (one pass: plan 12.5): 185 hits in 20 lines
 # paper/ is the paper sessions'; the publication edit does not edit it.
 shorthand paper/bib/clone.bib date 5 paper/ is the paper sessions' (one pass, plan 12.5)

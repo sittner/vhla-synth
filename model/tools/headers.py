@@ -1,28 +1,26 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The licence header of every public source file of ours (make check-headers; pub/*/NOTICE.md says what is under
-which licence).
+"""The licence header of every public source file of ours (make check-headers; NOTICE.md says what is under which
+licence).
 
-    headers.py check              every public file of ours carries the header of its kind, or REUSE.toml lists it;
+    headers.py check              every file of ours carries the header of its kind, or REUSE.toml lists it;
                                   no REUSE.toml path and no table entry below is stale
-    headers.py apply [--dry-run]  writes the header into every public file of ours that lacks it or has another one;
+    headers.py apply [--dry-run]  writes the header into every file of ours that lacks it or has another one;
                                   a second run changes nothing
-    headers.py inventory          the public files per kind and side, and the files without a header per reason
-    headers.py toml SIDE          REUSE.toml with only the blocks and paths that place a file of SIDE (cpu or clone)
+    headers.py inventory          the files per kind, and the files without a header per reason
     headers.py selftest           one planted file per kind in a scratch folder: check fails, apply, apply again
                                   changes nothing, check passes; a listed file, a generated file and a required first
                                   line are left as they are
 
-The public set is the split map's cpu, clone and both sides (splitmap.py); in a tree without the map (a public
-repository) it is every tracked file. The header is two lines (three for a file transcribed from a third
+Every tracked file is judged. The header is two lines (three for a file transcribed from a third
 party), in the file's comment form, after the lines that must stay first (a shebang, a Python coding line, LaTeX
 magic comments, an XML declaration):
 
     # Copyright (C) 2026 <the copyright holder's name>
     # SPDX-License-Identifier: GPL-3.0-or-later         (documents: .md, .tex, .sty, .bib: CC-BY-SA-4.0)
 
-Never touched: files of the fork and private sides, submodules, the licence texts, REUSE.toml, the files REUSE.toml
+Never touched: submodules, the licence texts, REUSE.toml, the files REUSE.toml
 lists (third-party files, data whose bytes a check reads or hashes, records written by tools: the listing carries
 their licence), and the generated sources of the design (GENERATED: their generator writes the header through
 text() below; check-*-pkg compares them). Nothing is read from git's configuration or the environment: the result
@@ -31,13 +29,14 @@ depends only on the tree.
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import tomllib
 
 ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import splitmap  # noqa: E402
+import cpuroot  # noqa: E402
 
 COPYRIGHT = 'Copyright (C) 2026 Sascha Ittner'
 GPL3 = 'GPL-3.0-or-later'
@@ -52,7 +51,6 @@ GENERATED = {
     'hdl/upd78312/rtl/upd78312_tab_pkg.vhd': ('hdl/upd78312/tools/gen_core.py', None),
 }
 # a tree's own entries (model/tools/cpuroot.py tree_data: HEADER_ORIGINS, HEADER_DERIVED, HEADER_GENERATED)
-import cpuroot  # noqa: E402
 _MORE = cpuroot.tree_data()
 if _MORE:
     ORIGINS.update(getattr(_MORE, 'HEADER_ORIGINS', {}))
@@ -62,7 +60,7 @@ if _MORE:
 # comment form per file kind: (prefix, suffix)
 FORMS = {'#': ('# ', ''), '--': ('-- ', ''), '/*': ('/* ', ' */'), ';': ('; ', ''), '%': ('% ', ''),
          '<!--': ('<!-- ', ' -->')}
-BY_EXT = {'.py': '#', '.sh': '#', '.mk': '#', '.tcl': '#', '.xdc': '#', '.gitignore': '#', '.yml': '#',
+BY_EXT = {'.py': '#', '.sh': '#', '.mk': '#', '.tcl': '#', '.xdc': '#', '.yml': '#', '.gitignore': '#',
           '.vhd': '--',
           '.c': '/*', '.h': '/*', '.cpp': '/*', '.S': '/*', '.ld': '/*',
           '.asm': ';', '.inc': ';',
@@ -164,19 +162,18 @@ class Listing:
         return [p for _, pats, rxs in self.blocks for p, x in zip(pats, rxs) if not any(x.match(q) for q in paths)]
 
 
-# ---- the public set and the classes ----------------------------------------------------------------------------------
+# ---- the files and the classes ---------------------------------------------------------------------------------------
 
-def public_set(root=ROOT):
-    """-> ({path: side}, every tracked path, whether the map was there)"""
-    if os.path.exists(os.path.join(root, '.git')):
-        files = splitmap.tracked(root)
-    else:                                   # not a repository's top (the self-test's scratch tree): every file in it
-        files = sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs)
-    mp = os.path.join(root, os.path.relpath(splitmap.MAP, splitmap.ROOT))
-    if not os.path.exists(mp):
-        return {p: 'public' for p in files}, files, False
-    got, _, _ = splitmap.place(splitmap.parse(open(mp, encoding='utf-8').read()), files)
-    return {p: r.side for p, r in got.items() if r.side in splitmap.PUBLIC}, files, True
+def is_repo(root):
+    return os.path.exists(os.path.join(root, '.git'))
+
+
+def tracked(root=ROOT):
+    """every tracked path; in a folder that is no repository's top (the self-test's scratch tree) every file in it"""
+    if is_repo(root):
+        out = subprocess.run(['git', 'ls-files', '-z'], cwd=root, capture_output=True, check=True).stdout
+        return sorted(p for p in out.decode().split('\0') if p)
+    return sorted(os.path.relpath(os.path.join(d, f), root) for d, _, fs in os.walk(root) for f in fs)
 
 
 def classify(path, root, listing):
@@ -259,19 +256,17 @@ def state(path, root):
 
 
 def scan(root=ROOT):
-    pub, files, mapped = public_set(root)
+    files = tracked(root)
     listing = Listing(os.path.join(root, 'REUSE.toml'))
-    rows = []
-    for p in sorted(pub):
-        kind, reason = classify(p, root, listing)
-        rows.append((p, pub[p], kind, reason))
-    return rows, listing, files, mapped
+    return [(p, *classify(p, root, listing)) for p in files], listing, files
 
 
 def check(root=ROOT, quiet=False):
-    rows, listing, files, mapped = scan(root)
+    rows, listing, files = scan(root)
     faults = []
-    for p, side, kind, reason in rows:
+    if not files:
+        faults.append('no tracked file: nothing was checked')
+    for p, kind, reason in rows:
         if kind == 'unknown':
             faults.append(f'{p}: {reason}')
         elif kind in ('ours', 'generated'):
@@ -281,26 +276,23 @@ def check(root=ROOT, quiet=False):
                 faults.append(f'{p}: header {st} ({how})')
     for g in listing.stale(files):
         faults.append(f'REUSE.toml: the path {g} lists no tracked file')
-    if mapped:
-        # a stale entry: a file this tree's map places (a public tree's map has its own sides' rules only: the other
-        # repository's files are no entry of this tree)
-        rules = splitmap.parse(open(os.path.join(root, os.path.relpath(splitmap.MAP, splitmap.ROOT)), encoding='utf-8').read())
+    if is_repo(root):                       # the tables name this tree's files, not the self-test's scratch tree's
         for p in list(DERIVED) + list(GENERATED):
-            if not os.path.isfile(os.path.join(root, p)) and p in splitmap.place(rules, [p])[0]:
+            if p not in files and not os.path.isfile(cpuroot.cpu(p)):     # (a superproject: the CPU tree's own entry)
                 faults.append(f'headers.py: {p} (DERIVED / GENERATED) is not in the tree')
     for f in faults if not quiet else ():
         print('FAIL', f)
-    n = sum(1 for r in rows if r[2] in ('ours', 'generated'))
+    n = sum(1 for r in rows if r[1] in ('ours', 'generated'))
     if not quiet:
-        print(f'check-headers: {len(rows)} public files, {n} with a header, {len(rows) - n} without (listed, '
+        print(f'check-headers: {len(rows)} files, {n} with a header, {len(rows) - n} without (listed, '
               f'submodules, licence texts); {len(faults)} fault(s); {"PASS" if not faults else "FAIL"}')
     return 1 if faults else 0
 
 
 def apply(root=ROOT, dry=False, quiet=False):
-    rows, _, _, _ = scan(root)
+    rows, _, _ = scan(root)
     changed, bad = [], []
-    for p, side, kind, reason in rows:
+    for p, kind, reason in rows:
         if kind != 'ours':
             continue
         st, new = state(p, root)
@@ -324,44 +316,20 @@ def apply(root=ROOT, dry=False, quiet=False):
 
 
 def inventory(root=ROOT):
-    rows, _, _, _ = scan(root)
+    rows, _, _ = scan(root)
     from collections import Counter
     c = Counter()
-    for p, side, kind, reason in rows:
+    for p, kind, reason in rows:
         if kind == 'ours':
             k = 'ours ' + reason.split(' ')[0] + ' (' + licence_of(p) + ')'
         elif kind == 'generated':
             k = 'generated source (' + licence_of(p) + ')'
         else:
             k = kind + ': ' + reason
-        c[(k, side)] += 1
-    sides = sorted({s for _, s in c})
-    print('kind'.ljust(60) + ''.join(s.rjust(8) for s in sides) + 'total'.rjust(8))
-    for k in sorted({k for k, _ in c}):
-        n = [c[(k, s)] for s in sides]
-        print(k[:60].ljust(60) + ''.join(str(x).rjust(8) for x in n) + str(sum(n)).rjust(8))
-    return 0
-
-
-def toml_side(side, root=ROOT):
-    sides = side.split(',')
-    if not sides or any(s not in ('cpu', 'clone') for s in sides):
-        print('headers: toml SIDE[,SIDE]: cpu, clone or cpu,clone (a tree that holds both sides\' files)',
-              file=sys.stderr)
-        return 2
-    pub, _, _ = public_set(root)
-    mine = [p for p, s in pub.items() if s in sides or s == 'both']
-    raw = open(os.path.join(root, 'REUSE.toml'), encoding='utf-8').read()
-    parts = re.split(r'(?m)^(?=# reason: )', raw)
-    out = [parts[0]]
-    for part in parts[1:]:
-        m = re.search(r'(?ms)^path = (\[.*?\]|"[^"]*")', part)
-        pats = tomllib.loads('path = ' + m.group(1))['path']
-        pats = pats if isinstance(pats, list) else [pats]
-        keep = [p for p in pats if any(glob_rx(p).match(q) for q in mine)]
-        if keep:
-            out.append(part[:m.start(1)] + '[' + ', '.join(f'"{p}"' for p in keep) + ']' + part[m.end(1):])
-    sys.stdout.write(''.join(out).rstrip('\n') + '\n')
+        c[k] += 1
+    print('kind'.ljust(60) + 'files'.rjust(8))
+    for k in sorted(c):
+        print(k[:60].ljust(60) + str(c[k]).rjust(8))
     return 0
 
 
@@ -450,7 +418,7 @@ def selftest():
         # a stale REUSE.toml path fails
         os.remove(os.path.join(tmp, 'a/plain.xyz'))
         expect('a REUSE.toml path that lists nothing fails', check(tmp, quiet=True) == 1)
-        # toml_side's block filter
+        # REUSE.toml's path patterns
         expect('glob ** crosses folders, * does not', glob_rx('**/*.txt').match('a/b/c.txt')
                and glob_rx('**/*.txt').match('c.txt') and not glob_rx('a/*.json').match('a/b/c.json'))
     finally:
@@ -473,8 +441,6 @@ def main(argv):
         return apply(dry='--dry-run' in argv[1:])
     if cmd == 'inventory':
         return inventory()
-    if cmd == 'toml' and len(argv) == 2:
-        return toml_side(argv[1])
     if cmd == 'selftest':
         return selftest()
     print(__doc__)
