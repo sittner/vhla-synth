@@ -48,3 +48,11 @@ path = ["model/emu/la32/la32.cpp", "model/emu/la32/la32.h", "model/emu/la32/la32
 precedence = "override"
 SPDX-FileCopyrightText = ["Copyright (C) 2024, 2025 nukeykt", "Copyright (C) 2026 Sascha Ittner"]
 SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# reason: data
+# The carrier board's design files: KiCad's formats and the front panel's drawing (written by the CAD programs).
+[[annotations]]
+path = ["hw/carrier/*.kicad_*", "hw/carrier/fp-lib-table", "hw/carrier/*.pretty/*.kicad_mod", "hw/mech/*.dxf"]
+precedence = "override"
+SPDX-FileCopyrightText = "Copyright (C) 2026 Sascha Ittner"
+SPDX-License-Identifier = "CERN-OHL-S-2.0"

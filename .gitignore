@@ -47,3 +47,9 @@ __pycache__/
 /asm/asl-current/doc_*/*.doc
 *.lst
 *.p
+
+# KiCad's per-user state, caches, locks and backups
+*.kicad_prl
+fp-info-cache
+~*.lck
+*-backups/

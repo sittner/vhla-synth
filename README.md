@@ -17,7 +17,8 @@ Many thanks to them, too.
 
 The hardware is based on Trenz Electronic's
 [S7 Mini FPGA board](https://www.trenz-electronic.de/en/S7-Mini-Fully-Open-Source-Module-with-AMD-Spartan-7S25-1C-64-Mbit-HyperRAM/TE0890-02-P1C-5-A);
-a nice carrier board is currently a work in progress. The CPU core, a µPD78312 in VHDL, is a project of its own:
+a nice carrier board is currently a work in progress (`hw/`,
+[schematic (PDF)](https://github.com/sittner/vhla-synth/releases/latest/download/d50-carrier-schematic.pdf)). The CPU core, a µPD78312 in VHDL, is a project of its own:
 [vhdl78312](https://github.com/sittner/vhdl78312). The research and design process is documented in the
 [research document (PDF)](https://github.com/sittner/vhla-synth/releases/latest/download/d50-research.pdf).
 
@@ -29,13 +30,14 @@ battery RAM, the audio output; and the research behind it.
 
 **State:** the D-550's own firmware runs on the design on a Trenz TE0890 module (Spartan-7 `xc7s25`), with MIDI, the LCD
 and sound through an I2S DAC board; the board gate compares such a session with the emulator and the chips' models
-(`hdl/vhla_synth/README.md` 9, 10). The carrier board (keys, LEDs, card, MIDI and audio connectors) is a work in
+(`hdl/vhla_synth/README.md` 9, 10). The carrier board (`hw/`: keys, LEDs, LCD, MIDI and audio connectors) is a work in
 progress; until it exists, the parts above hang on a breadboard. No ready bitstream is in git: take a release's or
 build it with Vivado, and load your own ROM images beside it.
 
 - `hdl/`: the chips and the glue (`la32`, `mb87126`, `mb87137`, `d550`, `hyperram`, `audio_out`, `vol_pot`), the
   boot path (`boot`), the flash CPU (`flash_cpu`), the full design (`vhla_synth`, the top level that becomes the
   bitstream) and the test design that runs the monitor (`stage1`).
+- `hw/`: the carrier board (a KiCad project, not finished) and the front panel's drawing: `hw/README.md`.
 - `model/emu/`: the emulator's board and chips (the CPU is the µPD78312 repository's); `model/sys/`: the emulator
   joined with the flash CPU's host build; `model/tools/`: the chips' models and the measurement tools.
 - `fw/boot/` (the boot ROM: the only program of ours in the bitstream), `fw/flash/` (the flash CPU's program),
@@ -93,7 +95,7 @@ the module's flash needs your images: `make flash-images`, then `make flash-data
 `make bitfile DEBUG=1` builds the development version with the debug port, which the board gate listens to, into
 `build/out/vhla_synth_debug`.
 
-A release on GitHub has a ready bitstream (without the debug port), the research document as a PDF and the complete sources in one archive (GitHub's own
+A release on GitHub has a ready bitstream (without the debug port), the research document and the carrier board's schematic as PDFs and the complete sources in one archive (GitHub's own
 "Source code" archives lack the submodules). How a release is made: `hdl/vhla_synth/README.md` 13.
 
 ## First commands
@@ -115,7 +117,8 @@ project is about. This project is independent: it is not affiliated with, sponso
 
 Copyright (C) 2026 Sascha Ittner. The code and the data of this repository are under the GNU General Public License,
 version 3 or any later version (`LICENSE`); the documents (`docs/`, the README files, the research document in `paper/`)
-are under Creative Commons Attribution-ShareAlike 4.0 (`LICENSES/CC-BY-SA-4.0.txt`). The LA32 files that come
+are under Creative Commons Attribution-ShareAlike 4.0 (`LICENSES/CC-BY-SA-4.0.txt`); the carrier board's design files
+(`hw/`) are under the CERN Open Hardware Licence Version 2 - Strongly Reciprocal (`LICENSES/CERN-OHL-S-2.0.txt`). The LA32 files that come
 from Nuked-MT32 or are transcribed from it are under GPL-2.0-or-later; the flash CPU is NEORV32's, under BSD-3-Clause, whose notice goes
 with every bitstream; `NOTICE.md` lists each third-party part, its licence and what we changed, and `REUSE.toml` the
 files that carry no header of their own. Not in this repository: Roland's ROM images (firmware, mask ROM, PCM), the

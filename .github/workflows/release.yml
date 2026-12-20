@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
-# A release tag (vX.Y.Z, vX.Y.Z-rcN) on main: a draft release with the research document, the licences and the complete
-# sources (hdl/vhla_synth/README.md 13). The bitstream needs Vivado: `make release` adds it to the draft.
+# A release tag (vX.Y.Z, vX.Y.Z-rcN) on main: a draft release with the research document, the carrier board's schematic, the
+# licences and the complete sources (hdl/vhla_synth/README.md 13). The bitstream needs Vivado: `make release` adds it to the draft.
 # A person publishes it. A pull request that changes this builds the same files and makes no release.
 name: release
 
@@ -22,6 +22,9 @@ jobs:
     uses: ./.github/workflows/paper.yml
     with:
       version: ${{ github.event_name == 'push' && github.ref_name || 'v0.0.0-rc0' }}
+
+  schematic:
+    uses: ./.github/workflows/schematic.yml
 
   source:
     runs-on: ubuntu-24.04
@@ -51,7 +54,7 @@ jobs:
 
   # everything the draft holds, in one folder; also on a pull request, so that only the last step is new at a tag
   files:
-    needs: [paper, source]
+    needs: [paper, schematic, source]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -61,16 +64,18 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: in
-      # the PDF keeps one name in every release: README.md links to the latest one
+      # the PDFs keep their names in every release: README.md links to the latest ones
       - name: Collect the files
         run: |
           mkdir -p release/files
           find in -name 'd50-research.pdf' -type f -exec cp {} release/files/d50-research.pdf \;
+          find in -name 'd50-carrier-schematic.pdf' -type f -exec cp {} release/files/d50-carrier-schematic.pdf \;
           find in -name '*-source.tar.gz' -type f -exec cp {} release/files/ \;
           cp NOTICE.md LICENSES/*.txt release/files/
           python3 hdl/vhla_synth/tools/release.py notes "$VERSION" > release/notes.md
           ls -l release/files
           test "$(head -c 5 release/files/d50-research.pdf)" = "%PDF-"
+          test "$(head -c 5 release/files/d50-carrier-schematic.pdf)" = "%PDF-"
           gzip -t "release/files/vhla-synth-$VERSION-source.tar.gz"
       - uses: actions/upload-artifact@v7
         with:

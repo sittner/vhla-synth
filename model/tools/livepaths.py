@@ -40,7 +40,7 @@ MAX_DATA_JSON = 100_000
 COMMENT = {'.py': r'#', '.sh': r'#', '.tcl': r'#', '.xdc': r'#', '.txt': r'#', '.vhd': r'--', '.asm': r';', '.inc': r';',
            '.cpp': r'//', '.c': r'//', '.h': r'//', '.hpp': r'//', '.S': r'#'}
 NOT_CHECKED = ('build/', 'ext-storage/', 'assets/', 'captures/', 'roms/', 'sim/')
-CHECKED_TOPS = ('hdl/', 'fw/', 'model/', 'asm/', 'ref/', 'docs/')
+CHECKED_TOPS = ('hdl/', 'fw/', 'model/', 'asm/', 'ref/', 'docs/', 'hw/')
 MAX_READ = 2_000_000
 # known missing paths: reported (KNOWN), not failed; each entry says what the reference is. Remove an entry
 # when its reference is fixed.
@@ -636,7 +636,8 @@ def need_lines(targets=None, make_args=(), deep=False):
 # that name; the CPU repository's modules included), to the standard library or to one of THIRD_PARTY_PY. The programs a
 # file runs by path are check-live-paths' part. The CPU repository's own programs are judged there, not here.
 THIRD_PARTY_PY = {'numpy', 'scipy', 'matplotlib', 'serial', 'PIL', 'mido', 'rtmidi', 'usb', 'spidev', 'smbus',
-                  'RPi', 'gpiozero', 'gpiod', 'lgpio', 'cocotb', 'vunit', 'pytest', 'yaml', 'PySimpleGUI', 'sounddevice', 'soundfile'}
+                  'RPi', 'gpiozero', 'gpiod', 'lgpio', 'cocotb', 'vunit', 'pytest', 'yaml', 'PySimpleGUI', 'sounddevice', 'soundfile',
+                  'pcbnew'}
 
 
 def py_imports(text):

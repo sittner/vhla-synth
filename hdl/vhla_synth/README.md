@@ -153,7 +153,7 @@ slow like the other outputs; the 330 Ω with a cable and an adapter input (about
 1.09 µs (918.7 kbit/s): no concern. The outputs LVCMOS33, 8 mA, slow slew;
 QH with the FPGA's pull-up, so that an absent carrier reads FFH (no key); a high LED pin lights (the carrier's
 transistor or a resistor and LED to ground: 3 mA at 1 kΩ). **The pin assignment of the key matrix is a proposal for the
-carrier** (`docs/system.md` 6.0.4 (c) lists it as such); the carrier's design may move it: only `vhla_synth.xdc` changes.
+carrier** (`docs/system.md` 6.0.4 (c) lists it as such); the carrier's schematic (`hw/carrier/pins.md`) takes it as it is.
 A 74HC165 at 3.3 V was wired on these pins and the keys seemed to work when pressed by hand: the pins and the shift clock of 8.192 MHz work with that part at room temperature; no gate judges
 a key press.
 
@@ -690,7 +690,7 @@ A release has two halves: GitHub makes what needs no Vivado, a machine with Viva
 1. On the commit of `main` to release: `make bitfile ROMCHECK=required`. No board is needed. The board gate (9) is a
    development check: run it on the `DEBUG=1` build when the design has changed, not for the release's sake.
 2. Tag that commit `vX.Y.Z` (or `vX.Y.Z-rcN` for a trial) and push the tag. `.github/workflows/release.yml` makes a
-   **draft** release with the research document (its title page names the version), the licences and the complete
+   **draft** release with the research document (its title page names the version), the carrier board's schematic, the licences and the complete
    sources with the submodules the build needs.
 3. With the tag checked out: `make release`. It looks for Roland data in the bitstream once more, writes the bitstream,
    its record and two of Vivado's reports (without the host's name) into `build/release`, and uploads them and

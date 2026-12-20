@@ -8,11 +8,12 @@ Copyright (C) 2026 Sascha Ittner.
 |---|---|---|
 | Our code: VHDL, C, C++, Python, shell, Tcl, assembly, constraints, make files; our data (tests, expected results, tables, run scripts) | GPL-3.0-or-later | `LICENSE`, `LICENSES/GPL-3.0-or-later.txt` |
 | Our documents: `docs/`, the README files, the research document `paper/` with its figures and extracts | CC-BY-SA-4.0 | `LICENSES/CC-BY-SA-4.0.txt` |
+| The carrier board's design files: the KiCad project `hw/carrier`, the drawing `hw/mech/d550-front.dxf` | CERN-OHL-S-2.0 | `LICENSES/CERN-OHL-S-2.0.txt` |
 | Nuked-MT32's LA32 and what is transcribed from it (below) | GPL-2.0-or-later | `LICENSES/GPL-2.0-or-later.txt` |
 | NEORV32 (below) | BSD-3-Clause | `LICENSES/BSD-3-Clause.txt` and `hdl/ext/neorv32/LICENSE` |
 
 Every source file of ours carries its copyright line and an `SPDX-License-Identifier` line. The files that carry no
-header (data a check reads byte for byte, records written by our tools, the firmware annotation and patches whose
+header (the KiCad files, data a check reads byte for byte, records written by our tools, the firmware annotation and patches whose
 bytes are compared, the third-party files) are listed with their licence in `REUSE.toml`.
 `model/tools/headers.py check` (`make check-headers`) checks both.
 
@@ -55,6 +56,14 @@ project is about. This project is independent: it is not affiliated with, sponso
   `COPYING` (GNU General Public License version 2) and `SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only` on its
   sources. It is a build tool: it assembles the boot loader, the monitor programs and the test programs; none of its
   source is compiled into our programs or into a bitstream.
+
+### KiCad's libraries
+- **Where:** the symbols in `hw/carrier/d50-clone.kicad_sch` and the footprints in `hw/carrier/d50-clone.kicad_pcb`,
+  which KiCad copies into a design. `hw/carrier/d50-clone.pretty` is ours.
+- **Licence:** CC-BY-SA-4.0 with KiCad's exception for designs: "To the extent that the creation of electronic designs
+  that use 'Licensed Material' can be considered to be 'Adapted Material', then the copyright holder waives article 3
+  of the license with respect to these designs and any generated files which use data provided as part of the
+  'Licensed Material'." So the board is under our licence. The libraries themselves are not in this repository.
 
 ## What a bitstream built from this repository contains
 - our cores and glue (the µPD78312 from the CPU repository, the gate arrays, the reverb and chorus chips, the boot ROM's
