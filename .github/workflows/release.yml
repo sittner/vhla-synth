@@ -1,7 +1,7 @@
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
 # A release tag (vX.Y.Z, vX.Y.Z-rcN) on main: a draft release with the research document, the licences and the complete
-# sources (hdl/vhla_synth/README.md 13). The bitstream needs Vivado and the board: `make release` adds it to the draft.
+# sources (hdl/vhla_synth/README.md 13). The bitstream needs Vivado: `make release` adds it to the draft.
 # A person publishes it. A pull request that changes this builds the same files and makes no release.
 name: release
 

@@ -16,6 +16,11 @@ header (data a check reads byte for byte, records written by our tools, the firm
 bytes are compared, the third-party files) are listed with their licence in `REUSE.toml`.
 `model/tools/headers.py check` (`make check-headers`) checks both.
 
+## Trademarks
+
+Roland, D-50 and D-550 are names or trademarks of Roland Corporation, used here only to say which instrument this
+project is about. This project is independent: it is not affiliated with, sponsored by or endorsed by Roland.
+
 ## Third-party parts
 
 ### Nuked-MT32 (the LA32)

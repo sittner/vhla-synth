@@ -16,12 +16,12 @@ loads them through the `fc_*` signals while the boot ROM shows its progress, the
 the firmware; the instrument plays from MIDI IN (J2-1). The key matrix (the scan lines and the 74HC165's three lines),
 the three LEDs, the power-fail input and the volume pot's input are on pins (`docs/system.md` 7.4.3, 3.2, 7.4.2, 9.3
 row 16; the carrier does not exist: no carrier reads "no key", the power good and full volume). A debug port (test
-only) streams the design's own writes to the sound chips, the tone RAM, the LCD and P0, the MIDI bytes and the chain's
+only, `make bitfile DEBUG=1`; a release has none) streams the design's own writes to the sound chips, the tone RAM, the LCD and P0, the MIDI bytes and the chain's
 running CRC32 on one pin (J9-5, ball A5). The judge (section 6) compares a session of MIDI messages with the emulator
 where that is exact and the sound with the chain's reference fed with the design's own writes.
 
 Checks: `docs/checks.md`, level-2 line `synth` (the LA32's /INT into the CPU, 7.4: line `int`); level 1 is
-`make bitfile` and the board gate (9).
+`make bitfile` and, on the build with the debug port, the board gate (9).
 
 ## 1. What the firmware finds in the design
 
@@ -45,7 +45,8 @@ one note-on by hand, which decided what "equal to the emulator" means here (6.4)
 ```
 vhla_synth_top       the clocking and the vendor primitives (IBUF, MMCM 1, BUFG, MMCM 2, 3 BUFG,
                      hyperram_io as u_io, STARTUPE2 as u_su); LED D14 the boot's / a heartbeat, C14 the boot's / ok; the
-                     key, LED, debug, power-fail and volume pins; generics BUILD_ID, MROM_INIT / EP_INIT (false)
+                     key, LED, debug, power-fail and volume pins; generics BUILD_ID, DEBUG_PORT,
+                     MROM_INIT / EP_INIT (false)
   vhla_synth_clkgen  (PARTS.md 3: rst, rst_snd, rst_cfg, xtal_ce, step_ce)
   vhla_synth_pads    (RxD's synchroniser)
   vhla_synth_core    (no vendor primitive)
@@ -62,7 +63,7 @@ vhla_synth_top       the clocking and the vendor primitives (IBUF, MMCM 1, BUFG,
                      reboot, the store strobes, the power-fail input pfail_n; generic FCPU (false: left out, the
                      firmware bench); its failure state blinks the MIDI LED (5)
     u_hr             hyperram (hdl/hyperram): PCM <- the LA32, CPU <- d550_bus, the third port <- the flash CPU
-    u_dbg            vhla_synth_dbg: the debug port (TEST ONLY)
+    g_dbg.u_dbg      vhla_synth_dbg: the debug port (TEST ONLY: generic DEBUG_PORT, the core's DBG_PORT)
 ```
 
 Files: `rtl/vhla_synth_top.vhd`, `rtl/vhla_synth_core.vhd`, `rtl/vhla_synth_dbg.vhd`; `vhla_synth.xdc`; `build.tcl`; `tb/tb_s5dbg.vhd`
@@ -175,6 +176,12 @@ switch-on. Optional: three LEDs with resistors on J2-8 / -12 / -13 to ground.
 The monitor is gone, so the test registers of stages 1-4 have no reader. A
 transmit-only stream on one pin needs no command, nothing in the instrument's path, and its encoder is judged end to end
 in simulation; the MIDI adapter stays MIDI.
+
+**Two builds.** `make bitfile` leaves the port out (J9-5 stays at the idle level; C14 shows the HyperRAM's state alone):
+this is the bitstream a release carries. `make bitfile DEBUG=1` has it, in its own output folder
+(`vhla_synth_debug` beside `vhla_synth`), with its own build identity. `DEBUG=1` also directs `board-load`,
+`flash-images` and `flash-bit` to that build; `board-gate`, `board-failboots`, `board-song` and `check-s5board` always
+use it. Both have their build identity as the bitstream's user ID (in the file's header and in the FPGA's USERCODE).
 
 ### 6.2 The records (`rtl/vhla_synth_dbg.vhd`'s header; `tools/s5dbg.py`)
 
@@ -431,7 +438,18 @@ with its build identity). The build ends with `rfcheck.py` on the flash CPU's su
 and `romcheck5.py` (8.3); either failing fails the build. Without the ROM images `romcheck5.py` cannot run: the build then
 ends with a warning and `romcheck.txt` says NOT CHECKED (`ROMCHECK=required` refuses such a build).
 
-**The latest build, 20405faf** (the shared parts in this folder, `PARTS.md`; the same logic as 55323aad): timing met, setup
+**The latest builds** come from one source state, the same logic as 20405faf with the debug port optional (6.1):
+
+| | `make bitfile` | `make bitfile DEBUG=1` |
+|---|---|---|
+| build | fc4b791e | bd352e6d |
+| setup / hold | +0.351 / +0.024 ns | +0.351 / +0.038 ns |
+| the flash CPU's setup; the debug port's | +0.639 ns; none | +0.694 ns; +1.305 ns |
+| LUT / FF | 9 412 (64 %) / 6 135 (21 %) | 10 426 (71 %) / 7 850 (27 %) |
+| block RAM tiles (of 45) / DSP48 | 43.5 / 5 | 44.5 / 5 |
+| the board gate, loaded into the RAM | not possible (no debug port) | 20 / 20 |
+
+**Build 20405faf** (the shared parts in this folder, `PARTS.md`; the same logic as 55323aad): timing met, setup
 +0.351 ns, hold +0.006 ns, the flash CPU's setup +1.110 ns, the debug port's +1.451 ns; 10 424 LUT (71 %), 7 850 FF,
 44.5 of 45 block RAM tiles, 5 DSP48; 593 s. The board gate on it, loaded into the RAM: 20 / 20. Build 4cf171f8, the first
 named `vhla_synth_top`, had +0.351 / +0.040 ns and the same 20 / 20.
@@ -488,7 +506,9 @@ file (`romcheck.py`'s docstring has the exact rule).
 
 ### 9.1 The sequence
 
-`make bitfile` and `make flash-images` put everything into `S5_OUT`. **The gate loads the bitstream into the FPGA's RAM** (`make board-load`; `s5board.py gate
+The gate judges the build with the debug port: `make bitfile DEBUG=1`. That and `make flash-images DEBUG=1` put everything
+into its `S5_OUT`, `vhla_synth_debug`. A bitstream without the port is the same source placed and routed on its own: its
+timing report and the simulations speak for it, the gate does not. **The gate loads the bitstream into the FPGA's RAM** (`make board-load`; `s5board.py gate
 --flash` reboots from the flash instead) and writes nothing into the flash; the flash's data area must hold the full design's
 images (`make flash-data`, refused below 200000H, written again only when the images or the layout change;
 `make flash-full CONFIRM=erase-the-configuration-design` writes the bitstream too). The gate's session: the
@@ -509,7 +529,7 @@ the LA32 equal = the reverb, its word port, the chorus return; chorus alone = th
 `audio_out` or the pad registers; flags: perr = the frame phase, ovf = the debug port lost records (921 600 baud is
 required); three damaged captures in a row: the capture path, not the design (12, item 16).
 
-**The failure boots are their own target** (`make board-failboots`): only
+**The failure boots are their own target** (`make board-failboots`, after `make flash-images DEBUG=1`): only
 the boot loader, the boot block or the flash layout can change their result. Four failure boots with stage 1's images
 (MIDI OUT `F0 7D 42 0n F7`, n = 3, 7, 6, 3; all four end in the loader, which sends the message once
 on entry, `hdl/boot/README.md` 5), then the full design's `flash_data` written back and verified, a reboot from the flash and
@@ -620,7 +640,7 @@ says "Folded", with the reason where it is not.
 ## 12. Workarounds in force
 
 1. **The debug port** (`vhla_synth_dbg`, J9-5, a second adapter; 959 LUT, 1 690 FF, 2 RAMB18 at 4 KiB in build 513e6f1b):
-   test only; the instrument has none of it. It reads signals the blocks have and drives nothing but its pin and C14's
+   test only, in the builds with `DEBUG=1`; the instrument and the release have none of it. It reads signals the blocks have and drives nothing but its pin and C14's
    ovf.
 2. (Ended: the battery RAM's saves are the flash CPU's; on the board in the
    power-cut campaign of 2026-12-13.)
@@ -665,11 +685,10 @@ says "Folded", with the reason where it is not.
 
 ## 13. Making a release
 
-A release has two halves: GitHub makes what needs no Vivado, the machine with Vivado and the board adds the bitstream.
+A release has two halves: GitHub makes what needs no Vivado, a machine with Vivado adds the bitstream.
 
-1. On the commit of `main` to release: `make bitfile ROMCHECK=required`, then `make board-gate`. A passed gate leaves
-   `gate.json` beside the bitstream (the build identity, the bitstream's SHA-256, the checks); the next build and the
-   next gate remove it.
+1. On the commit of `main` to release: `make bitfile ROMCHECK=required`. No board is needed. The board gate (9) is a
+   development check: run it on the `DEBUG=1` build when the design has changed, not for the release's sake.
 2. Tag that commit `vX.Y.Z` (or `vX.Y.Z-rcN` for a trial) and push the tag. `.github/workflows/release.yml` makes a
    **draft** release with the research document (its title page names the version), the licences and the complete
    sources with the submodules the build needs.
@@ -680,6 +699,6 @@ A release has two halves: GitHub makes what needs no Vivado, the machine with Vi
 
 `make release` (`tools/release.py`) stops when the tree or a submodule is changed or not at the tag, when the bitstream's
 build identity is not the one of these sources, when the timing is not met, when an image for the Roland check is
-missing or the check fails, when no board gate passed with this very bitstream loaded into the RAM, when a file names
+missing or the check fails, when the build has the debug port, when the bitstream's user ID is another, when a file names
 the machine or its user, and when the release is published already. It uploads only the files it names: the flash
 images (`make flash-images`) hold your ROM images and are never among them.

@@ -8,7 +8,8 @@
 #   <gen dir>: eprom_init_pkg.vhd, boot_rom_pkg.vhd, audio_out_coef_pkg.vhd,
 #   mcp_gen.xdc, fcpu_prog_pkg.vhd (the flash CPU's program, hdl/flash_cpu/tools/bin2pkg.py); the
 #   four chip-data packages (upd78312_tab_pkg, la32_gen_pkg, mb87126_rom_pkg, mb87137_rom_pkg) from the blocks' rtl/;
-#   <generics>: e.g. "BUILD_ID=32'h1234abcd"
+#   <generics>: e.g. "BUILD_ID=32'h1234abcd", for the build with the debug port also DEBUG_PORT=true. The build
+#   identity is also the bitstream's user ID (its header and USERCODE: the release has no debug port to say it)
 # Writes into <out dir>: vhla_synth_top.bit and the reports below.
 set out  [lindex $argv 0]
 set gen  [lindex $argv 1]
@@ -62,6 +63,11 @@ read_xdc -unmanaged $hdl/flash_cpu/syn/neorv32_rf.xdc
 set gl {}
 foreach g $gens { lappend gl -generic $g }
 synth_design -top vhla_synth_top -part $part -flatten_hierarchy none {*}$gl
+# the debug port (test only, u_core/g_dbg.u_dbg) is there exactly when it was asked for
+set debug [expr {[lsearch $gens DEBUG_PORT=true] >= 0}]
+set dbgc [get_cells -hier -filter {NAME =~ u_core/*u_dbg/* && IS_SEQUENTIAL}]
+if {([llength $dbgc] > 0) != $debug} { puts "vhla_synth: debug port asked for: $debug, its registers: [llength $dbgc]"; exit 1 }
+if {![regexp {BUILD_ID=32'h([0-9a-f]{8})} $gens -> bid]} { puts "vhla_synth: no BUILD_ID"; exit 1 }
 set_property CLOCK_DEDICATED_ROUTE FALSE [get_nets -of [get_pins -of [get_cells -hier -filter {REF_NAME == IBUF && NAME =~ *ib*}] -filter {DIRECTION == OUT}]]
 # the CPU core's one constraint (two-phase.md 1.2), generated from phases.txt for this design's instance path
 source $gen/mcp_gen.xdc
@@ -117,10 +123,11 @@ set cs  [get_cells -regexp {u_core/u_cpu/mcu/core/biu/cs_reg(\[[0-9]+\])?}]
 report_timing -from $wq -to $cs -max_paths 3 -nworst 1 -file wait_path.rpt
 set wp  [slack_of [get_timing_paths -from $wq -to $cs -max_paths 1 -nworst 1 -setup]]
 
-# the debug port (test only): its registers' worst setup slack (u_core/u_dbg)
-set dbgc [get_cells -hier -filter {NAME =~ u_core/u_dbg/* && IS_SEQUENTIAL}]
-if {[llength $dbgc] == 0} { puts "vhla_synth: no register of the debug port found (u_core/u_dbg)"; exit 1 }
-set dbs [slack_of [get_timing_paths -to $dbgc -max_paths 1 -nworst 1 -setup]]
+# the debug port: its registers' worst setup slack
+if {$debug} {
+  set dbgc [get_cells -hier -filter {NAME =~ u_core/*u_dbg/* && IS_SEQUENTIAL}]
+  set dbs [slack_of [get_timing_paths -to $dbgc -max_paths 1 -nworst 1 -setup]]
+}
 # the flash CPU: its registers' worst setup slack, and the worst path's ends (which block it is in)
 set fcc [get_cells -hier -filter {NAME =~ u_core/*u_fcpu/* && IS_SEQUENTIAL}]
 if {[llength $fcc] == 0} { puts "vhla_synth: no register of the flash CPU found (u_core/*u_fcpu)"; exit 1 }
@@ -161,11 +168,12 @@ set skh [expr {[tcl::mathfunc::max {*}$hs] - [tcl::mathfunc::min {*}$hs]}]
 set bsk [expr {0.400 - max($sks, $skh)}]
 puts $f [format "spread: late corner %.3f ns, early corner %.3f ns; bound 0.400 ns, slack %.3f ns" $sks $skh $bsk]
 close $f
-puts "vhla_synth: the debug port's registers setup $dbs ns"
+puts [expr {$debug ? "vhla_synth: the debug port's registers setup $dbs ns" : "vhla_synth: no debug port"}]
 puts "vhla_synth: the flash CPU's registers setup $fcs ns"
 puts "vhla_synth: worst setup slack $wns ns, worst hold slack $whs ns; the core's multicycle set $ens ns; 8.2 (a) CA -> wt_q / hq / ha setup $oa ns, hold $oah ns; wt_q -> cs $wp ns; HyperBus outputs setup $ows ns, hold $ohs ns; inputs' sampling skew late $sks ns, early $skh ns (bound 0.400)"
 if {$wns < 0 || $whs < 0 || $bsk < 0} {
   puts "vhla_synth: timing not met"
   exit 1
 }
+set_property BITSTREAM.CONFIG.USERID [string toupper $bid] [current_design]
 write_bitstream -force vhla_synth_top.bit

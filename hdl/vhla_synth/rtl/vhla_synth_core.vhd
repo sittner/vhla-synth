@@ -24,7 +24,7 @@
 --           input mode floats on the original and the transistor's base resistor holds the LED off: 3.2); MIDI XOR a
 --           5.9 Hz blink (bit BLINK_LOG2 - 1 of a free-running counter: 98.304 MHz / 2^24) while the flash CPU's failure
 --           state is set (docs/system.md 7.4.2 "Tries": the gate at the pin, behind the port latch)
---   u_dbg   vhla_synth_dbg: TEST ONLY, the debug port (its records on dbg_tx: hdl/vhla_synth/README.md 6); it reads signals the
+--   g_dbg.u_dbg  vhla_synth_dbg: TEST ONLY (generic DBG_PORT), the debug port (its records on dbg_tx: hdl/vhla_synth/README.md 6); it reads signals the
 --           blocks have anyway and drives nothing but its pin and the ovf flag (LED C14)
 -- What has no block yet: the CPU's PWM unit and macro service (the A/D converter's inputs are constants below).
 -- FAULT (README 7.3): 0 the design; the flash CPU's join (the joined bench's plants, tools/s5join.py):
@@ -47,6 +47,7 @@ entity vhla_synth_core is
     EP_INIT   : boolean  := false;
     N_RST     : positive := 16;
     BUILD_ID  : std_logic_vector(31 downto 0) := x"00000000";
+    DBG_PORT  : boolean  := true;                      -- the debug port (false: left out, the release's bitstream)
     FCPU      : boolean  := true;                      -- the flash CPU (false: left out, the firmware bench)
     PF_FILT   : positive := 98304;                     -- its power-fail filter: 1 ms
     BLINK_LOG2 : positive := 24                        -- the failure blink: clk / 2^BLINK_LOG2 (5.9 Hz)
@@ -75,7 +76,7 @@ entity vhla_synth_core is
     key_clk    : out std_logic;                        -- its CLK
     key_q      : in  std_logic;                        -- its QH (behind the pad's synchroniser)
     led_chase, led_mono, led_midi : out std_logic;     -- P0.0, P0.1, P0.2 (high = on)
-    dbg_tx     : out std_logic;                        -- the debug port (test only)
+    dbg_tx     : out std_logic;                        -- the debug port (test only; without it the idle level 1)
     ok         : out std_logic;
     dbg        : out core_dbg_t;
     fcmon      : out vhla_synth_fcmon_t                  -- the flash CPU's side for the joined bench (open in the top)
@@ -313,6 +314,7 @@ begin
               hr_dq_a => hr_dq_a, hr_dq_b => hr_dq_b, hr_rwds_oe => hr_rwds_oe, hr_rwds_a => hr_rwds_a,
               hr_rwds_b => hr_rwds_b, s_rwds => s_rwds, s_dq => s_dq);
 
+  g_dbg : if DBG_PORT generate
   u_dbg : entity work.vhla_synth_dbg
     generic map (BUILD_ID => BUILD_ID)
     port map (clk => clk, rst => rst, rst_cfg => rst_cfg, xtal_ce => xtal_ce, step_ce => step_ce,
@@ -324,6 +326,11 @@ begin
               la_word => la_word, dcbus => dcbus, y3a_stb => y3a, y3b_stb => y3b, ch_out_l => ch_l,
               ch_out_r => ch_r, dac_lower => dac_l, dac_upper => dac_u, i2s_bck => a_bck, i2s_lrck => a_lrck,
               i2s_dout => a_dout, dbg_tx => dbg_tx, ovf => dbg_ovf);
+  end generate;
+  g_no_dbg : if not DBG_PORT generate
+    dbg_tx <= '1';
+    dbg_ovf <= '0';
+  end generate;
   ok_i <= ready and not err and not boot_i and not dbg_ovf;
   ok <= ok_i;
 

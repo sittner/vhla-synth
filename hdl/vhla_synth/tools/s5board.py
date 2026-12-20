@@ -6,7 +6,7 @@ against the emulator (where that is exact) and against the chain's reference fed
 with the TE0890 attached, the MIDI adapter on J2-1 / J2-2 (31 250 baud:
 the host plays MIDI IN / OUT), a second USB-serial adapter's RXD on J9-5 (the debug port, 921 600 baud, test only) and
 the configuration flash's data area holding the full design's images (the Makefile's flash-data). OUT below is the
-Makefile's S5_OUT. Built on boardflash.py (the load, the reboot from the flash, the flash helpers).
+Makefile's S5_OUT of the build with the debug port (make bitfile DEBUG=1). Built on boardflash.py (the load, the reboot from the flash, the flash helpers).
 
   s5board.py gate --port P --dbg D [--eprom IMAGE] [--tone TONE] [--flash]
       0. the build in OUT (build_id.txt, the bitstream): what the result is attributed to
@@ -31,8 +31,6 @@ Makefile's S5_OUT. Built on boardflash.py (the load, the reboot from the flash, 
       firmware check, which then says that the firmware is not proved
 """
 import argparse
-import hashlib
-import json
 import os
 import re
 import sys
@@ -51,7 +49,7 @@ import s5ref  # noqa: E402
 
 # the build's folders: the Makefile's S5_OUT / S1_OUT (exported; its OUT_ROOT, default build/out), so a run by hand
 # without them looks where a build without a local setting writes
-OUT = os.environ.get('S5_OUT') or os.path.join(s5ref.local_place('OUT_ROOT', os.path.join('build', 'out')), 'vhla_synth')
+OUT = os.environ.get('S5_OUT') or os.path.join(s5ref.local_place('OUT_ROOT', os.path.join('build', 'out')), 'vhla_synth_debug')
 S1OUT = os.environ.get('S1_OUT') or os.path.join(s5ref.local_place('OUT_ROOT', os.path.join('build', 'out')), 'stage1')
 TONE = os.path.join(ROOT, 'build', 'boot', 's5_tone.bin')
 DBG_BAUD = 921600
@@ -460,7 +458,6 @@ def judge_files(dbgfile, mofile, quick=False, eprom=None, tone=TONE, out=None):
           f'the design)' if first_fail and VOID in first_fail[0] else '') +
           (f' ({PRECOND}: the board started on patch {out["start_patch"][0]}, not {out["start_patch"][1]}; not a '
            f'verdict on the design)' if first_fail and out and out.get('start_patch') else ''))
-    out['count'] = n
     return n[0] == n[1], first_fail
 
 
@@ -767,7 +764,7 @@ def build_id_expected():
     idf, bitf = os.path.join(OUT, 'build_id.txt'), os.path.join(OUT, 'vhla_synth_top.bit')
     if not (os.path.exists(idf) and os.path.exists(bitf)):
         sys.exit('s5board: no build in the output folder (build_id.txt, vhla_synth_top.bit): build the bitstream first '
-                 '(make bitfile); nothing is judged')
+                 '(make bitfile DEBUG=1); nothing is judged')
     bid, bit = open(idf).read().strip(), b1.sha(bitf)
     return bid, bit
 
@@ -864,12 +861,12 @@ def flash(path, verify=False):
 LINK_TRIES = 3
 
 
-def judged_session(a, tag, bid, load=None, quick=False, out=None):
+def judged_session(a, tag, bid, load=None, quick=False):
     """one session (the bitstream loaded into the FPGA's RAM, or a reboot from the flash) and its checks. A void
     capture is not a verdict on the design: one the link damaged, one whose session could not keep the plan's bound
     (stopped at once), one with a quiet point too near the input. Each is repeated, together at most LINK_TRIES
     sessions, and every attempt is printed; when every one was void the run ends VOID (all for timing, with each try's
-    delay) or FAIL (the link). Returns (ok, lines); out (a dict): gets the judged session's checks (count: passed, all)."""
+    delay) or FAIL (the link). Returns (ok, lines)."""
     lines, tries = [], []
     what = 'load' if load else 'reboot'
     for n in range(1, LINK_TRIES + 1):
@@ -896,8 +893,6 @@ def judged_session(a, tag, bid, load=None, quick=False, out=None):
             continue
         jo = {}
         ok, ff = judge_files(r['dp'], r['mp'], quick=quick, eprom=a.eprom, tone=a.tone, out=jo)
-        if out is not None:
-            out['count'] = jo['count']
         if not ok and VOID in ff[0]:
             # a quiet point too near the input: the host's or the link's timing, not the design
             tries.append(('time', f'try {n}: MIDI IN {jo["late"]:+.3f} s against the plan, quiet points ' +
@@ -933,33 +928,20 @@ def judged_session(a, tag, bid, load=None, quick=False, out=None):
     return False, lines
 
 
-RECORD = 'gate.json'                                    # a passed gate's record, in OUT
-
-
 def gate(a):
     """the design on the board: the built bitstream (OUT) loaded into the FPGA's RAM (the flash is not
     written; its data area must hold the full design's images), the session, the checks. The failure boots are their own
-    command (failboots): only the boot loader, the boot block or the flash layout can change their result. A passed gate
-    leaves its record in OUT (RECORD: tools/release.py reads it); the next gate and the next build remove it."""
-    record = os.path.join(OUT, RECORD)
-    if os.path.exists(record):
-        os.remove(record)
+    command (failboots): only the boot loader, the boot block or the flash layout can change their result."""
     bid, bit = build_id_expected()
     print(f's5board: the build: id {bid}, bitstream {bit[:12]}; the reference runs {s5ref.image_id(a.eprom)} (the image '
           'the flash must hold: the firmware check tells)', flush=True)
     # --flash: a reboot from the configuration flash in place of the RAM load (after flash-bit / -full): the
     # START's build identity then proves what the flash holds
-    res = {}
     ok, lines = judged_session(a, 'gate-flash' if a.flash else 'gate', bid,
-                               load=None if a.flash else os.path.join(OUT, 'vhla_synth_top.bit'), out=res)
+                               load=None if a.flash else os.path.join(OUT, 'vhla_synth_top.bit'))
     if not ok:
         print(f's5board: {"VOID" if ": VOID, " in lines[-1] else "FAIL"}: {lines[-1]}')
         return 1
-    with open(record, 'w') as f:
-        json.dump({'result': 'PASS', 'build_id': bid, 'bitstream_sha256': bit, 'checks_passed': res['count'][0],
-                   'checks': res['count'][1], 'loaded': 'flash' if a.flash else 'ram',
-                   'firmware_sha256': hashlib.sha256(open(a.eprom, 'rb').read()).hexdigest()}, f, indent=1)
-        f.write('\n')
     print('s5board: PASS')
     return 0
 
@@ -969,6 +951,9 @@ def failboot_gate(a):
     the firmware's power-on judged. Trigger: the boot loader (fw/boot), the boot block (hdl/boot/rtl), the flash layout
     (mkflash.py) or this checker: not a design change elsewhere. Each run erases and programs the data sectors 5 times."""
     bid, bit = build_id_expected()
+    back = os.path.join(OUT, 'flash_data.mcs')
+    if not os.path.exists(back):                         # the runs overwrite the flash's data area: it must be there
+        sys.exit(f's5board: no {back} to write back (make flash-images DEBUG=1); nothing is written')
     good, lines = failboots(a)
     ok2, l2 = judged_session(a, 'restore', bid, quick=True)
     lines += l2

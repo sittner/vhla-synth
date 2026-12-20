@@ -3,14 +3,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The files of a release (hdl/vhla_synth/README.md 13). A tag vX.Y.Z or vX.Y.Z-rcN starts .github/workflows/release.yml,
 which makes a draft release with the document, the licences and the sources; the bitstream is added from the machine
-that built it and has the board (make release). Nobody but a person publishes the draft.
+that built it (make release). Nobody but a person publishes the draft.
 
   release.py source TAG OUTDIR        the sources with the submodules the build needs, as one archive
   release.py notes TAG                the release's text
   release.py files BUILD OUTDIR ID    the bitstream's files from the build folder BUILD into OUTDIR, after the checks:
                                       the tree is exactly the tag's; the build identity in BUILD is ID (the one of these
-                                      sources); the timing is met; romcheck says PASS; a board gate passed with this very
-                                      bitstream; no name of this machine in any file
+                                      sources) and in the bitstream; no debug port; the timing is met; romcheck says PASS; no
+                                      name of this machine in any file
   release.py upload OUTDIR            these files and SHA256SUMS over all the release's files to the tag's draft
 
 Only the files named here are ever uploaded. The flash images stay out: they hold ROM images."""
@@ -126,7 +126,7 @@ def notes(tag):
 | File | What it is |
 |---|---|
 | `vhla-synth-{tag}.bit` | the bitstream |
-| `vhla-synth-{tag}-build.txt` | its build identity, timing, size and board test |
+| `vhla-synth-{tag}-build.txt` | its build identity, timing and size |
 | `vhla-synth-{tag}-timing.rpt`, `-utilization.rpt` | Vivado's reports of that build |
 | `d50-research.pdf` | the research document |
 | `vhla-synth-{tag}-source.tar.gz` | the complete sources with the submodules the build needs |
@@ -183,13 +183,12 @@ def files(build, out, want):
         die(f'the bitstream is build {bid}, the sources of {tag} give {want}: run make bitfile')
     if open(os.path.join(build, 'romcheck.txt')).read().split('\n')[-2:] != ['romcheck: PASS', '']:
         die('the bitstream is not checked for Roland data, or the check failed')
-    rec = os.path.join(build, 'gate.json')
-    if not os.path.exists(rec):
-        die('no passed board gate for this build: run make board-gate')
-    g = json.load(open(rec))
-    if not (g['result'] == 'PASS' and g['build_id'] == bid and g['bitstream_sha256'] == sha(bit)
-            and g['checks_passed'] == g['checks'] > 0 and g['loaded'] == 'ram'):
-        die('the board gate\'s record is not a pass of this very bitstream loaded into the RAM: run make board-gate')
+    with open(bit, 'rb') as f:
+        head = f.read(1024)
+    if f';UserID={bid.upper()};'.encode() not in head:
+        die(f'the bitstream does not name build {bid} in its header: run make bitfile')
+    if '\nvhla_synth: no debug port\n' not in open(os.path.join(build, 'vivado.out'), errors='replace').read():
+        die('the build has the debug port (a development build): run make bitfile')
     setup, hold, used, tool = figures(build)
     os.makedirs(out, exist_ok=True)
     name = os.path.join(out, f'vhla-synth-{tag}')
@@ -197,14 +196,13 @@ def files(build, out, want):
         b.write(a.read())
     with open(f'{name}-build.txt', 'w') as f:
         f.write(f'vhla-synth {tag}\n\n'
-                f'build identity   {bid} (the running design sends it on the debug port)\n'
+                f'build identity   {bid} (also the bitstream\'s user ID)\n'
                 f'device           xc7s25ftgb196-1 (Trenz TE0890)\n'
                 f'tool             {tool}\n'
                 f'bitstream        SHA-256 {sha(bit)}\n'
                 f'timing           met: worst setup slack {setup:+.3f} ns, worst hold slack {hold:+.3f} ns\n'
                 f'size             {used["Slice LUTs"]} LUT, {used["Slice Registers"]} flip-flops, '
                 f'{used["Block RAM Tile"]} block RAM tiles, {used["DSPs"]} DSP\n'
-                f'board gate       {g["checks_passed"]} / {g["checks"]} checks passed with this bitstream\n'
                 f'Roland data      none found (hdl/vhla_synth/tools/romcheck5.py)\n')
     for src, dst in REPORTS.items():
         text = open(os.path.join(build, src)).read()

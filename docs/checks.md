@@ -16,7 +16,7 @@ firmware can observe. Anything else is a diagnostic.
 | Check | What it judges | Cost |
 |---|---|---|
 | `make bitfile` | timing met, pins, romcheck, rfcheck (the flash CPU) | ~9-11 min |
-| `make board-gate` | the firmware against the emulator, audio CRC32s against the reference | ~4.5 min |
+| `make board-gate` (on `make bitfile DEBUG=1`, the build with the debug port) | the firmware against the emulator, audio CRC32s against the reference | ~4.5 min |
 | **A/B against the real D-550** (the bench's MIDI player `model/tools/fwbench.py play --ab`, the test material `model/tools/ab`, the comparison `model/tools/abcmp.py`) | the same MIDI into both, both outputs captured and compared line by line | a bench session (~15 min a take plus a calibration take); rerun when the audio path changes (a new DAC / analog stage: the carrier), not per bitstream |
 
 The A/B comparison is the only check against the real instrument: two sessions so far (about 30 000 lines,

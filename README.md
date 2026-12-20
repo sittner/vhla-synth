@@ -90,7 +90,10 @@ With the assembler built (the first four lines below) and Vivado installed, `mak
 build also proves that no byte run of them is in it (`make bitfile ROMCHECK=required` insists on that proof). To play,
 the module's flash needs your images: `make flash-images`, then `make flash-data` (`hdl/vhla_synth/README.md` 8, 9).
 
-A release on GitHub has a ready bitstream, the research document as a PDF and the complete sources in one archive (GitHub's own
+`make bitfile DEBUG=1` builds the development version with the debug port, which the board gate listens to, into
+`build/out/vhla_synth_debug`.
+
+A release on GitHub has a ready bitstream (without the debug port), the research document as a PDF and the complete sources in one archive (GitHub's own
 "Source code" archives lack the submodules). How a release is made: `hdl/vhla_synth/README.md` 13.
 
 ## First commands
@@ -102,6 +105,11 @@ A release on GitHub has a ready bitstream, the research document as a PDF and th
     make check-hdl-ga-keys                # a chip block's bench (the gate array's key returns)
     make check-fw-ann-images              # with your images: the annotated source and the patches regenerate
     make check-level2                     # every level-2 line; a line whose input is missing says NOT RUN
+
+## Trademarks
+
+Roland, D-50 and D-550 are names or trademarks of Roland Corporation, used here only to say which instrument this
+project is about. This project is independent: it is not affiliated with, sponsored by or endorsed by Roland.
 
 ## Licence
 
