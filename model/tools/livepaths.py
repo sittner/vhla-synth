@@ -10,9 +10,8 @@
                                           name it (all of them dead, or none)
     livepaths.py live [--exclude TARGET ...]   the live set, one path per line
     livepaths.py needs [TARGET ...] [--deep] [--table]   the need lines of the public targets (make check-need-lines)
-    livepaths.py imports [--selftest]     no public program imports or runs a private one, no CPU program one of the
-                                          side clone (the map's other public side)
-                                          (make check-public-imports; below "the imports of the public files")
+    livepaths.py imports [--selftest]     every module a program of this tree imports is in the tree, in the standard
+                                          library or a known third-party one (make check-public-imports)
 
 How the live set is derived (nothing private is read; seconds):
   - the roots are the Makefile's targets without a '/' in their name (the gates, builds, board and flash targets; the
@@ -332,26 +331,16 @@ def derive(exclude):
     return tree, live, seen, roots, mk_miss, needs
 
 
-def public_tree():
-    """True in a public tree: its map (docs/split-map.txt, the tree's own sides' rules) sends nothing private"""
-    import splitmap
-    try:
-        return not any(r.side == 'private' for r in splitmap.load(splitmap.MAP))
-    except Exception:
-        return False
-
-
-# in a public tree, the files that name paths outside it by design: the input tables (need.py's INPUTS, a tree's
-# treedata.py: each input's default place), the split map and the text check's rest list (they name the other trees'
-# paths) and the tools whose job is to tell private places from public ones. Their names of a missing path are inputs or
-# the other trees', not missing files
-NAMES_ELSEWHERE = {'model/tools/need.py', 'model/tools/splitmap.py', 'model/tools/pubscan.py', 'model/tools/livepaths.py',
+# the files that name paths outside the tree by design: the input tables (need.py's INPUTS, a tree's treedata.py: each
+# input's default place), the text check's rest list and the tools whose job is to tell private places from public
+# ones. Their names of a missing path are inputs, not missing files
+NAMES_ELSEWHERE = {'model/tools/need.py', 'model/tools/pubscan.py', 'model/tools/livepaths.py',
                    'model/tools/headers.py', 'model/tools/treedata.py',
-                   'docs/split-map.txt', 'docs/public-text-rest.txt'} | set(_more('NAMES_ELSEWHERE', ()))
-# in a public tree: a tree's private sources, which its tools' private-direction commands read (their targets are the
+                   'docs/public-text-rest.txt'} | set(_more('NAMES_ELSEWHERE', ()))
+# a tree's private sources, which its tools' private-direction commands read (their targets are the
 # private repository's; docs/public-text-rest.txt lists the names as a decided rest)
 PRIVATE_SOURCE = tuple(_more('PRIVATE_SOURCE', ()))
-# in a public tree: a public file's name of a private input it guards itself (it says SKIP without it): (file, path) -> why
+# a file's name of a private input it guards itself (it says SKIP without it): (file, path) -> why
 PUBLIC_KNOWN = {
     ('fw/periph/sfrmap.py', 'docs/upd78312/manual/registers.md'):
         'the private register summary; its part prints a need line without it and the rest runs',
@@ -465,12 +454,11 @@ def covered(tok, needs):
 
 _CODE_TOKS = {}
 _READS = {}
-GLOB_PRIVATE = set()          # need_lines() fills it with the private files
 # the tools that name private places by design and the lists they read (the need mechanism's table of where each input
-# comes from, the split map and its reader, the text scanner and its rest list, this tool; the CPU repository's
+# comes from, the text scanner and its rest list, this tool; the CPU repository's
 # captures.py, which every need line runs and which fills its own capture sets from its archive): not followed
-NEED_TOOLS = {'model/tools/need.py', 'model/tools/splitmap.py', 'model/tools/pubscan.py', 'model/tools/livepaths.py',
-              'model/tools/treedata.py', 'docs/split-map.txt', 'docs/public-text-rest.txt',
+NEED_TOOLS = {'model/tools/need.py', 'model/tools/pubscan.py', 'model/tools/livepaths.py',
+              'model/tools/treedata.py', 'docs/public-text-rest.txt',
               'vhdl78312/model/tools/captures.py'}
 CODE_EXT = ('.py', '.sh', '.tcl')
 
@@ -501,11 +489,11 @@ def reads(tree, f, text=None):
                     got.add(p)
                     break
                 if '*' in p:
-                    # a glob reads what is there: the public files it matches (a private one is no requirement)
+                    # a glob reads what is there: the files it matches
                     rx = re.compile('^' + re.escape(p).replace(r'\*', '[^/]*') + '$')
                     hit = {x for x in tree.files if rx.match(x)}
                     if hit:
-                        got |= hit - GLOB_PRIVATE
+                        got |= hit
                         break
         elif tok.endswith(CODE_EXT):
             got |= by_name(tok, f == '<make>')
@@ -564,13 +552,9 @@ def need_lines(targets=None, make_args=(), deep=False):
     of its tree covers it; deep: also the paths in the code of the programs the recipes run and of what those read or
     import (a static over-approximation: a module's default that the target's path never reads counts too; a list for
     the work, not the check). -> (rows, fails, later); a row = (target, needs, uncovered, sources)"""
-    import splitmap
     rules, _ = make_db()
     tree = Tree()
     live = Live(tree)
-    smap = splitmap.place(splitmap.load(splitmap.MAP), sorted(tree.files))[0]
-    private_files = {p for p, r in smap.items() if r.side == 'private' and p not in ('Makefile', 'README.md', '.gitmodules')}
-    GLOB_PRIVATE.update(private_files)
     public = targets or public_targets(rules)
     env = PUBLIC_ENV()
     rows, fails, later = [], [], {}
@@ -594,14 +578,13 @@ def need_lines(targets=None, make_args=(), deep=False):
         for tok in private_tokens('\n'.join(l for l in out.splitlines() if 'model/tools/need.py' not in l
                                             and not l.startswith(('make[', 'make:')))):
             src.setdefault(tok, 'a recipe line')
-        # (2) the prerequisites of the target's tree that are private files (no rule makes them, the map sends
-        # them private or they lie outside the public tree)
+        # (2) the prerequisites of the target's tree that lie outside the public tree
         for p in prereq_closure(rules, [t]):
             if p in rules or p.startswith('need/'):
                 continue
             rel = os.path.relpath(p, ROOT) if os.path.isabs(p) else p
-            if rel in private_files or private_tokens(p):
-                src.setdefault(rel if rel in private_files else p, 'a prerequisite')
+            if private_tokens(p):
+                src.setdefault(p, 'a prerequisite')
             elif rel.endswith(('.c', '.cpp', '.h')) and rel in tree.files:
                 # a program built from a source that names a private path reads it by default (the emulator's PCM
                 # images: its source stays as it is)
@@ -613,7 +596,7 @@ def need_lines(targets=None, make_args=(), deep=False):
         # the programs the recipes run themselves (not what they import; that is --deep): paths in their code
         top = reads(tree, '<make>', out)
         for f in sorted(top):
-            if f.endswith(CODE_EXT) and f not in NEED_TOOLS and f not in private_files:
+            if f.endswith(CODE_EXT) and f not in NEED_TOOLS:
                 for tok in code_tokens(f):
                     src.setdefault(tok, f)
         seen, todo = set(), sorted(top) if deep else []
@@ -630,16 +613,6 @@ def need_lines(targets=None, make_args=(), deep=False):
             if f in seen:
                 continue
             seen.add(f)
-            if f in private_files:
-                # a private program a public tool imports or runs: the later piece for the imports of private code
-                # (not followed; listed, not failed); a private data file: a need line
-                if f in VENDOR:
-                    continue                    # a third-party program the reader supplies (check-public-imports)
-                if f.endswith(CODE_EXT + ('.c', '.cpp', '.h')):
-                    later.setdefault((t, f), chain(parent.get(f)))
-                else:
-                    src.setdefault(f, 'read by ' + (chain(parent.get(f)) or 'a recipe'))
-                continue
             if tree.is_reader(f) and f not in NEED_TOOLS:
                 for tok in code_tokens(f):
                     src.setdefault(tok, chain(f))
@@ -657,25 +630,13 @@ def need_lines(targets=None, make_args=(), deep=False):
 
 
 
-# ---- the imports of the public files (make check-public-imports) ---------------------------------------------------
-# A public tree must import nothing it does not hold: a public file (map side cpu, clone, both) imports or runs no
-# private program, and a file of the CPU repository none of the side clone's. "Imports or runs": a Python import (also one
-# inside a function), resolved to a tracked module (the file's own folder, a folder the file names, else the one
-# tracked module of that name); a path to a tracked program (.py, .sh, .tcl) in the code (comments and docstrings
-# out). In a tree without the private files (the split's dry trees) an import that resolves to no file of the tree,
-# no module of the standard library and none of THIRD_PARTY_PY fails too: the module is missing from that tree.
+# ---- the imports (make check-public-imports) ---------------------------------------------------------------------
+# A public tree must import nothing it does not hold: each Python import of a program here (also one inside a
+# function) resolves to a tracked module (the file's own folder, a folder the file names, else the one tracked module of
+# that name; the CPU repository's modules included), to the standard library or to one of THIRD_PARTY_PY. The programs a
+# file runs by path are check-live-paths' part. The CPU repository's own programs are judged there, not here.
 THIRD_PARTY_PY = {'numpy', 'scipy', 'matplotlib', 'serial', 'PIL', 'mido', 'rtmidi', 'usb', 'spidev', 'smbus',
                   'RPi', 'gpiozero', 'gpiod', 'lgpio', 'cocotb', 'vunit', 'pytest', 'yaml', 'PySimpleGUI', 'sounddevice', 'soundfile'}
-# programs a CPU file runs that are built from another side's sources: listed (NOTE), not failed; their make targets
-# are that side's, the file stays a CPU tool whose emulator mode needs that binary (a tree's LIVE_PRODUCTS)
-PRODUCTS = dict(_more('PRODUCTS', {}))
-# a third-party program a public tool names by its own name and the reader supplies (not ours, not in the trees):
-# listed (NOTE), not failed
-VENDOR = {'model/tools/eprom-emu.py': 'the EPROM emulator\'s loader as its vendor ships it (benchhost.py copies it '
-          'to the bench host when it is there)'}
-# a public file another piece owns whose import of a private program waits for its owner: listed (LATER), not
-# failed. Empty this table when the file is changed; a new entry is a review, not a habit.
-IMPORTS_ELSEWHERE = dict(_more('IMPORTS_ELSEWHERE', {}))
 
 
 def py_imports(text):
@@ -717,82 +678,39 @@ def resolve_module(tree, f, mod, code):
     return cand[0] if len(cand) == 1 else (named or cand)[0]
 
 
-def public_imports(sides=None, files=None, texts=None):
-    """-> (fails, notes, n_files): the public files' imports of private programs, the CPU files' of the side clone's.
-    sides: {path: side} (default: the map); texts: {path: text} in place of a file's own (the self-test's plants)"""
-    import splitmap
+def public_imports(files=None, texts=None):
+    """-> (fails, n_files): the imports that resolve to nothing. files: these only (default: every program of this
+    tree); texts: {path: text} in place of a file's own (the self-test's plants)"""
     tree = Tree()
     texts = texts or {}
-    if sides is None:
-        got = splitmap.place(splitmap.load(splitmap.MAP), sorted(tree.files))[0]
-        sides = {p: r.side for p, r in got.items()}
-    stripped = not any(s == 'private' for s in sides.values())
     std = set(getattr(sys, 'stdlib_module_names', ())) | set(sys.builtin_module_names)
-    fails, notes, later, n = [], [], [], 0
-    for f in sorted(files or tree.files):
-        side = sides.get(f)
-        if side not in ('cpu', 'clone', 'both') or not f.endswith(CODE_EXT) or f in NEED_TOOLS:
+    fails, n = [], 0
+    for f in sorted(files or tree.files - tree.foreign):
+        if not f.endswith(CODE_EXT) or f in NEED_TOOLS:
             continue
         n += 1
-        if f in texts:
-            raw = texts[f]
-            code = re.sub(r'(^|\s)#.*$', r'\1', raw, flags=re.M)
-            named = reads(tree, f, code)
-        else:
-            raw = open(os.path.join(ROOT, f), encoding='utf-8', errors='replace').read()
-            code = code_text(f)
-            named = reads(tree, f)
-
-        def judge(g, how):
-            gs = sides.get(g)
-            if g in VENDOR:
-                notes.append(f'{f} ({side}) names {os.path.basename(g)}: {VENDOR[g]}')
-            elif f in IMPORTS_ELSEWHERE and gs == 'private':
-                later.append(f'{f} ({side}) {how} the private {g}: {IMPORTS_ELSEWHERE[f]}')
-            elif gs == 'private':
-                fails.append(f'{f} ({side}) {how} the private {g}')
-            elif side == 'cpu' and gs == 'clone':
-                fails.append(f'{f} (cpu) {how} {g} of the side clone')
-        if f.endswith('.py'):
-            for no, mod in py_imports(raw):
-                g = resolve_module(tree, f, mod, code)
-                if g:
-                    judge(g, f'imports {mod} (line {no}):')
-                elif stripped and mod not in std and mod not in THIRD_PARTY_PY and mod != '__future__':
-                    (later if f in IMPORTS_ELSEWHERE else fails).append(
-                        f'{f} ({side}) imports {mod} (line {no}), which is in no file of this tree, not in the '
-                        'standard library and not in THIRD_PARTY_PY' + (f': {IMPORTS_ELSEWHERE[f]}' if f in IMPORTS_ELSEWHERE else ''))
-        for g in sorted(named):
-            if g.endswith(CODE_EXT) and g != f:
-                judge(g, 'runs or names')
-        if side == 'cpu':
-            for prod, src in PRODUCTS.items():
-                if prod in substitute(code):
-                    notes.append(f'{f} (cpu) runs {prod}, built from {src} of the side clone: its targets are that '
-                                 'side\'s')
-    return sorted(set(fails)), sorted(set(notes)) + sorted(set(later)), n
+        if not f.endswith('.py'):
+            continue
+        raw = texts[f] if f in texts else open(os.path.join(ROOT, f), encoding='utf-8', errors='replace').read()
+        code = re.sub(r'(^|\s)#.*$', r'\1', raw, flags=re.M) if f in texts else code_text(f)
+        for no, mod in py_imports(raw):
+            if not (resolve_module(tree, f, mod, code) or mod in std or mod in THIRD_PARTY_PY or mod == '__future__'):
+                fails.append(f'{f} imports {mod} (line {no}), which is in no file of this tree, not in the standard '
+                             'library and not in THIRD_PARTY_PY')
+    return sorted(set(fails)), n
 
 
 def imports_selftest():
-    """plants: a cpu file that imports a private module, one that imports a module of the side clone, one that runs a
-    private script; each must be found. The clean forms (a cpu module, the standard library) must not."""
-    # in a superproject the CPU tree's files lie in its submodule's folder: the plants name them there
-    sub = Tree().sub
-    pre = sub + '/' if sub else ''
-    pub = pre + 'model/tools/cpubus.py'
-    # modules both public trees hold, given other sides here: the test runs the same in the dry trees
-    sides = {pub: 'cpu', pre + 'model/tools/benchhost.py': 'private', pre + 'model/tools/need.py': 'clone',
-             pre + 'model/tools/scope.py': 'cpu'}
-    cases = [('import os\nimport benchhost\n', f'the private {pre}model/tools/benchhost.py'),
-             ('def f():\n    from need import need\n', f"{pre}model/tools/need.py of the side clone"),
-             ("import subprocess\nsubprocess.run(['python3', 'model/tools/benchhost.py', 'host'])\n",
-              f'runs or names the private {pre}model/tools/benchhost.py')]
+    """plants: a missing module imported at the top, one imported inside a function; each must be found. The clean
+    forms (a module of this tree, the standard library, a third-party one) must not."""
+    f = 'model/tools/level2.py'
+    cases = ['import os\nimport no_such_module\n', 'def f():\n    from no_such_module import x\n']
     fails = []
-    for text, want in cases:
-        got, _, _ = public_imports(sides, [pub], {pub: text})
-        if not any(want in x for x in got):
-            fails.append(f'the plant {text!r} is not found ({want}): {got}')
-    got, _, _ = public_imports(sides, [pub], {pub: 'import os, sys\nfrom scope import Scope\n'})
+    for text in cases:
+        got, _ = public_imports([f], {f: text})
+        if not any('imports no_such_module' in x for x in got):
+            fails.append(f'the plant {text!r} is not found: {got}')
+    got, _ = public_imports([f], {f: 'import os, sys\nimport numpy\nfrom need import need\n'})
     if got:
         fails.append(f'a clean file fails: {got}')
     for x in fails:
@@ -827,9 +745,7 @@ def main():
     if a and a[0] == 'imports':
         if '--selftest' in a:
             return imports_selftest()
-        fails, notes, n = public_imports()
-        for x in notes:
-            print(('LATER ' if 'piece' in x and x.split(' ')[0] in IMPORTS_ELSEWHERE else 'NOTE ') + x)
+        fails, n = public_imports()
         for x in fails:
             print('FAIL ' + x)
         print(f'check-public-imports: {n} public programs, {len(fails)} fault(s)')
@@ -852,7 +768,6 @@ def main():
         else:
             dirs.append(x.rstrip('/'))
     tree, live, seen, roots, mk_miss, needs = derive(exclude)
-    pub = public_tree()
     if cmd == 'live':
         for f in sorted(seen):
             if not dirs or any(f.startswith(d + '/') for d in dirs):
@@ -873,7 +788,7 @@ def main():
         return 0
     fails = []
     for m in sorted(mk_miss):
-        if pub and covered(m, needs):
+        if covered(m, needs):
             print(f'INPUT the Makefile names {m}: an input of a need line, not in this tree')
             continue
         fails.append(f'the Makefile names {m}, which does not exist')
@@ -883,8 +798,8 @@ def main():
         for m in sorted(live.missing.get(f, ())):
             if (f, m) in KNOWN:
                 print(f'KNOWN {f} names {m}, which does not exist: {KNOWN[f, m]}')
-            elif pub and (f in NAMES_ELSEWHERE or (f, m) in PUBLIC_KNOWN or covered(m, needs)
-                          or m.startswith(PRIVATE_SOURCE)):
+            elif (f in NAMES_ELSEWHERE or (f, m) in PUBLIC_KNOWN or covered(m, needs)
+                  or m.startswith(PRIVATE_SOURCE)):
                 print(f'INPUT {f} names {m}: ' + (PUBLIC_KNOWN.get((f, m)) or ('an input of a need line, not in this tree'
                       if covered(m, needs) else 'the private firmware source (a private-direction command\'s input)'
                       if m.startswith(PRIVATE_SOURCE) else 'it names paths outside this tree by design')))

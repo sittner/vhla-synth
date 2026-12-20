@@ -49,7 +49,6 @@ jobs:
           make -j"$(nproc)" -C vhdl78312/asm/asl-current asl p2bin
       # the tree
       - run: make check-headers
-      - run: make check-split-map
       - run: make check-public-machine
       - run: make check-live-paths
       - run: make check-need-lines

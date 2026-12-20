@@ -2,8 +2,8 @@
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
 """This tree's own entries for the shared check helpers (need.py, livepaths.py, headers.py, pubscan.py): the inputs,
-exceptions and tables of the D-550 clone and of the private tree. The helpers are the same files in every repository
-(the split map's side both) and hold only what the CPU repository needs; they read this module, when the tree has one,
+exceptions and tables of the D-550 clone. The helpers are the same files in every repository
+and hold only what the CPU repository needs; they read this module, when the tree has one,
 through model/tools/cpuroot.py's tree_data() and add its entries to their own. Data only: no code runs here.
 """
 
@@ -62,8 +62,8 @@ LIVE_KNOWN = {
         'hdl/audio_out/ref/coef_2026-11-30.txt (exists); not a read',
     ('model/tools/fwcmp.py', 'fw/d50/names.txt'): 'NAMES; the files are fw/d50/names-v<ver>.txt since '
         'fw-d50-names writes per version',
-    ('fw/itest/results/overnight_2026-11-17/checks.txt', 'hdl/upd78312/tb/tb_decode.vhd'): 'a stored log (on this side '
-        'by the split map): a report line of a bench that has been removed since; not a read',
+    ('fw/itest/results/overnight_2026-11-17/checks.txt', 'hdl/upd78312/tb/tb_decode.vhd'): 'a stored log: '
+        'a report line of a bench that has been removed since; not a read',
 }
 # files that name paths outside the public tree by design (the paper's inputs table)
 LIVE_NAMES_ELSEWHERE = {'paper/tools/inputs.sh'}
@@ -87,13 +87,6 @@ LIVE_NOT_READ = {
         'a part of the check (benchcmp): without the captures it prints its own SKIP line (need.line) and the rest runs',
     ('check-emu-extint', 'assets/cpubus_bench_2026-11-28d', 'vhdl78312/model/tools/extint/q54pulses.py'):
         'optional: where the captures are, the committed pulse table is made again and compared; without them it says so',
-}
-# programs a CPU file runs that are built from this tree's sources: listed (NOTE), not failed
-LIVE_PRODUCTS = {'build/d550emu': 'model/emu/d550.cpp'}
-# a public file another piece owns whose import of a private program waits for its owner: listed (LATER), not failed
-LIVE_IMPORTS_ELSEWHERE = {
-    'paper/tools/fig_validation_cal.py': 'imports the private A/B comparison abcmp.py: paper/ is the paper\'s piece '
-                                         '(abcmp.py public, or the figure from the committed paper/data alone)',
 }
 
 # ---- headers.py ------------------------------------------------------------------------------------------------------

@@ -14,9 +14,8 @@ N_NEO   = hdl/ext/neorv32/rtl/core/neorv32_package.vhd
 # the system emulator the CPU repository's tools run the monitor in (model/tools/cpuroot.py sys_emu: fw/remon,
 # fw/itest, fw/periph, the emulator CPU's serial and A/D checks): the D-550's emulator
 export SYS_EMU ?= $(CURDIR)/build/d550emu
-L2_LINES   += live split public-machine fw-ann-images la32 int d550 hyperram boot reverb chorus-audio audio-volume vol synth flash fcpu
+L2_LINES   += live public-machine fw-ann-images la32 int d550 hyperram boot reverb chorus-audio audio-volume vol synth flash fcpu
 L2_live     = check-live-paths check-need-lines check-public-imports
-L2_split    = check-split-map
 L2_public-machine = check-public-machine
 L2_fw-ann-images = check-fw-ann-images
 L2_la32     = check-la32-pkg check-hdl-la32-quick check-la32
@@ -47,21 +46,12 @@ check-live-paths:
 check-need-lines:
 	python3 model/tools/livepaths.py needs $(NEED_PLANT)
 .PHONY: check-need-lines
-# the imports of the public trees (livepaths.py imports; docs/checks.md level 2): no public program (map side cpu, clone,
-# both) imports or runs a private one, no program of the CPU repository one of the side clone; in a tree without the
-# private files also no import that resolves to nothing there. Seconds, nothing private. The self-test plants an
-# import of a private module, of a module of the side clone from a CPU file and a run of a private script
+# the imports (livepaths.py imports; docs/checks.md level 2): every module a program here imports is in this tree, the
+# standard library or a known third-party one. Seconds, nothing private. The self-test plants missing modules
 check-public-imports:
 	python3 model/tools/livepaths.py imports --selftest
 	python3 model/tools/livepaths.py imports
 .PHONY: check-public-imports
-# the split map as data (the rules model/tools/splitmap.py reads): every tracked path is placed
-# on one side (cpu, clone, both, fork, private) by exactly one rule (or one override), no rule is stale; seconds,
-# nothing private
-check-split-map:
-	python3 model/tools/splitmap.py selftest
-	python3 model/tools/splitmap.py check
-.PHONY: check-split-map
 # the public set's text, the class machine (model/tools/pubscan.py): no host, address, user, home or session path in a
 # public file; a hit not in docs/public-text-rest.txt fails; seconds, nothing private. The other classes (private
 # places, project shorthand, factory data by name) are run by hand: pubscan.py check

@@ -6,7 +6,7 @@
     pubscan.py check [--images] [--rest FILE] [--class C ...] [--path P ...] [--hits] [--examples N]
     pubscan.py selftest
 
-The public set is every tracked path docs/split-map.txt sends to cpu, clone or both (model/tools/splitmap.py). Each
+The public set is every tracked file of this repository; the CPU repository is a submodule and not scanned. Each
 file is scanned line by line for five classes; a hit is printed `CLASS FOLDER PATH:LINE rule: text`, the summary
 gives the count per class and folder.
 
@@ -15,23 +15,18 @@ gives the count per class and folder.
              documents, no hit), private-network addresses, a serial adapter's own name under /dev/serial/by-id or
              by-path, scratchpad and /tmp session paths; the hosts' and private folders' names (this machine's name,
              read at run time, and the private word list docs/public-text-words.txt, one pattern per line: never
-             written here, the map keeps the list private; a public tree runs without it); the name and mail of the
+             written here and not in git; the check runs without it); the name and mail of the
              git user and the login outside a licence or author line (read from `git config` at run time)
   private    references to private places: briefs, history/ folders, docs/review/, the status pages, ext-storage, a path
              under assets/, roms/ or captures/ outside a need line (docs/checks.md "Inputs outside the public tree";
-             also the SKIP line need.py prints), any other path the map sends private; the tools whose job is to tell
-             private places from public ones (NEED_FILES: need.py, splitmap.py, livepaths.py, a tree's treedata.py) are exempt, and so is
-             the section of docs/checks.md that documents the inputs' places (INPUT_DOC). Not private: a path into a
-             fork (a third-party tree the public trees get as a submodule), the bare name of a file a
-             generator writes from a public folder (generated_names: a private source may have the same names; a path
-             into the private source still is a hit), a third-party program's own name (THIRD_PARTY: eprom-emu.py; our private
-             copy's path still is a hit)
+             also the SKIP line need.py prints); the tools whose job is to tell private places from public ones (NEED_FILES:
+             need.py, livepaths.py, a tree's treedata.py) are exempt, and so is the section of docs/checks.md that
+             documents the inputs' places (INPUT_DOC)
   shorthand  project shorthand: the evidence tags [D] / [O] / [F] / [M], session names (S1-S11, "session 12b"), "row 9c"
              and "9b's" (not "stage 1b's"), "question 9" / Q9, finding numbers ("cpu F3"), bench question sets (q58),
              "the owner", "the supervisor". The tags and the bench sets' names are kept where a legend defines them: a
-             public file of the side cpu or clone is no hit for a tag letter or a set name its side's legend page
-             defines (LEGENDS: one page per repository, a table row "| `[D]` | meaning |", "| `qN` | meaning |"; a file
-             of the side both needs it in both pages). A tag with a date or "the owner" inside it is always a hit (rule
+             file is no hit for a tag letter or a set name the legend page defines (LEGEND: a table row
+             "| `[D]` | meaning |", "| `qN` | meaning |"). A tag with a date or "the owner" inside it is always a hit (rule
              tag-dated): the legend says what a mark means, not who set it when; a capture set's name in it
              (`2026-11-12/dac`) is no date. Names that only look like shorthand: the S-numbers of a file whose own
              vocabulary they are (OWN_S_FILES, a tree's own list), of a key-matrix
@@ -55,9 +50,6 @@ gives the count per class and folder.
              byte order) hold 8 bytes of an image, a counting or repeating run of words excepted
   data       factory data as files: by name (.syx, RAM and card images, flash readbacks, *_program.json) and,
              with --images, any public file that holds 32 bytes in a row of an image (gzip files unpacked)
-  product    (files of the sides cpu and both only) a product, its maker or the other public repository named: the
-             CPU repository is a generic µPD78312 core (PRODUCT_RULES). One section is exempt by design: ORIGIN, the
-             CPU README's paragraph on where the core was started; a second mention anywhere is a hit.
 
 --images reads the images, the data folder and the firmware source a tree names (model/tools/cpuroot.py tree_data;
 the need line names them); without it the classes firmware and data's content rule are not run and say so. A hit listed in the rest file (`CLASS PATH RULE COUNT reason`,
@@ -78,8 +70,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, '..', '..'))
 sys.path.insert(0, HERE)
-import splitmap                                              # noqa: E402
 import cpuroot                                               # noqa: E402
+import headers                                               # noqa: E402
 
 # a tree's own entries (model/tools/cpuroot.py tree_data: PUBSCAN_*): its review units, the private folders of its
 # hosts, the files whose S-numbers are their own vocabulary, the images and the source of the firmware class
@@ -90,11 +82,11 @@ def _more(name, default):
     return getattr(_MORE, 'PUBSCAN_' + name, default) if _MORE else default
 
 REST = os.path.join(ROOT, 'docs', 'public-text-rest.txt')
-# the legend page of each repository side: what the evidence tags and the bench sets' names mean
-LEGENDS = {'cpu': 'docs/upd78312/marks.md', 'clone': 'docs/marks.md'}
+# the legend page: what the evidence tags and the bench sets' names mean
+LEGEND = os.path.join(ROOT, 'docs', 'marks.md')
 LEGEND_ROW = re.compile(r'^\|\s*`(?:\[([DOFM])[^`\]]*\]|(q)N[a-z]?)`\s*\|\s*[^|\s]')
 WORDS = os.path.join(ROOT, 'docs', 'public-text-words.txt')      # private: the owner's host and folder names
-CLASSES = ('machine', 'private', 'shorthand', 'firmware', 'data', 'product')
+CLASSES = ('machine', 'private', 'shorthand', 'firmware', 'data')
 MAX_TEXT = 4_000_000
 ME = os.path.relpath(os.path.abspath(__file__), ROOT)
 REST_REL = os.path.relpath(REST, ROOT)
@@ -105,31 +97,13 @@ AUTHOR_LINE = re.compile(r'(?i)copyright|spdx|\bauthor|co-authored-by|licen[cs]e
 # a need line: the Makefile's NEED_ / N_ variables, a tool's need(...) call, and the SKIP line need.py prints
 NEED_LINE = re.compile(r'\bNEED_|\bN_[A-Z0-9]+\s*[:?]?=|\bneed\(|\$\(N_[A-Z0-9]+\)|\bSKIP [\w-]+: needs\b')
 # the tools whose job is to tell the private places from the public ones: they name them by design (the class
-# private is no hit there): the need mechanism's table of where each private input comes from, the split map's
-# reader (its rules and self-test place history/ folders and briefs; each public tree gets its own side's map, part
-# D), the live-path derivation (the private folders it does not follow)
-NEED_FILES = {'model/tools/need.py', 'model/tools/splitmap.py', 'model/tools/livepaths.py',
+# private is no hit there): the need mechanism's table of where each private input comes from, the
+# live-path derivation (the private folders it does not follow)
+NEED_FILES = {'model/tools/need.py', 'model/tools/livepaths.py',
               'model/tools/treedata.py'}       # treedata.py: a superproject's entries for these tables
-# the one page that documents the inputs' places (need.py's INPUTS): its section names them by design (the rules
-# private-input and private-file are no hit there; the rest of the page is scanned as any page)
+# the one page that documents the inputs' places (need.py's INPUTS): its section names them by design (the rule
+# private-input is no hit there; the rest of the page is scanned as any page)
 INPUT_DOC = ('docs/checks.md', '## Inputs outside the public tree')
-# the class product, over the files of the sides cpu and both: the CPU repository names no product, no maker of one
-# and not the repository that uses the core. (rule, pattern, a line it must find, a line it must not find)
-PRODUCT_RULES = [
-    ('product-name', r'(?i)(?<![a-z0-9])d-?(?:550|50)(?![0-9])', 'measured in a D-550 (d550emu)', 'the word at D500H'),
-    ('maker', r'(?i)\broland\b', 'Roland\'s code', 'a rolling count'),
-    ('instrument', r'(?i)\binstruments?\b', 'on the instrument', 'the instrumentation amplifier'),
-    ('synthesizer', r'(?i)\bsynthesi[sz]ers?\b|\bsynths?\b', 'the chip sits in a synthesizer', 'the synthesis run'),
-    ('sound-chip', r'(?i)\bla-?32\b', 'the LA32 writes', 'the constant LA320H'),
-    ('repository', r'(?i)vhla', 'the repository vhla-synth', 'the vhdl78312 core'),
-    ('clone', r"(?i)\bthe clone\b|(?<!side )\bclone(?:'s|\s+repositor(?:y|ies)|\s+tree)\b", "the clone's top level",
-     "the side clone's repository"),
-    ('maker-program', r"(?i)\bthe maker\b|\bmaker's\b", "the maker's program", 'a file maker'),
-]
-COMPILED_PRODUCT = [(n, re.compile(p)) for n, p, _, _ in PRODUCT_RULES]
-# the one exception to the class product: the section "Origin" of the CPU repository's README (pub/cpu/README.md here,
-# README.md in the CPU repository), which says where the core was started and where that project lives
-ORIGIN = (('pub/cpu/README.md', 'README.md'), '## Origin')
 # a date: YYYY-MM-DD or YYYY-MM, not part of a name (a capture set DATE/NAME, a file or folder name, a tag name)
 DATE = r'(?<![\w./-])(?:19|20)\d\d-[01]\d(?:-[0-3]\d)?(?![\w/-]|\.\w)'
 # the date of a measurement: "measured / recorded / captured / taken / dumped / read (out) / seen / heard" in the
@@ -161,10 +135,6 @@ OWN_S_FILES = dict(_more('OWN_S_FILES', {}))
 # files whose numbered questions are their own (the rule question is no hit there)
 OWN_Q_FILES = {
     'docs/upd78312/open-questions.md': 'the document\'s own numbered questions (section 3)',
-}
-# third-party programs whose name is theirs, not a pointer at our private copy (a bare name; a path still hits)
-THIRD_PARTY = {
-    'eprom-emu.py': 'the EPROM emulator\'s loader script, as its vendor ships it',
 }
 RULES = [
     ('machine', 'home-path', r'/home/[A-Za-z_][\w.-]*', 'cd /home/alice/src/proj', 'the /homework folder'),
@@ -302,57 +272,6 @@ def read(p):
         return b, None
 
 
-class PrivateNames:
-    """Tokens of a line that name a path the map sends private (resolved from the tree's root or the file's folder)."""
-    TOK = re.compile(r'[\w.-]+(?:/[\w.-]+)+|[\w-]+\.(?:md|py|txt|json|asm|vhd|tex|sh|cpp|h|c)\b')
-
-    def __init__(self, private_paths, all_paths, generated=()):
-        """private_paths: what the map sends private (a fork's paths are not in it: a third-party tree reaches the
-        public trees as a submodule); generated: the file names `fwann.py generate` writes from the public annotation
-        (fw/ann/X.ann -> X), public as bare names though the private source has files of the same names."""
-        self.priv = set(private_paths)
-        self.pub = set(all_paths) - self.priv
-        self.public_names = set(generated) | set(THIRD_PARTY)
-        self.priv_dirs = set()
-        pub_dirs = set()
-        for p in self.pub:
-            d = os.path.dirname(p)
-            while d:
-                pub_dirs.add(d)
-                d = os.path.dirname(d)
-        for p in self.priv:
-            d = os.path.dirname(p)
-            while d and d not in pub_dirs:
-                self.priv_dirs.add(d)
-                d = os.path.dirname(d)
-        self.by_base = {}
-        for p in all_paths:
-            self.by_base.setdefault(os.path.basename(p), set()).add(p)
-
-    def hits(self, path, line):
-        out = []
-        for m in self.TOK.finditer(line):
-            t = m.group(0).rstrip('.')
-            if '/' in t:
-                for base in ('', os.path.dirname(path)):
-                    q = os.path.normpath(os.path.join(base, t))
-                    if q in self.priv or q in self.priv_dirs:
-                        out.append(t)
-                        break
-                    if q in self.pub:
-                        break
-            elif t not in self.public_names:
-                cand = self.by_base.get(t, set())
-                if cand and cand <= self.priv:
-                    out.append(t)
-        return out
-
-
-def generated_names(paths):
-    """the file names `fwann.py generate` writes: one per annotation file fw/ann/X.ann"""
-    return {os.path.basename(p)[:-4] for p in paths if p.startswith('fw/ann/') and p.endswith('.ann')}
-
-
 def commits(tokens, root=ROOT):
     """the tokens git resolves to a commit of this repository (one `git cat-file --batch-check` for all)"""
     tokens = sorted(set(tokens))
@@ -376,22 +295,6 @@ def legend_keys(text):
         if m:
             keys.add(m.group(1) or m.group(2))
     return keys
-
-
-def legends(root=ROOT):
-    """{side: the keys its legend page defines}; a side whose page is absent defines nothing"""
-    out = {}
-    for side, p in LEGENDS.items():
-        f = os.path.join(root, p)
-        out[side] = legend_keys(open(f, encoding='utf-8').read()) if os.path.exists(f) else set()
-    return out
-
-
-def defined_for(side, legs):
-    """the keys a file of this side may use without a hit (a file of the side both: what both pages define)"""
-    if side == 'both':
-        return set.intersection(*legs.values()) if legs else set()
-    return legs.get(side, set())
 
 
 def kept(n, line, defined):
@@ -422,22 +325,15 @@ def date_pointer(line):
     return False
 
 
-def scan_text(path, text, person, privnames, hosts=None, defined=None, known_commits=None, product=False):
-    """the hits of one file's text; known_commits: the tokens that name a commit (commits()), None = rule off;
-    product: the class product is scanned (a file of the side cpu or both)"""
+def scan_text(path, text, person, hosts=None, defined=None, known_commits=None):
+    """the hits of one file's text; known_commits: the tokens that name a commit (commits()), None = rule off"""
     hits = []
-    in_doc = in_origin = False
+    in_doc = False
     for no, line in enumerate(text.split('\n'), 1):
         if len(line) > 4000:
             line = line[:4000]
         if path == INPUT_DOC[0] and line.startswith('## '):
             in_doc = line.startswith(INPUT_DOC[1])
-        if path in ORIGIN[0] and line.startswith('## '):
-            in_origin = line.rstrip() == ORIGIN[1]
-        if product and not in_origin:
-            for n, rx in COMPILED_PRODUCT:
-                if rx.search(line):
-                    hits.append(('product', n, no, line))
         for c, n, rx in COMPILED:
             m = rx.search(line)
             if not m:
@@ -464,10 +360,6 @@ def scan_text(path, text, person, privnames, hosts=None, defined=None, known_com
             m = person.search(line)
             if m and not AUTHOR_LINE.search(line):
                 hits.append(('machine', 'person', no, line))
-        if privnames and path not in NEED_FILES and not NEED_LINE.search(line) and not in_doc:
-            names = privnames.hits(path, line)
-            if names:
-                hits.append(('private', 'private-file', no, line))
     return hits
 
 
@@ -743,14 +635,7 @@ def check(args):
     classes = [a for i, a in enumerate(args) if i and args[i - 1] == '--class'] or list(CLASSES)
     nex = int(args[args.index('--examples') + 1]) if '--examples' in args else 3
     rest_path = args[args.index('--rest') + 1] if '--rest' in args else REST
-    rules = splitmap.load(splitmap.MAP)
-    paths = splitmap.tracked()
-    got, faults, _ = splitmap.place(rules, paths)
-    if faults:
-        print(f'check-public-text: FAIL: the split map does not place every path ({len(faults)}; make check-split-map)')
-        return 1
-    public = [p for p in splitmap.side_of(got, 'public') if p not in (ME, REST_REL)]
-    private = splitmap.side_of(got, 'private')
+    public = [p for p in headers.tracked() if p not in (ME, REST_REL)]
     if not public:
         print('check-public-text: FAIL: the public set is empty')
         return 1
@@ -762,11 +647,10 @@ def check(args):
             return 1
     person = person_rules()
     hosts = host_rules()
-    privnames = PrivateNames(private, paths, generated_names(paths))
     texts = {p: read(p) for p in public}
     rx_commit = COMPILED_BY_NAME['commit']
     known = commits(m.group(0) for raw, text in texts.values() if text for m in rx_commit.finditer(text))
-    legs = legends()
+    leg = legend_keys(open(LEGEND, encoding='utf-8').read()) if os.path.exists(LEGEND) else set()
     fw = None
     if images and ('firmware' in classes or 'data' in classes):
         miss = need_images()
@@ -783,8 +667,7 @@ def check(args):
             continue
         h = []
         if text is not None:
-            h += scan_text(p, text, person, privnames, hosts, defined_for(got[p].side, legs), known,
-                           product=got[p].side in ('cpu', 'both'))
+            h += scan_text(p, text, person, hosts, leg, known)
             if fw:
                 h += fw.scan(p, text)
         for c, n, rx in COMPILED_NAMES:
@@ -851,66 +734,49 @@ def check(args):
 
 def selftest():
     fails = []
-    for c, n, p, yes, no in RULES + DATA_NAMES + [('product',) + r for r in PRODUCT_RULES]:
+    for c, n, p, yes, no in RULES + DATA_NAMES:
         rx = re.compile(p)
         if not rx.search(yes):
             fails.append(f'{c}/{n} does not find {yes!r}')
         if rx.search(no):
             fails.append(f'{c}/{n} finds {no!r}')
-    # the class product: a planted name in a file of the side cpu is a hit, in a file of the side clone none; the
-    # README's section Origin is the one exception, a second mention in the same file below it is a hit
-    if [h[1] for h in scan_text('x/a.vhd', '-- as the D-550 runs it', None, None, product=True)] != ['product-name'] \
-            or scan_text('x/a.vhd', '-- as the D-550 runs it', None, None, product=False):
-        fails.append('a product name in a cpu-side file is no hit, or one in another side\'s file is')
-    readme = '# Core\n## Origin\nstarted for an FPGA clone of the Roland D-550 (vhla-synth)\n## Licence\nthe D-550\n'
-    for f in ORIGIN[0]:
-        got = [(h[1], h[2]) for h in scan_text(f, readme, None, None, product=True)]
-        if got != [('product-name', 5)]:
-            fails.append(f'the section Origin of {f} is not the one exception (hits {got})')
-    if len(scan_text('d/x.md', readme, None, None, product=True)) != 5:
-        fails.append('the section Origin is an exception outside the README')
     # the host-folder rule: a host's folder under ~ is a hit; a folder of its own name elsewhere is none
-    if not scan_text('x.py', "host(f'cd ~/jobs && python3 host.py p.syx')", None, None) \
-            or scan_text('x.md', 'the repository jobs/ under your own home', None, None):
+    if not scan_text('x.py', "host(f'cd ~/jobs && python3 host.py p.syx')", None) \
+            or scan_text('x.md', 'the repository jobs/ under your own home', None):
         fails.append('the host\'s folder ~/jobs is no hit, or a plain jobs/ is one')
-    # the need exemption, the author line, the private-file rule, the person rule
-    if scan_text('Makefile', 'N_PCM = roms/pcm/a.bin', None, None):
+    # the need exemption, the author line, the person rule
+    if scan_text('Makefile', 'N_PCM = roms/pcm/a.bin', None):
         fails.append('a need line naming roms/ is a hit')
-    if not scan_text('x.py', 'open("roms/pcm/a.bin")', None, None):
+    if not scan_text('x.py', 'open("roms/pcm/a.bin")', None):
         fails.append('a plain read of roms/ is no hit')
-    if scan_text('x.md', '    SKIP check-x: needs the ROM images roms/pcm/A.bin (your own dumps)', None, None) \
+    if scan_text('x.md', '    SKIP check-x: needs the ROM images roms/pcm/A.bin (your own dumps)', None) \
             or scan_text('model/tools/need.py', "    ('ext-storage', 'the big-data disk', 'ext-storage, not in git')",
                          None, None) \
-            or scan_text('model/tools/splitmap.py', "    ('**/history/**', 'history/a.md', 't/a/history'),", None, None) \
             or not scan_text('x.py', "    ('ext-storage', 'the big-data disk', 'ext-storage, not in git')",
                              None, None):
         fails.append('the SKIP line or the need table is a hit, or ext-storage outside them is not')
     doc = '## Inputs outside the public tree\n| `pcm_a` | `roms/pcm/a.bin` |\n## Level 3\nread roms/pcm/a.bin\n'
-    if [h[2] for h in scan_text(INPUT_DOC[0], doc, None, None) if h[1] == 'private-input'] != [4] \
-            or not scan_text('x.md', doc.split('\n', 2)[1], None, None):
+    if [h[2] for h in scan_text(INPUT_DOC[0], doc, None) if h[1] == 'private-input'] != [4] \
+            or not scan_text('x.md', doc.split('\n', 2)[1], None):
         fails.append('the inputs\' table of docs/checks.md is a hit, or a path below its section or on another page is not')
     # the dates of a build, a synthesis run and of logs are a measurement's; one line with two rules gives two hits
     for t in ('the build of 2026-12-14 met timing', 'the synthesis run of 2026-12-11', 'the logs of 2026-12-11 show it'):
-        if scan_text('x.md', t, None, None):
+        if scan_text('x.md', t, None):
             fails.append(f'a measurement\'s date is a hit: {t!r}')
-    if not scan_text('x.md', 'the build since 2026-12-14', None, None):
+    if not scan_text('x.md', 'the build since 2026-12-14', None):
         fails.append('a pointer date behind "build" is no hit')
-    two = [h[1] for h in scan_text('x.md', 'fixed since 2026-12-03 (docs/brief-*.md)', None, None)]
+    two = [h[1] for h in scan_text('x.md', 'fixed since 2026-12-03 (docs/brief-*.md)', None)]
     if sorted(two) != ['brief', 'date']:
         fails.append(f'one line with two rules gives {two}, not both')
-    pn = PrivateNames(['roms/pcm/a.bin'], ['roms/pcm/a.bin', 'x.md'])
-    if scan_text('x.md', '    SKIP check-x: needs the ROM images roms/pcm/a.bin', None, pn) \
-            or not scan_text('x.md', 'the PCM ROM image roms/pcm/a.bin', None, pn):
-        fails.append('a private file named in a need line is a hit, or outside one is not')
     person = re.compile(r'(?i)(?<![\w.-])(?:Erika Mustermann|Mustermann|erika@example\.org)(?![\w-])')
-    if not any(h[1] == 'person' for h in scan_text('x.md', 'ask Erika Mustermann first', person, None)):
+    if not any(h[1] == 'person' for h in scan_text('x.md', 'ask Erika Mustermann first', person)):
         fails.append('the name in prose is no hit')
-    if any(h[1] == 'person' for h in scan_text('x.vhd', '-- Copyright 2026 Erika Mustermann', person, None)):
+    if any(h[1] == 'person' for h in scan_text('x.vhd', '-- Copyright 2026 Erika Mustermann', person)):
         fails.append('the name in a copyright line is a hit')
     hosts = re.compile(r'(?:(?<![\w.-])benchbox(?![\w-]))|(?:\bon tv\b)')
-    if not any(h[1] == 'host-name' for h in scan_text('x.md', 'the run on benchbox overnight', None, None, hosts)):
+    if not any(h[1] == 'host-name' for h in scan_text('x.md', 'the run on benchbox overnight', None, hosts)):
         fails.append('a host name of the word list is no hit')
-    if scan_text('x.cpp', 'for (int tv = 0; tv < 2; tv++)', None, None, hosts):
+    if scan_text('x.cpp', 'for (int tv = 0; tv < 2; tv++)', None, hosts):
         fails.append('a word list pattern finds a variable')
     w = os.path.join(os.environ.get('TMPDIR', '/tmp'), 'pubscan-words-%d.txt' % os.getpid())
     try:
@@ -925,59 +791,43 @@ def selftest():
                       '| `qN` | a set of stored captures |\n| `[O]` |  |\n')
     if leg != {'D', 'M', 'q'}:
         fails.append(f'the legend rows are not read as defined: {sorted(leg)}')
-    if scan_text('x.md', 'the flag is set [D] [M p.35], set q58', None, None, None, leg):
+    if scan_text('x.md', 'the flag is set [D] [M p.35], set q58', None, None, leg):
         fails.append('a tag or set name the legend defines is a hit')
-    if not any(h[1] == 'tag' for h in scan_text('x.md', 'set [D], still open [O]', None, None, None, leg)):
+    if not any(h[1] == 'tag' for h in scan_text('x.md', 'set [D], still open [O]', None, None, leg)):
         fails.append('a tag the legend does not define is no hit')
-    if not any(h[1] == 'bench-set' for h in scan_text('x.md', 'the set q58', None, None, None, None)):
+    if not any(h[1] == 'bench-set' for h in scan_text('x.md', 'the set q58', None, None)):
         fails.append('a set name without a legend is no hit')
-    if not any(h[1] == 'tag-dated' for h in scan_text('x.md', 'decided [D 2026-12-05]', None, None, None, leg)):
+    if not any(h[1] == 'tag-dated' for h in scan_text('x.md', 'decided [D 2026-12-05]', None, None, leg)):
         fails.append('a dated tag is no hit where the legend defines its letter')
-    if defined_for('both', {'cpu': {'D', 'q'}, 'clone': {'D'}}) != {'D'}:
-        fails.append('a file of the side both is not held to both legends')
-    pn = PrivateNames(['d/plan.md', 'f/src/a.asm'], ['d/plan.md', 'f/src/a.asm', 'd/system.md', 'f/x.py'])
-    if not pn.hits('d/system.md', 'see plan.md and f/src/a.asm'):
-        fails.append('a private file named is no hit')
-    if pn.hits('d/system.md', 'see system.md and f/x.py'):
-        fails.append('a public file named is a hit')
-    # a fork's path, a generated source's name and a third-party program's name are no private file; a path into
-    # the private source folder and our private copy of the third-party program still are
-    pn = PrivateNames(['f/src/main.asm', 'model/tools/eprom-emu.py'],
-                      ['f/src/main.asm', 'fw/ann/main.asm.ann', 'model/tools/eprom-emu.py', 'ext/asl/code.c',
-                       'd/x.md'], generated_names(['fw/ann/main.asm.ann']))
-    if pn.hits('d/x.md', 'the reset vector in main.asm; run eprom-emu.py; see ext/asl/code.c'):
-        fails.append('a generated name, a third-party program\'s name or a fork\'s path is a private file')
-    if len(pn.hits('d/x.md', 'f/src/main.asm and model/tools/eprom-emu.py')) != 2:
-        fails.append('a path into the private source or to the private copy is no hit')
     # the session rule's S-forms: a file's own vocabulary and a line's own names are no hit; "session N" still is
     own_s = dict(OWN_S_FILES)
     OWN_S_FILES.update({'t/judge/': 'a folder whose S-numbers are its rule classes', 't/sums.md': 'a page\'s sums'})
-    if scan_text('t/judge/judge.c', 'int clean;   /* clean at this power-on (S5) */', None, None) \
-            or scan_text('t/sums.md', 'the tail steps that use S1 lower, S1 upper and S2', None, None) \
-            or scan_text('x.keys', '# TUNE (S3, R0) at 9.00 s and VALUE up (S2, R6)', None, None) \
-            or scan_text('x.asm', 'code E:0113 2\t; R5 of S3: COMPARE', None, None) \
-            or scan_text('x.py', "'FD (S1) written, FE (S0) 52 crystal cycles later'", None, None):
+    if scan_text('t/judge/judge.c', 'int clean;   /* clean at this power-on (S5) */', None) \
+            or scan_text('t/sums.md', 'the tail steps that use S1 lower, S1 upper and S2', None) \
+            or scan_text('x.keys', '# TUNE (S3, R0) at 9.00 s and VALUE up (S2, R6)', None) \
+            or scan_text('x.asm', 'code E:0113 2\t; R5 of S3: COMPARE', None) \
+            or scan_text('x.py', "'FD (S1) written, FE (S0) 52 crystal cycles later'", None):
         fails.append('an S-number of a file\'s vocabulary or a key-matrix line is a hit')
-    if not scan_text('t/boot.c', '/* clean at this power-on (S5) */', None, None) \
-            or not scan_text('t/judge/judge.c', '/* found in session 3 */', None, None):
+    if not scan_text('t/boot.c', '/* clean at this power-on (S5) */', None) \
+            or not scan_text('t/judge/judge.c', '/* found in session 3 */', None):
         fails.append('an S-number outside its vocabulary or "session N" in it is no hit')
     OWN_S_FILES.clear()
     OWN_S_FILES.update(own_s)
     # the question rule: a numbered question of open-questions.md named with it, or in that document, is no hit;
     # a bare "question 2" still is
-    if scan_text('x.md', 'decided (`open-questions.md`, question 2); and in open question 1', None, None) \
-            or scan_text('docs/upd78312/open-questions.md', 'Question 9 was partly reversed there', None, None) \
-            or not scan_text('x.md', 'the 125 + 6 cases of question 2', None, None) \
-            or scan_text('x.asm', "; the three port bits are the LEDs' transistors Q5, Q7, Q6 [S: PDF 13]", None, None) \
-            or not scan_text('x.md', 'as Q5, the transistors stay', None, None):
+    if scan_text('x.md', 'decided (`open-questions.md`, question 2); and in open question 1', None) \
+            or scan_text('docs/upd78312/open-questions.md', 'Question 9 was partly reversed there', None) \
+            or not scan_text('x.md', 'the 125 + 6 cases of question 2', None) \
+            or scan_text('x.asm', "; the three port bits are the LEDs' transistors Q5, Q7, Q6 [S: PDF 13]", None) \
+            or not scan_text('x.md', 'as Q5, the transistors stay', None):
         fails.append('a pointer at open-questions.md\'s numbered question is a hit, or a bare question number is not')
     # the row rule: a document's numbered table "4.1 row 15" is no hit, the plan's "row 15" is
-    if scan_text('x.md', 'acts from step 00 (4.1 row 15).', None, None) \
-            or not scan_text('x.md', 'the SI1 patch of row 15', None, None):
+    if scan_text('x.md', 'acts from step 00 (4.1 row 15).', None) \
+            or not scan_text('x.md', 'the SI1 patch of row 15', None):
         fails.append('a table\'s row 15 is a hit or the plan\'s row 15 is not')
     # the row rule's possessive form: a bare plan row or session is a hit, a build stage is not
-    if scan_text('x.md', 'the monitor as the EPROM (stage 1b\'s image); Stage 1a\'s ROM', None, None) \
-            or not scan_text('x.py', '# stays with it (7b\'s rule); repeat 9b\'s runs', None, None):
+    if scan_text('x.md', 'the monitor as the EPROM (stage 1b\'s image); Stage 1a\'s ROM', None) \
+            or not scan_text('x.py', '# stays with it (7b\'s rule); repeat 9b\'s runs', None):
         fails.append('a stage\'s possessive is a hit, or a plan row\'s possessive is not')
     # the date rule: the date of a measurement and a capture set's name are no hit, a pointer is
     for t in ('the high EQ (measured 2026-11-13; not zero)', 'Measured on this VM (2026-12-15, every line)',
@@ -985,13 +835,13 @@ def selftest():
               "os.path.join(ROOT, 'captures', '2026-11-27', 'fwbench')",
               'exactly once now (the run of 2026-12-06)', '(JEDEC 9D 60 17, read 2026-12-04)',
               'the times measured 2026-11-29, since then the defaults'):
-        if scan_text('x.md', t, None, None):
+        if scan_text('x.md', t, None):
             fails.append(f'a date of a measurement or a name is a hit: {t!r}')
     for t in ('the board model of 2026-11-29 has it', 'rerun 2026-11-29; measured 2026-11-12 before',
               '[E: 2026-11-29, the board model]', 'a slot taken [D: bench 2026-11-29]',
               'the rule of 2026-12-06 put back', 'the runs fixed 2026-12-06',
               'the emulator\'s times (measured defaults since 2026-11-29)'):
-        if not scan_text('x.md', t, None, None):
+        if not scan_text('x.md', t, None):
             fails.append(f'a date used as a pointer is no hit: {t!r}')
     # the rest list: a (class, file, rule) split over two lines (two later pieces) is allowed at the sum of their
     # counts; a line of another file stays apart
@@ -1034,8 +884,8 @@ def selftest():
         fails.append('a counting run or a text is a table, or a table is not')
     for f in fails:
         print('selftest FAIL: ' + f)
-    print(f'pubscan selftest: {"FAIL" if fails else "PASS"} ({len(RULES) + len(DATA_NAMES)} rules, two lines each; '
-          '52 more cases)')
+    print(f'pubscan selftest: {"FAIL" if fails else "PASS"} ({len(RULES) + len(DATA_NAMES)} rules, two lines each, '
+          'and the exceptions\' cases)')
     return 1 if fails else 0
 
 
