@@ -973,7 +973,8 @@ $(S5_PCM): hdl/vhla_synth/tools/pcmimages.py $(LA_PCM)
 # CPU joined (15 min) and its plants;
 # check-hdl-synth-fw the firmware bench (the firmware's first 330 ms on the design against the emulator and the chain's
 # block CRC32 against the reference fed with the design's own writes; the computing host, about 45 min); bitfile
-# the bitstream; flash-images the flash files; board-gate the board gate; board-song the
+# the bitstream (DEBUG=1: with the debug port, for the board gate); flash-images the flash files; board-gate the board
+# gate; board-song the
 # song with the hang's watch; board-play a listening test.
 S5_W   = build/hdl/vhla_synth
 S5_RTL = $(foreach f,pkg mem pads clkgen snd audio dbg core top,hdl/vhla_synth/rtl/vhla_synth_$(f).vhd)
@@ -995,7 +996,14 @@ FCPU_NEO = $(wildcard hdl/ext/neorv32/rtl/core/neorv32_*.vhd)
 FCPU_BIN = build/flash/gcc-rv32ic/fcpu.bin
 $(FCPU_BIN): $(wildcard fw/flash/*.c fw/flash/*.h fw/flash/*.S fw/flash/*.ld fw/flash/Makefile)
 	$(MAKE) -C fw/flash ../../$(FCPU_BIN)
-S5_OUT := $(OUT_ROOT)/vhla_synth
+# DEBUG=1: the development build with the debug port (bitfile, board-load, flash-images ...), in its own folder; the
+# targets that read the debug port (board-gate, board-failboots, board-song, check-s5board) always use that build
+DEBUG =
+S5_DEBUG = $(filter 1,$(DEBUG))
+$(if $(filter-out 1 0,$(DEBUG)),$(error DEBUG=$(DEBUG): 1 builds with the debug port, 0 or nothing without))
+S5_DBG_OUT := $(OUT_ROOT)/vhla_synth_debug
+S5_OUT := $(if $(S5_DEBUG),$(S5_DBG_OUT),$(OUT_ROOT)/vhla_synth)
+board-gate board-failboots board-song check-s5board: S5_OUT := $(S5_DBG_OUT)
 export S1_OUT S5_OUT       # the board tools read the build's folders from here
 $(S5_W)/s5simboot.bin: hdl/vhla_synth/tb/s5simboot.asm $(CPU)/model/tools/aslcheck.py build/dasm78k3
 	@mkdir -p $(S5_W)
@@ -1080,7 +1088,8 @@ S5_ID_DEP = $(S5_RTL) $(BOOT_RTL) $(wildcard $(CPU)/hdl/upd78312/rtl/*.vhd) $(GA
 S5_ROMS = $(IROM) build/boot/s1_eprom.bin build/remon/remon.bin build/boot/s2_pcma.bin build/boot/s2_pcmb.bin $(FW_EPROM)
 # the build's reports: kept with the bitstream in $(S5_OUT) and copied to build/ (never committed; a document
 # quotes a figure with the build's identity); check-fcpu-rfcheck reads util_hier6.rpt there
-S5_REP = $(S5_W)/reports
+S5_REP = $(S5_W)/reports$(if $(S5_DEBUG),_debug)
+S5_GENERIC = $(if $(S5_DEBUG),DEBUG_PORT=true)
 # No ROM image goes into the bitstream, so the build needs none; romcheck5's proof of that needs them. With all of them
 # there it is part of the build; else the build says that it was not made. ROMCHECK=required: no build without it
 BIT_IMAGES  = $(N_IROM) $(N_EPROM) $(N_PCM)
@@ -1099,9 +1108,9 @@ bitfile: need/bitfile have-vivado $(S5_PRE) $(FCPU_BIN) $(if $(BIT_ROMCHECK),bui
 	  ! -name '*.midi' ! -name '*_run.out' -exec rm -rf {} +
 	d=$(S5_OUT); mkdir -p $$d/gen && $(S5_GEN)
 	python3 hdl/flash_cpu/tools/bin2pkg.py $(FCPU_BIN) $(S5_OUT)/gen/fcpu_prog_pkg.vhd
-	id=$$(python3 hdl/vhla_synth/tools/buildid.py "" $(S5_ID_DEP)); echo "vhla_synth: build id $$id"; echo $$id > $(S5_OUT)/build_id.txt; \
+	id=$$(python3 hdl/vhla_synth/tools/buildid.py "$(S5_GENERIC)" $(S5_ID_DEP)); echo "vhla_synth: build id $$id"; echo $$id > $(S5_OUT)/build_id.txt; \
 	cd $(S5_OUT) && TMPDIR=$(VIVADO_TMP) $(VIVADO) -mode batch -nojournal -nolog -source $(CURDIR)/hdl/vhla_synth/build.tcl \
-	  -tclargs $(S5_OUT) $(S5_OUT)/gen "BUILD_ID=32'h$$id" > $(S5_OUT)/vivado.out 2>&1 || (tail -30 $(S5_OUT)/vivado.out; false)
+	  -tclargs $(S5_OUT) $(S5_OUT)/gen "BUILD_ID=32'h$$id $(S5_GENERIC)" > $(S5_OUT)/vivado.out 2>&1 || (tail -30 $(S5_OUT)/vivado.out; false)
 	rm -rf $(S5_OUT)/.Xil $(S5_OUT)/gen
 	rm -rf $(S5_REP); mkdir -p $(S5_REP)
 	cd $(S5_OUT) && cp utilization.rpt util_hier.rpt util_hier6.rpt timing.rpt check_timing.rpt timing_en.rpt obligation_a.rpt \
@@ -1119,10 +1128,11 @@ endif
 # A release (hdl/vhla_synth/README.md 13): the tag's workflow makes a draft with the document and the sources; release
 # adds the bitstream built here. release-files checks everything and writes the files into build/release, release also
 # uploads them to the tag's draft. Both refuse a tree that is not the tag's, a bitstream that is not these sources',
-# Roland data in it, and a build without a passed board gate. The check for Roland data is made again here
+# Roland data in it, and the build with the debug port. No board is needed. The check for Roland data is made again here
 REL = hdl/vhla_synth/tools/release.py
 NEED_release-files = $(N_NEO) $(BIT_IMAGES)
 release-files: need/release-files $(S5_PRE) $(FCPU_BIN) build/boot/s1_eprom.bin $(S5_PCM)
+	$(if $(S5_DEBUG),@echo "release: the build with the debug port is not released: without DEBUG=1"; exit 1)
 	@test -f $(S5_OUT)/vhla_synth_top.bit || { echo "release: no bitstream, run make bitfile"; exit 1; }
 	rm -rf build/release
 	python3 hdl/vhla_synth/tools/romcheck5.py --fcpu $(FCPU_BIN) $(S5_OUT)/brams.txt $(S5_OUT)/vhla_synth_top.bit $(S5_ROMS) \
@@ -1210,8 +1220,8 @@ board-failboots: $(S5_HOST)
 # itself and with a planted wrong answer, the quiet points' void rule; the session's time base on the two stored gate
 # captures replayed by a fake port (S5_RAM_CAP, S5_FLASH_CAP: a RAM load's and a reboot's; part 4, about 40 s of the
 # few minutes)
-S5_RAM_CAP   ?= $(S5_OUT)/gate.dbg
-S5_FLASH_CAP ?= $(S5_OUT)/gate-flash.dbg
+S5_RAM_CAP   ?= $(S5_DBG_OUT)/gate.dbg
+S5_FLASH_CAP ?= $(S5_DBG_OUT)/gate-flash.dbg
 NEED_check-s5board = $(N_EMU) $(N_SYX) $(S5_RAM_CAP) $(S5_FLASH_CAP)
 check-s5board: need/check-s5board build/d550emu build/boot/s5_tone.bin $(SI1_EPROM)
 	python3 hdl/vhla_synth/tools/s5board.py selftest --si1 $(SI1_EPROM) --ram-cap $(S5_RAM_CAP) --flash-cap $(S5_FLASH_CAP)
@@ -1225,7 +1235,7 @@ board-play: build/s5chain
         flash-images flash-data flash-verify flash-full \
         board-load board-gate board-failboots board-play
 # the test song with the debug stream (hdl/vhla_synth/README.md 9.1a; not a gate, a listening test and the hang's watch):
-# tools/s5song.py plays a two-part MIDI file over BOARD_PORT and records DBG_PORT into $(S5_OUT)/song.dbg;
+# tools/s5song.py plays a two-part MIDI file over BOARD_PORT and records DBG_PORT into $(S5_DBG_OUT)/song.dbg;
 # its last line is SURVIVED or HUNG (exit 0 / 3). SONG_ARGS passes further options (e.g. --start 10 --length 60)
 SONG_ARGS ?=
 board-song:
