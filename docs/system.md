@@ -556,7 +556,7 @@ data, `hdl/boardtest/README.md`]. The first-stage top level uses the final pins,
 | I2S BCK, LRCK, DOUT, XSMT | PORT_H2, H3, G0, G1 | J2-3, 4, 6, 7 | D12, E13, F14, E12 | [D: four J2 pins next to the serial pins] (`hdl/vhla_synth/PARTS.md` 7); a PCM5102 board, SCK at ground |
 
 **Proposed for the carrier** (`hdl/vhla_synth/README.md` 5; built and run on the board: a 74HC165 at
-3.3 V wired on them was checked by hand; the carrier's design may move them, only the constraint file changes):
+3.3 V wired on them was checked by hand; the carrier's schematic, `hw/carrier`, takes them as they are, with a 74LV165 in the '165's place):
 
 | Signal | Port | Header pin | Ball | Note |
 |---|---|---|---|---|
@@ -2002,7 +2002,8 @@ transmitter part on the carrier takes the I2S lines; no S/PDIF encoder in `audio
 (0.019 cent: 6.0.4 (a)); the CPU's 12 MHz and with it the 31 250 baud are exact relative to it. The oscillator's own
 tolerance is the larger term.
 
-**Output: I2S, 48 kHz by default, to a DAC (PCM5102) and to an S/PDIF transmitter on the carrier.**
+**Output: I2S, 48 kHz by default, to a DAC (PCM5102) and to an S/PDIF transmitter on the carrier.** The carrier as drawn
+(`hw/carrier`) has the DAC only; the I2S lines for a transmitter are there, the part is not.
 
 | Mode | Rate | From the system clock (98.304 MHz) | Content |
 |---|---|---|---|
@@ -2468,8 +2469,9 @@ Each decision with the section that argues it; the list is the specification's, 
   INTE0 are to be aligned with the clone (8.2).
 
 ### 9.2 Decisions open
-The three of 6.0.4 are decided. Open for the carrier: the key matrix's and LEDs' pins are a proposal
-(6.0.4 (c)); the key reader's shift clock (÷ 12 as built, ÷ 16 or a 74LV165A: 7.4.3). The audio oscillator's pin is
+The three of 6.0.4 are decided. The carrier's schematic (`hw/carrier`) takes the key matrix's and LEDs' pins
+as proposed (6.0.4 (c)) and a 74LV165 for the key returns; open until the board is measured: the key reader's shift
+clock (÷ 12 as built, or ÷ 16: 7.4.3). The audio oscillator's pin is
 decided (J2-11, ball H13: 6.0.4 (a)).
 
 ### 9.3 The blocks in order: what is built, what is open
@@ -2493,7 +2495,7 @@ The numbers are the order in which the parts were taken; other pages cite a row 
 | 9c | the flash CPU in hardware (`flash_cpu`: the SPI master with the gate, the HyperRAM port, the counters, the channel, the card base, the power-fail input), the boot ROM's side, joined in the full design; **the power-cut campaign on the board** | 7.4, 7.4.2, 7.6–7.8 | built (`hdl/flash_cpu`, `hdl/vhla_synth`), the whole power-on simulated joined, run on the board: 315 power cuts in six series (calibrations in steps, 140 aimed at a record's steps, 100 at an entry's), every one fully old or fully new, every cancelled signature read as 00H. Known limits: the header's program and the signing (0.2 ms each) were not hit by an aimed cut; CARD + COPY waits for the carrier's keys |
 | 12 | the MIDI loader (7.4.1): the boot ROM's MIDI side and the host script; units ship with blank image areas | 7.4.1 | built (`fw/boot`, `model/tools/d550load.py`) and run on the board: a first installation over MIDI (the four images in 4 min 54 s, byte-identical, the instrument playing), the backup of 65 records, cards and the tone RAM written. Open: CARD + COPY on the carrier's keys |
 | 15 | optional: a patched firmware with the panel's card select, the name editor and our SysEx, as commands on the channel | 7.4.2 "The firmware" | built as a patch against `fw/ann` (`fw/patches`, level SI1), run on the board |
-| 14 | the carrier (keys, LEDs, MIDI opto-coupler and driver, the DAC and S/PDIF parts, the oscillator footprint) | 6.0.4, 7.4.3, 7.5 | open |
+| 14 | the carrier (keys, LEDs, MIDI opto-coupler and driver, the DAC, the oscillator footprint) | 6.0.4, 7.4.3, 7.5 | in progress (`hw/README.md`): the schematic is drawn, on the pins of 6.0.4 (c), with a 74LV165 for the key returns and without an S/PDIF transmitter; the board is being placed |
 | 13 | the CPU's A/D converter (13a); the PWM unit and macro service (13b) | `vhdl78312/hdl/upd78312/README.md` 6 (the interface hooks are there) | 13a built (`vhdl78312/hdl/upd78312/README.md` 17; in the instrument's build, its board gate 19 / 19); 13b deferred |
 | 16 | the volume in the FPGA: the carrier's volume pot gives a duty cycle on J2-9 (ball H12, a self-oscillating MCP6561; duty = wiper / 3.3 V, linear; 66 Hz – 83 kHz by position and the part's hysteresis; steady low / high at the stops), `audio_out` scales the samples in front of the I2S output | the carrier's circuit; 7.5; 6.0.4 (c) | built: `hdl/vol_pot` (windows of at least 2^21 clocks closed at a rising edge, a timeout of 2^22 for the stops, pos = floor(1024 H / T), hysteresis 6 / 1024, a 128-word dB table from 0 to −60 dB and mute, a glide of one step per 48 kHz word, no reset: full volume from configuration), `audio_out`'s `gain` input (`hdl/audio_out/README.md` 4.5), the pin with its pull-up in `hdl/vhla_synth/vhla_synth.xdc` (no carrier = full volume = the words unchanged); checked by `check-hdl-vol`, `check-hdl-audio-volume` and on the board with a generator on J2-9. Open: the carrier's real pot |
 

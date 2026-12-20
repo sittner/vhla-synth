@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Sascha Ittner
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The files of a release (hdl/vhla_synth/README.md 13). A tag vX.Y.Z or vX.Y.Z-rcN starts .github/workflows/release.yml,
-which makes a draft release with the document, the licences and the sources; the bitstream is added from the machine
+which makes a draft release with the document, the schematic, the licences and the sources; the bitstream is added from the machine
 that built it (make release). Nobody but a person publishes the draft.
 
   release.py source TAG OUTDIR        the sources with the submodules the build needs, as one archive
@@ -129,6 +129,7 @@ def notes(tag):
 | `vhla-synth-{tag}-build.txt` | its build identity, timing and size |
 | `vhla-synth-{tag}-timing.rpt`, `-utilization.rpt` | Vivado's reports of that build |
 | `d50-research.pdf` | the research document |
+| `d50-carrier-schematic.pdf` | the carrier board's schematic (work in progress) |
 | `vhla-synth-{tag}-source.tar.gz` | the complete sources with the submodules the build needs |
 | `NOTICE.md` and the licence texts | the licences of all parts |
 | `{SUMS}` | the checksums |
@@ -232,7 +233,7 @@ def upload(out):
     if not rel['isDraft']:
         die(f'the release {tag} is published already: its files are not changed')
     have = {a['name'] for a in rel['assets']}
-    missing = {'d50-research.pdf', f'vhla-synth-{tag}-source.tar.gz', 'NOTICE.md'} - have
+    missing = {'d50-research.pdf', 'd50-carrier-schematic.pdf', f'vhla-synth-{tag}-source.tar.gz', 'NOTICE.md'} - have
     if missing:
         die(f'the draft lacks {", ".join(sorted(missing))}: look at its workflow run')
     with tempfile.TemporaryDirectory() as tmp:

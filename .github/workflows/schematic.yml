@@ -1,0 +1,42 @@
+# Copyright (C) 2026 Sascha Ittner
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The carrier board's schematic as a PDF (hw/README.md). The image is KiCad's own, at the version the project is drawn with.
+name: schematic
+
+on:
+  push:
+    branches: [main]
+    paths: ['hw/carrier/**', '.github/workflows/schematic.yml']
+  pull_request:
+    paths: ['hw/carrier/**', '.github/workflows/schematic.yml']
+  workflow_dispatch:
+  workflow_call:            # release.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: schematic-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pdf:
+    runs-on: ubuntu-24.04
+    container:
+      image: kicad/kicad:9.0.8
+      options: --user root  # the checkout writes into the runner's folder
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Export the PDF
+        run: |
+          mkdir -p build/hw
+          kicad-cli sch export pdf -o build/hw/d50-carrier-schematic.pdf hw/carrier/d50-clone.kicad_sch
+          test "$(head -c 5 build/hw/d50-carrier-schematic.pdf)" = "%PDF-"
+      - uses: actions/upload-artifact@v7
+        with:
+          path: build/hw/d50-carrier-schematic.pdf
+          archive: false   # the PDF itself, not a zip; the artifact takes the file's name
+          if-no-files-found: error
