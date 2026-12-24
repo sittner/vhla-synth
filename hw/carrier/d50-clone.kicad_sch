@@ -9707,6 +9707,12 @@
 		(uuid "0c7b7a72-2ef2-4111-acfe-af6a6a390376")
 	)
 	(junction
+		(at 205.74 163.83)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "0ca9c177-30e4-454b-bed9-7b2204671691")
+	)
+	(junction
 		(at 77.47 213.36)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -9765,6 +9771,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "1e765fcc-bd32-4df6-9096-62004975d97f")
+	)
+	(junction
+		(at 205.74 187.96)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "205db14c-2453-4973-8964-3a5135b629ce")
 	)
 	(junction
 		(at 54.61 167.64)
@@ -9927,6 +9939,12 @@
 		(diameter 0)
 		(color 0 0 0 0)
 		(uuid "43dd4186-f015-4d2c-ae82-573cfb9372ee")
+	)
+	(junction
+		(at 208.28 187.96)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "452c6fef-aea0-4de6-a1fe-f18270c61d44")
 	)
 	(junction
 		(at 38.1 35.56)
@@ -10433,6 +10451,12 @@
 		(uuid "bf3008b4-12c3-4010-9681-19e196726e28")
 	)
 	(junction
+		(at 203.2 158.75)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "c0d59917-b873-4915-84f7-20bd7f8ce4f0")
+	)
+	(junction
 		(at 25.4 184.15)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -10733,6 +10757,10 @@
 	(no_connect
 		(at 34.29 71.12)
 		(uuid "4486e905-4881-4687-8490-3f9055407b9a")
+	)
+	(no_connect
+		(at 231.14 181.61)
+		(uuid "4ac41349-ea57-4c4a-9ad2-7bd15c3e086d")
 	)
 	(no_connect
 		(at 146.05 241.3)
@@ -12398,6 +12426,16 @@
 	)
 	(wire
 		(pts
+			(xy 203.2 187.96) (xy 203.2 181.61)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "3f09e7dd-93aa-45e1-80e4-90c75b17b4f2")
+	)
+	(wire
+		(pts
 			(xy 143.51 121.92) (xy 143.51 124.46)
 		)
 		(stroke
@@ -12525,6 +12563,16 @@
 			(type default)
 		)
 		(uuid "452a6923-df11-43a4-9689-8280e084bcc9")
+	)
+	(wire
+		(pts
+			(xy 205.74 163.83) (xy 210.82 163.83)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "45cf7cd0-ddaf-4c96-9109-7dc4ca20622d")
 	)
 	(wire
 		(pts
@@ -13498,7 +13546,7 @@
 	)
 	(wire
 		(pts
-			(xy 205.74 171.45) (xy 210.82 171.45)
+			(xy 200.66 171.45) (xy 210.82 171.45)
 		)
 		(stroke
 			(width 0)
@@ -14048,6 +14096,16 @@
 	)
 	(wire
 		(pts
+			(xy 203.2 158.75) (xy 210.82 158.75)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "77d2ed0a-254e-4241-a93f-a0820bbd4dc8")
+	)
+	(wire
+		(pts
 			(xy 276.86 71.12) (xy 284.48 71.12)
 		)
 		(stroke
@@ -14185,6 +14243,16 @@
 			(type default)
 		)
 		(uuid "7ce5c179-1c5a-4f71-b59d-734749fb24b0")
+	)
+	(wire
+		(pts
+			(xy 208.28 187.96) (xy 205.74 187.96)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "7da78f5f-ef6e-49fc-9e57-35c2a81faf38")
 	)
 	(wire
 		(pts
@@ -14528,7 +14596,7 @@
 	)
 	(wire
 		(pts
-			(xy 205.74 158.75) (xy 210.82 158.75)
+			(xy 200.66 158.75) (xy 203.2 158.75)
 		)
 		(stroke
 			(width 0)
@@ -15118,6 +15186,16 @@
 	)
 	(wire
 		(pts
+			(xy 205.74 187.96) (xy 203.2 187.96)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "9c74c68c-2159-4adb-a607-35968553ed9d")
+	)
+	(wire
+		(pts
 			(xy 59.69 153.67) (xy 60.96 153.67)
 		)
 		(stroke
@@ -15648,6 +15726,16 @@
 	)
 	(wire
 		(pts
+			(xy 205.74 181.61) (xy 205.74 187.96)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "b045e3c7-994e-4ea4-91a8-30906740ff6c")
+	)
+	(wire
+		(pts
 			(xy 354.33 227.33) (xy 359.41 227.33)
 		)
 		(stroke
@@ -15978,7 +16066,7 @@
 	)
 	(wire
 		(pts
-			(xy 205.74 163.83) (xy 210.82 163.83)
+			(xy 200.66 163.83) (xy 205.74 163.83)
 		)
 		(stroke
 			(width 0)
@@ -16075,6 +16163,16 @@
 			(type default)
 		)
 		(uuid "c404d0d5-b6fe-4342-b235-c27f423a3e2c")
+	)
+	(wire
+		(pts
+			(xy 203.2 158.75) (xy 203.2 173.99)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "c430ba32-b241-4a7a-9678-c9c703839812")
 	)
 	(wire
 		(pts
@@ -17598,6 +17696,16 @@
 	)
 	(wire
 		(pts
+			(xy 205.74 163.83) (xy 205.74 173.99)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "fe0b911d-4b95-4335-abec-5ab076c6ec82")
+	)
+	(wire
+		(pts
 			(xy 335.28 66.04) (xy 335.28 72.39)
 		)
 		(stroke
@@ -17627,7 +17735,7 @@
 		(uuid "00862b4d-be6a-4a7a-8b1b-aa094c2cc16d")
 	)
 	(label "LCD_CLK"
-		(at 205.74 163.83 180)
+		(at 200.66 163.83 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -17647,7 +17755,7 @@
 		(uuid "020c95ec-5487-4561-8494-fd9389f14bd7")
 	)
 	(label "LCD_BUF_E"
-		(at 205.74 171.45 180)
+		(at 200.66 171.45 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -18187,7 +18295,7 @@
 		(uuid "79cf3689-a243-48e3-b356-358aa826037e")
 	)
 	(label "LCD_DATA"
-		(at 205.74 158.75 180)
+		(at 200.66 158.75 180)
 		(effects
 			(font
 				(size 1.27 1.27)
@@ -37521,6 +37629,76 @@
 		)
 	)
 	(symbol
+		(lib_id "Device:R")
+		(at 205.74 177.8 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "b1ebf852-eab9-46fe-855d-d068c18aeee8")
+		(property "Reference" "R72"
+			(at 200.406 176.784 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100k"
+			(at 199.644 178.816 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 203.962 177.8 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "~"
+			(at 205.74 177.8 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 205.74 177.8 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "3ee13e9f-39fd-4846-9a89-314e91b8c400")
+		)
+		(pin "2"
+			(uuid "5d3542a4-1c39-4700-ae7d-699a9053b9e2")
+		)
+		(instances
+			(project "d50-clone"
+				(path "/c07c5578-6e63-4751-9560-d5cddfe74828"
+					(reference "R72")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
 		(lib_id "Device:C")
 		(at 365.76 55.88 0)
 		(unit 1)
@@ -45284,6 +45462,76 @@
 			(project "d50-clone"
 				(path "/c07c5578-6e63-4751-9560-d5cddfe74828"
 					(reference "R7")
+					(unit 1)
+				)
+			)
+		)
+	)
+	(symbol
+		(lib_id "Device:R")
+		(at 203.2 177.8 0)
+		(unit 1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(uuid "fe20f81e-08e5-4890-bbbf-29341d99f148")
+		(property "Reference" "R73"
+			(at 197.866 176.784 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Value" "100k"
+			(at 197.104 178.816 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+			(at 201.422 177.8 90)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Datasheet" "~"
+			(at 203.2 177.8 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(property "Description" "Resistor"
+			(at 203.2 177.8 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(hide yes)
+			)
+		)
+		(pin "1"
+			(uuid "a8366bea-3186-4652-b672-0a1cf83dd481")
+		)
+		(pin "2"
+			(uuid "b5e2c613-2767-4ab0-a946-274cd819aef9")
+		)
+		(instances
+			(project "d50-clone"
+				(path "/c07c5578-6e63-4751-9560-d5cddfe74828"
+					(reference "R73")
 					(unit 1)
 				)
 			)
