@@ -6,10 +6,9 @@
   tbrun.py gate1 [RUN ...]   coverage runs (fw/cov/runs.txt) through d550emu --bus-log and the testbench, event for event
   tbrun.py gate2             the 32 bench logs' lists (gabench.py benchcmp) the same way
   tbrun.py gate3             the words of a pchange run into the real reverb core (hdl/mb87126), frame for frame
-  tbrun.py keys              the key reader's directed cases (README 1.4): each
-                             with its expected byte, the 74HC165 model's assertions silent
-  tbrun.py keys-plants       the planted fault (sample one bit early) and the model's assertions at DIV = 8 (once, when
-                             the bench or its checker changes: docs/checks.md rule 3)
+  tbrun.py keys              the key matrix's directed cases (README 1.4), each with its expected byte
+  tbrun.py keys-plants       the planted fault (the return lines one place off; once, when the bench or its checker
+                             changes: docs/checks.md rule 3)
   tbrun.py hyper             the HyperRAM reads' waits (README 1.3): directed and random tone-RAM traffic at the D-550's
                              phases, the responder's latency at the arbiter's cases, the controller's worst case
                              (63 clocks) and 78 clocks, random 0 ... 78 clocks
@@ -44,13 +43,6 @@ T = dict(NONE=0, EPROM=1, BOOT=2, WORK=3, LA32=4, CHORUS=5, GA=6, CARDST=7, HYPE
 TNAME = {v: k for k, v in T.items()}
 ACC_CLOCKS = 8      # the testbench's clocks per access at PH = 1 without a wait (README 2.2: the select strobe in clock 6)
 STB_CLOCK = 6       # the clock of the access (from 0) in which the read / write select strobe is high
-# the key returns come through the carrier's 74HC165, which the instrument does not have (README 1.4, docs/system.md
-# 7.4.3): the lines are latched KEY_LATCH clocks behind the F93F write strobe and the byte is in the result register
-# from KEY_DONE; the instrument, and so the emulator, reads the lines at the read. The expected byte of an F93F read is
-# therefore made here from the key lines at the latch, not taken from the emulator's log (build_case)
-KEY_LATCH = 406
-KEY_DONE = 496
-KEY_NEAR = (-6, 2)  # a key change this close to the latch (the '165's set-up from 4.086 us, whole clocks): counted
 
 
 def jof(c):
@@ -98,8 +90,7 @@ def build_case(buslog, mounted, writable, cut, stim):
     wshift, wshifted = 0, 0                    # the F804 write's presentation frame moved by the placement (below)
     reads, qplayed, bufw = [], [], []          # F9BF reads' strobe clocks, (t, clock) of the P2 reads, buffer writes
     kplayed = [(-1, 0)]                        # (clock, key matrix state) as the testbench plays the key lines
-    kres, kpend, kscan = 0xff, None, 0xff      # the result register, (strobe clock, scan byte) of a read not yet
-    kcnt = dict(rd=0, diff=0, near=0, early=0) # complete, the last scan byte written; counts of the F93F reads
+    kscan, kreads = 0xff, 0                    # the last scan byte written to F93F; the F93F reads
 
     def kbyte(scan, bm):
         """the return lines with the scan byte on S0 - S4 and the key matrix state bm (a pressed key reads 0)"""
@@ -110,22 +101,13 @@ def build_case(buslog, mounted, writable, cut, stim):
         return 0xff ^ v
 
     def kat(j):
-        """the key matrix state at clock j, and whether a change lies near it"""
+        """the key matrix state at clock j"""
         bm = 0
         for jj, b in kplayed:
             if jj > j:
                 break
             bm = b
-        return bm, any(KEY_NEAR[0] <= jj - j <= KEY_NEAR[1] for jj, _ in kplayed)
-
-    def ktake(jnow):
-        """a read that is complete at clock jnow loads the result register"""
-        nonlocal kres, kpend
-        if kpend is not None and kpend[0] + KEY_DONE <= jnow:
-            bm, nr = kat(kpend[0] + KEY_LATCH)
-            kres = kbyte(kpend[1], bm)
-            kcnt['near'] += nr
-            kpend = None
+        return bm
     last_t = 0
     fo = open(stim, 'w')
     fo.write('C %d %d\n' % (int(mounted), int(writable)))
@@ -213,19 +195,14 @@ def build_case(buslog, mounted, writable, cut, stim):
                     tg = T['NONE']
                 if a == 0xf93f:
                     js = max(jof(t), jfree) + STB_CLOCK         # this access's strobe clock (as put places it)
-                    ktake(js)
                     if wr:
-                        kpend, kscan = (js, v), v               # a read still running is not taken (README 1.4, case 1)
+                        kscan = v
                     else:
-                        # the emulator's byte is the lines at the read: the formula is checked against it on every
-                        # read before the latch's byte replaces it
-                        if kbyte(kscan, kat(js)[0]) != v:
+                        # the lines at the read as the testbench plays the key events: the emulator's byte
+                        if kbyte(kscan, kat(js)) != v:
                             raise SystemExit(f'{buslog}: F93F read at {t}: the log has {v:02X}, the key lines at the '
-                                             f'read with scan {kscan:02X} give {kbyte(kscan, kat(js)[0]):02X}')
-                        kcnt['rd'] += 1
-                        kcnt['early'] += kpend is not None      # read before the byte is complete: the last byte taken
-                        kcnt['diff'] += kres != v
-                        v = kres
+                                             f'read with scan {kscan:02X} give {kbyte(kscan, kat(js)):02X}')
+                        kreads += 1
                 j = put(t, 'A %d %s %04X %02X %X %06X %d %d' % (t, 'W' if wr else 'R', a, v, tg, aux, hy, dirty))
                 counts['acc'] += 1
                 if wr and a == 0xf804:
@@ -341,7 +318,7 @@ def build_case(buslog, mounted, writable, cut, stim):
                 if s0 < t < e:
                     during += 1
                     break
-    counts.update(keys=kcnt, spilled=spilled, words_moved=wshifted, two_pending=reads_left, buf_during_send=during, reports=len(rep),
+    counts.update(keys=kreads, spilled=spilled, words_moved=wshifted, two_pending=reads_left, buf_during_send=during, reports=len(rep),
                   words_taken=len(words), answers=len(xs), lcd_bytes=len(lcdb), sends=len(ends), p2=len(qev),
                   int2_model=len(int2_e))
     return exp, counts
@@ -419,10 +396,7 @@ def case(name, buslog, mounted, writable, cut, skip=True, fault=0, quiet=False, 
               f'(E rise, RS, byte) in {cnt["sends"]} sends, E falls {res["lcd_off"][0]} / {res["lcd_off"][1]}; '
               f'INT2 at P2 reads {res["q"][0]} / {res["q"][1]}')
         print(f'  two reports pending at a read (T_REL release): {cnt["two_pending"]}; LCD buffer writes during a send: {cnt["buf_during_send"]}')
-        kc = cnt['keys']
-        print(f'  F93F reads {kc["rd"]}: the byte of the lines at the latch ({KEY_LATCH} clocks behind the write strobe) differs '
-              f'from the emulator\'s (the lines at the read) in {kc["diff"]}; read before the byte is complete: {kc["early"]}; '
-              f'a key change near the latch: {kc["near"]}')
+        print(f'  F93F reads {cnt["keys"]}')
         q_diff = sum(1 for (t, v), (t2, v2) in zip(exp['q'], exp['q_model']) if v != v2)
         print(f'  P2 reads where the block\'s INT2 (T_REL) differs from the model\'s instant edge: {q_diff}')
         for k, r in res.items():
@@ -431,8 +405,6 @@ def case(name, buslog, mounted, writable, cut, skip=True, fault=0, quiet=False, 
         if tb_err:
             print('\n'.join('  ' + l for l in log.splitlines() if 'error' in l)[:3000])
         for s in got['S']:
-            if s[0] == 'hc165_violations':
-                print(f'  74HC165 model: {s[1]} timing assertions fired')
             if s[0] == 'clocks':
                 print(f'  testbench: {s[1]} clocks, {s[3]} crystal cycles skipped while idle')
     return ok, res, cnt, tb_err
@@ -656,7 +628,7 @@ def gate3():
     return 0 if g3 and ok else 1
 
 
-# ---- the key reader's directed cases (README 1.4, item 2) -------------------------------------------------------------
+# ---- the key matrix's directed cases (README 1.4) -------------------------------------------------------------------
 def kbit(*places):
     """the testbench's key bitmap: bit 8 * scan + return of each place pressed"""
     return sum(1 << (8 * sc + rt) for sc, rt in places)
@@ -677,85 +649,65 @@ def km(t, *places):
 # each case: (name, stimulus lines in crystal cycles, what it shows). A read follows its write by 76 crystal cycles as in
 # the emulator's fast mode; the expected byte is the read line's (a pressed key reads 0)
 KEY_CASES = [
-    ('reset: a read with no write before', [kr(100, 0xFF)], 'the result register after reset: FFH'),
+    ('reset: a read with no write before', [km(50, (0, 3)), kr(100, 0xFF)], 'no scan line selected after reset: FFH'),
     ('one read, and a read with no write before it', [km(200, (0, 3)), kw(1000, 0xFE), kr(1076, 0xF7), kr(2000, 0xF7)],
-     'S0 with R3 down: F7H; read again without a write: the last byte, F7H'),
-    ('a write during a running read (restart)',
-     [km(200, (0, 3)), kw(1000, 0xFE), kr(1076, 0xF7), km(2000, (0, 1), (1, 5)), kw(3000, 0xFD), kw(3052, 0xFE),
-      kr(3064, 0xF7), kr(3128, 0xFD)],
-     'FD (S1) written, FE (S0) 52 crystal cycles (4.33 us) later, inside the first read\'s shift: a read 5.33 us behind '
-     'the first write still gives the old F7H (the first read\'s byte, DFH, is not taken), the read behind the second '
-     'write FDH (S0, R1)'),
-    ('two writes closer than one read', [km(200, (0, 1), (1, 5)), kw(1000, 0xFE), kw(1020, 0xFD), kr(1096, 0xDF)],
-     'FE then FD 20 crystal cycles (1.67 us) later, inside the settling wait: the byte is the second line\'s, DFH (S1, R5)'),
-    ('the lines change 3 us after the write', [kw(1000, 0xFE), km(1036, (0, 2)), kr(1076, 0xFB)],
-     'S0 R2 goes down 36 crystal cycles (3.0 us) behind the write, before the load at 4.13 us: read, FBH'),
-    ('the lines change 5 us after the write',
-     [kw(1000, 0xFE), km(1060, (0, 4)), kr(1076, 0xFF), kw(2000, 0xFE), kr(2076, 0xEF)],
-     'S0 R4 goes down 60 crystal cycles (5.0 us) behind the write, after the load: not read, FFH; the next write reads '
-     'it, EFH'),
+     'S0 with R3 down: F7H; read again without a write: the line is still selected, F7H'),
+    ('every place of the matrix', [x for sc in range(5) for rt in range(8) for x in
+                                   (km(1000 * (8 * sc + rt + 1), (sc, rt)),
+                                    kw(1000 * (8 * sc + rt + 1) + 100, 0xFF ^ (1 << sc)),
+                                    kr(1000 * (8 * sc + rt + 1) + 176, 0xFF ^ (1 << rt)),
+                                    kw(1000 * (8 * sc + rt + 1) + 300, 0xFF ^ (1 << (sc + 1) % 5)),
+                                    kr(1000 * (8 * sc + rt + 1) + 376, 0xFF))],
+     'one key at a time: its return line on its scan line, nothing on the next one'),
+    ('two writes close together', [km(200, (0, 1), (1, 5)), kw(1000, 0xFE), kw(1020, 0xFD), kr(1096, 0xDF)],
+     'FE then FD 20 crystal cycles (1.67 us) later: the byte is the second line\'s, DFH (S1, R5)'),
+    ('a key between the write and the read', [kw(1000, 0xFE), km(1060, (0, 4)), kr(1076, 0xEF)],
+     'S0 R4 goes down 60 crystal cycles (5.0 us) behind the write: read, EFH (the lines at the read, as the emulator)'),
 ]
 
 
-def key_case(lines, fault=0, tpd=None, extra=()):
-    """one directed case through the testbench: (testbench errors, 74HC165 violations, error lines)"""
+def key_case(lines, fault=0):
+    """one directed case through the testbench: (testbench errors, error lines)"""
     with tempfile.TemporaryDirectory(dir=os.path.join(ROOT, 'build')) as td:
         stim, outf = os.path.join(td, 'stim.txt'), os.path.join(td, 'out.txt')
         last = max(int(l.split()[1]) for l in lines)
         open(stim, 'w').write('C 0 1\n' + '\n'.join(lines) + f'\nZ {last + 200}\n')
-        extra = list(extra) + ([f'-gHC_TPD={tpd}'] if tpd else [])
-        log = run_tb(stim, outf, True, fault, extra)
-        err = viol = None
+        log = run_tb(stim, outf, True, fault)
+        err = None
         for l in open(outf):
             f = l.split()
             if f[:2] == ['S', 'errors']:
                 err = int(f[2])
-            if f[:2] == ['S', 'hc165_violations']:
-                viol = int(f[2])
-    return err, viol, [l for l in log.splitlines() if 'error' in l]
+    return err, [l for l in log.splitlines() if 'error' in l]
 
 
 def keys():
     bad = 0
-    for tpd, label in ((None, 't_pd 88 ns, 25 degC'), (111, 't_pd 111 ns, 85 degC')):
-        for name, lines, what in KEY_CASES:
-            err, viol, errl = key_case(lines, tpd=tpd)
-            ok = err == 0 and viol == 0
-            bad += not ok
-            exp = ', '.join(l.split()[4] + 'H' for l in lines if l.startswith('A') and l.split()[2] == 'R')
-            if ok:
-                print(f'ok   [{label}] {name}: reads {exp} as expected')
-                if tpd is None:
-                    print(f'       {what}')
-            else:
-                print(f'FAIL [{label}] {name}: testbench errors {err}, 74HC165 violations {viol}\n  ' + '\n  '.join(errl[:6]))
-    n = 2 * len(KEY_CASES)
-    print(f'gate 2 (keys): {n - bad} / {n} directed cases pass (each read its expected byte); the 74HC165 model\'s '
-          f'assertions fired in none' if not bad else f'gate 2 (keys): {bad} of {n} FAILED')
+    for name, lines, what in KEY_CASES:
+        err, errl = key_case(lines)
+        bad += err != 0
+        if err == 0:
+            print(f'ok   {name}: {sum(l.split()[2] == "R" for l in lines)} reads as expected\n       {what}')
+        else:
+            print(f'FAIL {name}: testbench errors {err}\n  ' + '\n  '.join(errl[:6]))
+    n = len(KEY_CASES)
+    print(f'keys: {n - bad} / {n} directed cases pass' if not bad else f'keys: {bad} of {n} FAILED')
     return 1 if bad else 0
 
 
 def keys_plants():
-    """the planted fault and the 74HC165 model's own test (make check-hdl-ga-keys-plants: once, when the bench, the model
-    or the checker changes; docs/checks.md rule 3)"""
-    bad = 0
-    # gate 3's planted fault: every sample one bit early (d550_keys SMP_SLOT = 0) must fail
+    """the planted fault (make check-hdl-ga-keys-plants: once, when the bench or the checker changes; docs/checks.md
+    rule 3): the return lines one place off must fail every case with a key"""
     caught = 0
     for name, lines, what in KEY_CASES[1:]:
-        err, viol, errl = key_case(lines, fault=3)
+        err, errl = key_case(lines, fault=3)
         v = fault_verdict(err, [ln for ln in errl if '(report error)' in ln], 'read F93F = ')   # (gate 4's rule)
         caught += v == 'caught'
-        print(f'{"ok  " if v == "caught" else "FAIL"} fault 3 (the sample one bit early) in "{name}": {v}: testbench '
-              f'errors {err}' + (f', first: {errl[0].split("error):")[-1].strip()}' if errl else ''))
-    print(f'gate 3 (keys): the planted fault fails {caught} / {len(KEY_CASES) - 1} cases with a key'
-          + ('' if caught == len(KEY_CASES) - 1 else ': NOT CAUGHT everywhere'))
-    bad += caught != len(KEY_CASES) - 1
-    # the model's own test: a shift clock of 12.288 MHz (DIV = 8: CLK high 41 ns < t_w 47 ns, QH sampled 81 ns behind its
-    # CLK edge) must make its assertions fire
-    err, viol, errl = key_case(KEY_CASES[1][1], extra=['-gKDIV=8'])
-    print(f'{"ok  " if viol else "FAIL"} the 74HC165 model with the reader at DIV = 8: {viol} assertions fired, testbench errors {err}')
-    bad += not viol
-    return 1 if bad else 0
+        print(f'{"ok  " if v == "caught" else "FAIL"} fault 3 (the return lines one place off) in "{name}": {v}: '
+              f'testbench errors {err}' + (f', first: {errl[0].split("error):")[-1].strip()}' if errl else ''))
+    n = len(KEY_CASES) - 1
+    print(f'keys: the planted fault fails {caught} / {n} cases with a key' + ('' if caught == n else ': NOT CAUGHT everywhere'))
+    return 0 if caught == n else 1
 
 
 def fault_verdict(tb_err, errl, expect):

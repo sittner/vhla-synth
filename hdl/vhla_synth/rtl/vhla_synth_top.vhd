@@ -3,7 +3,8 @@
 -- vhla_synth_top: the full design's top level on the TE0890 (hdl/vhla_synth/README.md 2, 3, 5): the clocking, the pins and
 -- the vendor primitives (the MMCM cascade, hyperram_io as u_io, STARTUPE2 as u_su, the instance u_core: the names
 -- board.xdc, base.xdc and the core's generated multicycle constraint use) around vhla_synth_core (the D-550's firmware
--- as the program, the debug port), with vhla_synth_clkgen; pins (README 5): the LCD, the flash, MIDI, the audio, the key matrix (S0-S4, the 74HC165's SH/LD, CLK, QH), the LEDs CHASE,
+-- as the program, the debug port), with vhla_synth_clkgen; pins (README 5): the LCD (through the
+-- carrier's 74HCT595: vhla_synth_lcd), the flash, MIDI, the audio, the key matrix (S0-S4, R0-R7), the LEDs CHASE,
 -- MONO, MIDI (MIDI XOR the flash CPU's failure blink, made in the core), the debug port's dbg_tx (test only; idle without DEBUG_PORT), and
 -- the flash CPU's power-fail input pfail_n. LED D14: the boot's (FC06 bit 0) in boot mode, then a heartbeat;
 -- C14: the boot's (FC06 bit 1) in boot mode, then ok (the HyperRAM ready, no controller error, with the debug port no record lost).
@@ -27,8 +28,9 @@ entity vhla_synth_top is
     uart_rxd : in    std_logic;                        -- MIDI IN (the CPU's RxD)
     uart_txd : out   std_logic;                        -- MIDI OUT (the CPU's TxD)
     lcd_rs   : out   std_logic;
-    lcd_e    : out   std_logic;
-    lcd_db   : out   std_logic_vector(7 downto 0);
+    lcd_e    : out   std_logic;                        -- E and the 74HCT595's RCLK
+    lcd_ser  : out   std_logic;                        -- J2-17: the 595's SER
+    lcd_sck  : out   std_logic;                        -- J2-16: its SRCLK
     led1     : out   std_logic;                        -- D14 red: heartbeat
     led2     : out   std_logic;                        -- C14 green: ok
     spi_cs_n : out   std_logic;                        -- the configuration flash: S# (C11)
@@ -44,9 +46,8 @@ entity vhla_synth_top is
     i2s_dout : out   std_logic;                        -- J2-6: DIN
     dac_xsmt : out   std_logic;                        -- J2-7: XSMT (the soft mute: low = muted)
     key_s    : out   std_logic_vector(4 downto 0);     -- J1-13, -14, -16, -17, -18: the scan lines S0-S4
-    key_ld_n : out   std_logic;                        -- J1-19: the 74HC165's SH/LD
-    key_clk  : out   std_logic;                        -- J2-16: its CLK
-    key_q    : in    std_logic;                        -- J2-17: its QH (pulled up: no carrier reads FFH)
+    key_r    : in    std_logic_vector(7 downto 0);     -- J1-3, -4, -6, -7, -8, -9, -11, -12: the return lines R0-R7
+                                                       -- (pulled up: no carrier reads FFH, no key)
     led_chase : out  std_logic;                        -- J2-8 (F11): P0.0
     led_mono : out   std_logic;                        -- J2-12: P0.1
     led_midi : out   std_logic;                        -- J2-13: P0.2
@@ -61,6 +62,9 @@ architecture rtl of vhla_synth_top is
   signal clk, clk270, clk3x : std_logic;
   signal rst, rst_snd, rst_cfg, done, boot, xtal_ce, step_ce, rxd, ok, sck : std_logic;
   signal bleds : std_logic_vector(1 downto 0);
+  signal q_lcd_rs, q_lcd_e : std_logic;                -- the gate array's LCD port, in front of the serialiser
+  signal q_lcd_d : std_logic_vector(7 downto 0);
+  signal key_ret : std_logic_vector(7 downto 0);
   signal q_cs_n, q_rst_n, q_ck_en, q_dq_oe, q_rwds_oe, q_rwds_a, q_rwds_b : std_logic;
   signal q_dq_a, q_dq_b : std_logic_vector(7 downto 0);
   signal s_rwds : std_logic_vector(5 downto 0);
@@ -96,16 +100,21 @@ begin
     port map (clk => clk, locked => m2_lock, restart => done, rst => rst, rst_snd => rst_snd, rst_cfg => rst_cfg,
               xtal_ce => xtal_ce, step_ce => step_ce);
 
-  u_pads : entity work.vhla_synth_pads port map (clk => clk, rxd_pin => uart_rxd, rxd => rxd);
+  u_pads : entity work.vhla_synth_pads
+    port map (clk => clk, rxd_pin => uart_rxd, rxd => rxd, key_pin => key_r, key_ret => key_ret);
+
+  u_lcd : entity work.vhla_synth_lcd
+    port map (clk => clk, d => q_lcd_d, rs => q_lcd_rs, e => q_lcd_e, lcd_rs => lcd_rs, lcd_e => lcd_e,
+              lcd_ser => lcd_ser, lcd_sck => lcd_sck);
 
   u_core : entity work.vhla_synth_core
     generic map (MROM_INIT => MROM_INIT, EP_INIT => EP_INIT, DBG_PORT => DEBUG_PORT, BUILD_ID => BUILD_ID)
-    port map (clk => clk, key_scan => key_s, key_ld_n => key_ld_n, key_clk => key_clk, key_q => key_q,
+    port map (clk => clk, key_scan => key_s, key_ret => key_ret,
               led_chase => led_chase, led_mono => led_mono, led_midi => led_midi, dbg_tx => dbg_tx, i2s_bck => i2s_bck, i2s_lrck => i2s_lrck,
               i2s_dout => i2s_dout, dac_xsmt => dac_xsmt, rst => rst, rst_snd => rst_snd, rst_cfg => rst_cfg, xtal_ce => xtal_ce, step_ce => step_ce, done => done,
               boot => boot, boot_leds => bleds, spi_sck => sck, spi_cs_n => spi_cs_n, spi_mosi => spi_mosi,
               spi_miso => spi_miso, pfail_n => pfail_n, vol_pot => vol_pot, rxd => rxd, txd => uart_txd,
-              lcd_d => lcd_db, lcd_rs => lcd_rs, lcd_e => lcd_e, hr_cs_n => q_cs_n, hr_rst_n => q_rst_n,
+              lcd_d => q_lcd_d, lcd_rs => q_lcd_rs, lcd_e => q_lcd_e, hr_cs_n => q_cs_n, hr_rst_n => q_rst_n,
               hr_ck_en => q_ck_en, hr_dq_oe => q_dq_oe, hr_rwds_oe => q_rwds_oe, hr_rwds_a => q_rwds_a,
               hr_rwds_b => q_rwds_b, hr_dq_a => q_dq_a, hr_dq_b => q_dq_b, s_rwds => s_rwds, s_dq => s_dq, ok => ok,
               dbg => dbg);

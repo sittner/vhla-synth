@@ -68,10 +68,9 @@ entity stage1_core is
     s_dq       : in  std_logic_vector(47 downto 0);
     ok         : out std_logic;                        -- HyperRAM ready, boot done, no error (LED C14)
     dbg        : out core_dbg_t;
-    -- the key matrix's 74HC165 (d550_wrap; stage1_top leaves it: no panel on the stage-1 board)
+    -- the key matrix (d550_wrap; stage1_top leaves it: no panel on the stage-1 board)
     key_scan   : out std_logic_vector(4 downto 0);
-    key_ld_n, key_clk : out std_logic;
-    key_q      : in  std_logic := '1';
+    key_ret    : in  std_logic_vector(7 downto 0) := x"FF";
     -- the flash CPU's side (docs/system.md 7.4.2; fw/flash/hw.h): the defaults are an idle flash CPU
     fc_mrom_we : in  std_logic := '0';                 -- the mask ROM's second port (MROM_BASE)
     fc_mrom_wa : in  unsigned(12 downto 0) := (others => '0');
@@ -244,7 +243,7 @@ begin
               hy_rdata => hy_rdata, dirty_tone => open, dirty_card => open, cnt_tone => fc_cnt_tone,
               cnt_card => fc_cnt_card, int2_n => int2_n, rv_wr => open,
               rv_step => open, rv_word1 => open, rv_word2 => open, lcd_d => lcd_d, lcd_rs => lcd_rs, lcd_e => lcd_e_i,
-              key_scan => key_scan, key_ld_n => key_ld_n, key_clk => key_clk, key_q => key_q);
+              key_scan => key_scan, key_ret => key_ret);
   fc_wdata <= wdata;
   bus_din <= unsigned(din_d550);
 

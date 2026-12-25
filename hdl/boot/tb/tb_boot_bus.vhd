@@ -99,7 +99,7 @@ begin
     port map (clk => clk, rst => rst, xtal_ce => xtal_ce, step_ce => step_ce, frame_sync => frame_sync,
               cpu_wr => ga_wr, cpu_rd => ga_rd, cpu_smp => ga_smp, cpu_a => ga_a, cpu_din => wdata, cpu_dout => ga_rdata,
               int2_n => int2_n, rv_wr => open, rv_step => open, rv_word1 => open, rv_word2 => open, lcd_d => open,
-              lcd_rs => open, lcd_e => open, key_scan => open, key_ld_n => open, key_clk => open, key_q => '1',
+              lcd_rs => open, lcd_e => open, key_scan => open, key_ret => x"FF",
               dbg => dbg);
 
   -- the strobes and the HyperRAM responder (HY_LAT clocks; its byte: address bits 7-0 xor C3H)

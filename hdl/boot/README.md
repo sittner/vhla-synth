@@ -294,8 +294,8 @@ times are simulated [M]:
 | e4 – e7 | RESULT 4 – 7 | the loader (state 7) | ... / "boot error n: ..." (section 5); MIDI OUT `F0 7D 42 0n F7` once (nodir: `42 03`) |
 | e8 | RESULT 8 | failure state F, D14 lit | "boot error 8: RAM check"; MIDI OUT `F0 7D 42 08 F7` |
 
-In every case: no fetch outside the boot ROM (0000–0FFF) in boot mode, no HyperRAM write of the CPU's in boot mode, no
-74HC165 timing assertion. Not simulated: failure 2 (the controller never ready) and failure 1 (an interrupt).
+In every case: no fetch outside the boot ROM (0000–0FFF) in boot mode, no HyperRAM write of the CPU's in boot mode.
+Not simulated: failure 2 (the controller never ready) and failure 1 (an interrupt).
 
 ## 7. Planted faults
 

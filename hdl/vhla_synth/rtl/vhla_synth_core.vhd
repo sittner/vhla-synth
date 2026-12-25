@@ -18,8 +18,8 @@
 --           boot (docs/system.md 7.1 step 2), its mode from FC09 (bits 0 / 1: 7.5), its volume from u_vol
 --   u_vol   vol_pot (hdl/vol_pot): the carrier's volume pot on J2-9, a duty cycle, to audio_out's gain (row 16 of
 --           docs/system.md 9.3); the pin's pull-up gives full volume with no carrier, the output words then unchanged
---   keys    d550_ga's key port (d550_keys: the 74HC165 on the carrier, docs/system.md 7.4.3) to pins: S0-S4, SH/LD, CLK,
---           QH (the top level pulls QH up: an absent carrier reads FFH, no key)
+--   keys    d550_ga's key port (docs/system.md 7.4.3) to pins: S0-S4 out, R0-R7 in (the top level pulls them up: an
+--           absent carrier reads FFH, no key)
 --   LEDs    CHASE, MONO, MIDI = P0.0, P0.1, P0.2: the port latch where the bit is an output, else off (a port pin in
 --           input mode floats on the original and the transistor's base resistor holds the LED off: 3.2); MIDI XOR a
 --           5.9 Hz blink (bit BLINK_LOG2 - 1 of a free-running counter: 98.304 MHz / 2^24) while the flash CPU's failure
@@ -72,9 +72,7 @@ entity vhla_synth_core is
     s_rwds     : in  std_logic_vector(5 downto 0);
     s_dq       : in  std_logic_vector(47 downto 0);
     key_scan   : out std_logic_vector(4 downto 0);    -- S0-S4 (d550_ga's scan latch bits 0-4)
-    key_ld_n   : out std_logic;                        -- the 74HC165's SH/LD
-    key_clk    : out std_logic;                        -- its CLK
-    key_q      : in  std_logic;                        -- its QH (behind the pad's synchroniser)
+    key_ret    : in  std_logic_vector(7 downto 0);    -- the return lines R0-R7 (behind the pads' synchroniser)
     led_chase, led_mono, led_midi : out std_logic;     -- P0.0, P0.1, P0.2 (high = on)
     dbg_tx     : out std_logic;                        -- the debug port (test only; without it the idle level 1)
     ok         : out std_logic;
@@ -108,7 +106,7 @@ architecture rtl of vhla_synth_core is
   signal c_req, c_we, hy_valid : std_logic;
   signal c_addr : unsigned(22 downto 0);
   signal c_wdata, hy_rdata : std_logic_vector(7 downto 0);
-  signal dirty_tone, dirty_card, kq, dbg_ovf : std_logic;
+  signal dirty_tone, dirty_card, dbg_ovf : std_logic;
   signal boot_i, done_i, bdev_wr : std_logic;
   signal boot_a : unsigned(12 downto 0);
   signal bdev_a : unsigned(3 downto 0);
@@ -210,8 +208,7 @@ begin
               hy_rdata => hy_rdata, dirty_tone => dirty_tone, dirty_card => dirty_card, cnt_tone => fc_cnt_tone,
               cnt_card => fc_cnt_card, int2_n => int2_n, rv_wr => rv_wr,
               rv_step => rv_step, rv_word1 => rv_word1, rv_word2 => rv_word2, lcd_d => lcd_d_i, lcd_rs => lcd_rs_i,
-              lcd_e => lcd_e_i, key_scan => key_scan, key_ld_n => key_ld_n, key_clk => key_clk, key_q => kq);
-  kq <= key_q;
+              lcd_e => lcd_e_i, key_scan => key_scan, key_ret => key_ret);
   lcd_d <= lcd_d_i; lcd_rs <= lcd_rs_i; lcd_e <= lcd_e_i;
   led_chase <= pout(0)(0) and poe(0)(0);
   led_mono  <= pout(0)(1) and poe(0)(1);

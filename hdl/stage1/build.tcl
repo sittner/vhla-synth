@@ -34,11 +34,11 @@ read_vhdl -vhdl2008 [list $u/upd78312_tab_pkg.vhd \
   $u/upd78312_dp.vhd $u/upd78312_seq.vhd $u/upd78312_biu.vhd $u/upd78312_ic.vhd $u/upd78312_sys.vhd \
   $u/upd78312_core.vhd $u/upd78312_periph_pkg.vhd $u/upd78312_serial.vhd $u/upd78312_ports.vhd $u/upd78312_mcu.vhd \
   $u/upd78312_extint.vhd $u/upd78312_tbase.vhd $u/upd78312_timer.vhd $u/upd78312_count.vhd $u/upd78312_adc.vhd $u/upd78312_chip.vhd \
-  $d/d550_pkg.vhd $d/d550_bus.vhd $d/d550_card.vhd $d/d550_keys.vhd $d/d550_ga.vhd $d/d550_wrap.vhd \
+  $d/d550_pkg.vhd $d/d550_bus.vhd $d/d550_card.vhd $d/d550_ga.vhd $d/d550_wrap.vhd \
   $h/hyperram_pkg.vhd $h/hyperram_ctl.vhd $h/hyperram_rx.vhd $h/hyperram_pcm.vhd $h/hyperram_arb.vhd $h/hyperram.vhd \
   $h/hyperram_io.vhd \
   $gen/boot_rom_pkg.vhd $hdl/boot/rtl/boot_spi.vhd $hdl/boot/rtl/boot.vhd \
-  $gen/eprom_init_pkg.vhd $v/rtl/vhla_synth_pkg.vhd $v/rtl/vhla_synth_mem.vhd $s/stage1_clkgen.vhd $v/rtl/vhla_synth_pads.vhd \
+  $gen/eprom_init_pkg.vhd $v/rtl/vhla_synth_pkg.vhd $v/rtl/vhla_synth_mem.vhd $s/stage1_clkgen.vhd $v/rtl/vhla_synth_pads.vhd $v/rtl/vhla_synth_lcd.vhd \
   $s/stage1_test.vhd $s/stage1_core.vhd $s/stage1_top.vhd]
 read_xdc $hdl/hyperram/board/board.xdc
 read_xdc $v/base.xdc

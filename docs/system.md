@@ -424,7 +424,7 @@ their basis.
 | reverb `mb87126_wrap` | 438 | 567 | 1 | [M] `hdl/mb87126/README.md` 3 (slack +2.912 ns) |
 | LA32 | 1 407 | 1 062 | 1 | [M] `hdl/la32/README.md` 3 (slack +1.27 ns, accepted against +1.5) |
 | CPU `upd78312_chip` (core, serial interface, ports, the timer side) | 3 685 | 1 261 | 0 | [M] `vhdl78312/hdl/upd78312/README.md` 3.2 (slack +2.511 ns); in the joined stage 1 3 624 / 1 214. The A/D converter is built: in build c1b89c52 the CPU with it is 3 700 LUT / 1 246 FF; the PWM unit is not built (deferred): the two about 150–250 LUT more by the units' sizes so far (the same README) |
-| `d550_wrap` (`d550_bus`, `d550_ga` with `d550_keys`, `d550_card`) | 263 | 265 | 0 | [M] `hdl/d550/README.md` 3 (slack +4.166 ns) |
+| `d550_wrap` (`d550_bus`, `d550_ga`, `d550_card`) | 263 | 265 | 0 | [M] `hdl/d550/README.md` 3 (slack +4.166 ns; with the earlier key reader, 38 FF) |
 | HyperRAM unit `hyperram` (controller, read-word finder, arbiter, PCM adapter) | 423 | 415 | 0 | [M] `hdl/hyperram/README.md` 2.5 (slack +2.369 ns); its I/O layer 2 LUT + 9 ISERDESE2, 21 ODDR, 9 IOBUF |
 | boot devices (`boot`: SPI master, CRC32, registers) | 125 | 96 | 0 | [M] in stage 1, `hdl/boot/README.md` 8 |
 | flash CPU `flash_cpu` (the RISC-V core; its HyperRAM port with writes, the write counters, the command channel with its page buffer, the card base, the power-fail input; the boot devices' load window and the main CPU's SPI path go) | 1 836 | 1 350 | 0 | [M] the block, out of context, placed and routed at 98.304 MHz (WNS +1.939 ns; 152 LUT RAM, of them 96 the page buffer; 3 RAMB36 counted in 6.0.2): the core with its program RAM and bus stub about 1 100 LUT / 713 FF, the hardware around it the rest (`hdl/flash_cpu/README.md` 5.3; the estimate was 1 350–1 550 / 750–1 100). It replaces `nvwriter` (200–450 estimated, 4 350 as built in an earlier design that was not kept) |
@@ -526,16 +526,16 @@ the module used here: `hdl/vhla_synth/README.md` 5) and the two LEDs D14 / C14 a
 
 | Signals | Pins | Direction | Source and note |
 |---|---|---|---|
-| LCD DB0–DB7, RS, E | 10 | out | decided: 4.1, 7.4.3 |
-| key matrix scan S0–S4 | 5 | out | direct; `docs/firmware.md`, "The key matrix" (5 × 8, 36 keys); pins proposed in the full design (table below) |
-| key matrix returns R0–R7 | 3 | load and clock out, data in | **through a 74HC165 on the carrier** (7.4.3): 8 lines on 3 pins, read once per scan-line write after a fixed delay; pins proposed in the full design |
-| LEDs CHASE, MONO, MIDI | 3 | out | 3.2 (P0.0–P0.2); pins proposed in the full design |
+| LCD RS, E, SER, SRCLK | 4 | out | 7.4.3: the data through a 74HCT595 on the carrier, its RCLK on E |
+| key matrix scan S0–S4 | 5 | out | direct; `docs/firmware.md`, "The key matrix" (5 × 8, 36 keys) |
+| key matrix returns R0–R7 | 8 | in | direct (7.4.3) |
+| LEDs CHASE, MONO, MIDI | 3 | out | 3.2 (P0.0–P0.2) |
 | MIDI IN, MIDI OUT | 2 | in, out | 3.2 (RxD, TxD); opto-coupler (its output pulled up to 3.3 V) and driver outside; THRU is a buffered copy of IN made on the carrier, no pin |
 | I2S BCK, LRCK, DOUT | 3 | out | 7.5; J2-3 (ball D12), J2-4 (E13), J2-6 (F14) (`hdl/vhla_synth/PARTS.md`) |
 | XSMT (the DAC's soft mute) | 1 | out | J2-7 (ball E12); 7.5: high from the boot's end; a pull-down on the carrier keeps the DAC muted while the FPGA is not configured |
 | reset | 1 | in | 7.1; not needed if the module's own button serves ([O]: not checked) |
 | master clock for the S/PDIF transmitter | 0–1 | out | 7.5: only if the chosen part needs one |
-| **sum** | **28–29** | | **3–4 of the 32 spare; G2 (clock-capable) stays free for decision (a)** |
+| **sum** | **27–28** | | **4–5 of the 32 spare; G2 (clock-capable) stays free for decision (a)** |
 | S/PDIF | 0 | | **made outside the FPGA** by a transmitter on the I2S lines (7.5) |
 | DAC master clock | 0 | | the PCM510x makes its own from BCK with SCK at ground (TI's data sheet) |
 | memory card slot | 0 | | card images in the HyperRAM |
@@ -544,33 +544,32 @@ the module used here: `hdl/vhla_synth/README.md` 5) and the two LEDs D14 / C14 a
 | battery inputs, volume, LCD contrast | 0 | | constants (3.4); analog (9.4) |
 
 **Pins assigned so far** [D; balls verified on the schematic drawing and against Vivado's package
-data, `hdl/boardtest/README.md`]. The first-stage top level uses the final pins, so the breadboard wiring stays.
+data, `hdl/boardtest/README.md`]. The first-stage top level uses the same LCD, MIDI and audio pins.
 
 | Signal | Port | Header pin | Ball | Note |
 |---|---|---|---|---|
 | LCD RS, E | PORT_A0, A1 | J1-1, J1-2 | A2, C4 | LCD connector pins 4, 6 |
-| LCD DB0–DB3 | PORT_A2, A3, B0, B1 | J1-3, 4, 6, 7 | D4, A3, B2, C1 | LCD connector pins 7–10 |
-| LCD DB4–DB7 | PORT_B2, B3, C0, C1 | J1-8, 9, 11, 12 | D2, F1, F3, F4 | LCD connector pins 11–14 |
+| LCD data: the 74HCT595's SER, SRCLK | PORT_E1, E0 | J2-17, J2-16 | M14, J12 | QA–QH to LCD connector pins 7–14; its RCLK on the LCD's E |
 | MIDI IN (CPU RxD) | PORT_H0 | J2-1 | E11 | idle high; during development a 3.3 V USB serial adapter at 31 250 baud, its TXD through a series resistor |
 | MIDI OUT (CPU TxD) | PORT_H1 | J2-2 | C10 | idle high |
 | I2S BCK, LRCK, DOUT, XSMT | PORT_H2, H3, G0, G1 | J2-3, 4, 6, 7 | D12, E13, F14, E12 | [D: four J2 pins next to the serial pins] (`hdl/vhla_synth/PARTS.md` 7); a PCM5102 board, SCK at ground |
 
-**Proposed for the carrier** (`hdl/vhla_synth/README.md` 5; built and run on the board: a 74HC165 at
-3.3 V wired on them was checked by hand; the carrier's schematic, `hw/carrier`, takes them as they are, with a 74LV165 in the '165's place):
+**The panel and the debug port** (`hdl/vhla_synth/README.md` 5; the carrier's schematic, `hw/carrier/pins.md`, has the same):
 
 | Signal | Port | Header pin | Ball | Note |
 |---|---|---|---|---|
-| key scan S0–S4 | PORT_C2, C3, D0, D1, D2 | J1-13, 14, 16, 17, 18 | H3, J3, K3, L2, M2 | beside the LCD (the panel cable's side) |
-| the '165's SH/LD, CLK | PORT_D3, PORT_E0 | J1-19, J2-16 | M4, J12 | |
-| the '165's QH | PORT_E1 | J2-17 | M14 | input with the FPGA's pull-up: no '165 reads FFH (no key) |
+| key scan S0–S4 | PORT_C2, C3, D0, D1, D2 | J1-13, 14, 16, 17, 18 | H3, J3, K3, L2, M2 | |
+| key returns R0–R3 | PORT_A2, A3, B0, B1 | J1-3, 4, 6, 7 | D4, A3, B2, C1 | inputs with the FPGA's pull-ups: no panel reads FFH (no key) |
+| key returns R4–R7 | PORT_B2, B3, C0, C1 | J1-8, 9, 11, 12 | D2, F1, F3, F4 | the same |
 | LEDs CHASE, MONO, MIDI | PORT_G2, F1, F2 | J2-8, 12, 13 | F11, J13, L12 | high = on; CHASE on J2-8 (6.0.4 (a)) |
 | debug stream (test only) | FTDI_2 | J9-5 | A5 | 918.7 kbit/s, transmit only; bank 34, through 330 Ω |
 
 Not assigned: reset (the module's button may serve, [O]) and a master clock for an S/PDIF transmitter (only if the
 part needs one). Free on the 2.54 mm outline: PORT_F0 (J2-11, H13: kept for the audio oscillator, decision (a)),
-PORT_G3, PORT_F3 (L14, DOUT_CSO_B: no input), PORT_E2, PORT_E3 (J2-19, which an earlier build used for the debug stream).
+PORT_F3 (L14, DOUT_CSO_B: no input), PORT_D3 (J1-19), PORT_E3 (J2-19, which an earlier build used for the debug stream).
 
-Considered and not taken: a 3-to-8 decoder on the scan lines (the firmware only writes a walking 0: `key_scan`; it
+Considered and not taken: the key returns through a 74HC165 (built first; the LCD's data through a 74HCT595 instead takes
+the same number of pins and leaves four traces to the LCD), a 3-to-8 decoder on the scan lines (the firmware only writes a walking 0: `key_scan`; it
 would save 2 pins) and the 1.27 mm headers. The FPGA's pin assignment is a constraint file of the top-level session.
 
 ### 6.1 The board: Trenz TE0890 S7 Mini [D]
@@ -725,9 +724,8 @@ is 2 crystal cycles (vhdl78312/docs/upd78312/cpu.md 2) = 16.4 clocks.
 d550_top            pins (6.0.4 c), clock input + the two MMCMs (7.1), HyperRAM I/O layer `hyperram_io` (hdl/hyperram:
                     ODDR, IOBUF, ISERDESE2), STARTUPE2, LEDs D14 / C14
   clkgen            step_ce, xtal_ce, rst, rst_snd, rst_cfg, boot sequencing (7.1)
-  pads              a two-flip-flop synchroniser on MIDI IN; output registers (the key returns come through the
-                    74HC165 on one input, QH, which is not synchronised: it changes only behind the FPGA's own clock
-                    edge, hdl/vhla_synth/README.md 8.1)
+  pads              two-flip-flop synchronisers on MIDI IN and the key returns R0-R7; output registers
+  lcd               the LCD's byte through the carrier's 74HCT595 (7.4.3; hdl/vhla_synth/README.md 5.1)
   d550_core         everything else, no vendor primitive: what the system testbench instantiates (8.2)
     upd78312_chip   the CPU as built (vhdl78312/hdl/upd78312): core, serial interface, ports, the timer side, the A/D
                     converter (its values tied: 3.4); the mask ROM in block RAM with its second port (MROM_INIT
@@ -1930,8 +1928,8 @@ connector question: 6.0.4 (c)):
 
 | Part | Pins | Note |
 |---|---|---|
-| LCD, HD44780 type, 2 × 40 | 10: RS, E, D0–D7; R/W tied to ground at the module | [D]: the original interface, no 4-bit stage. A 5 V module takes the FPGA's 3.3 V levels: VIH1 min 2.2 V at VCC 4.5–5.5 V (Hitachi's HD44780U data sheet, DC characteristics), and with R/W at ground it never drives a pin. The firmware's init is the 8-bit sequence 38 38 38 38 08 01 06 (`docs/hardware.md`, memory map) |
-| key matrix | 8: S0–S4 out; load, clock out and data in of a 74HC165 that takes R0–R7 [D] | the low five bits of the byte written to F93F on S0–S4 (the firmware also walks its 0 through bits 5–7, which the board does not have), R0–R7 read back at F93F through the shift register. 36 keys, each with a diode (anode on the return line), pull-ups on the return lines; **the table: `docs/firmware.md`, "The key matrix"** |
+| LCD, HD44780 type, 2 × 40 | 4: RS, E, and SER, SRCLK of a 74HCT595 at the LCD that drives D0–D7 (its RCLK is the LCD's E); R/W tied to ground at the module | [D]: the original 8-bit interface at the LCD, no 4-bit stage (`hdl/vhla_synth/README.md` 5.1: the shift and its margins). A 5 V module takes the FPGA's 3.3 V levels: VIH1 min 2.2 V at VCC 4.5–5.5 V (Hitachi's HD44780U data sheet, DC characteristics), and with R/W at ground it never drives a pin. The firmware's init is the 8-bit sequence 38 38 38 38 08 01 06 (`docs/hardware.md`, memory map) |
+| key matrix | 13: S0–S4 out, R0–R7 in | the low five bits of the byte written to F93F on S0–S4 (the firmware also walks its 0 through bits 5–7, which the board does not have), R0–R7 read back at F93F. 36 keys, each with a diode (anode on the return line), pull-ups on the return lines; **the table: `docs/firmware.md`, "The key matrix"** |
 | LEDs MIDI / MONO / CHASE | 3 | P0.0–P0.2 |
 | MIDI IN / OUT | 2 | RxD behind an opto-coupler, TxD to a driver; THRU a buffered copy of IN on the carrier (6.0.4 (c)) |
 | audio | 3 + 1 (+ 1) | I2S, XSMT; a master clock only if the S/PDIF transmitter on the carrier needs one (7.5) |
@@ -1941,26 +1939,12 @@ connector question: 6.0.4 (c)):
 requires of the panel port, the LEDs and the LCD send", rows K1–K6, D1, L3–L7):
 - *Scan latch:* a write of F93F latches eight bits; the outputs S0–S4 follow bits 0–4, a 0 drives the line low. It
   keeps its value between writes (the firmware leaves FEH there between two scans).
-- *Read:* **the return lines come through a 74HC165 on the carrier** ([D]; pull-ups to 3.3 V on its
-  inputs, with no key a line reads 1). **One read per write of F93F, at a fixed delay** ([D]): the write
-  starts a counter; after the settling time `T_SETTLE` = 4 µs (generic, in system clocks) the block gives one load
-  pulse and eight shift clocks at 8.192 MHz (÷ 12; 1.1 µs) and puts the byte into a register. As built (`hdl/d550`, `d550_keys`):
-  `T_SETTLE` = 394 clocks (4.008 µs), the lines are latched at 4.13 µs, the byte is complete 5.05 µs after the
-  write and the pins are idle at 5.11 µs. Carrier wiring: R0 → A … R7 → H, SER at 3.3 V, CLK INH at ground; R7 is
-  on QH after the load, the part shifts on the rising clock, and the FPGA samples on the edge that raises the
-  clock. **Margin of the 8.192 MHz shift clock with an HC part at 3.3 V: 26 ns at 25 °C, 3 ns at 85 °C** (figures
-  interpolated from the HC family, [O]: no data sheet of the part at 3.3 V read): use ÷ 16 (the divider is a generic of
-  `d550_ga`, but `d550_wrap` does not pass it on: a change of `hdl/d550` with the carrier) or a 74LV165A on the
-  carrier. As built the shift clock is 8.192 MHz; a 74HC165 at 3.3 V on the proposed pins (6.0.4 (c)) reads
-  the keys pressed by hand at room temperature (no gate presses a key). A read of F93F returns that register, no inversion. Between reads the load and clock
-  pins are still: no free-running clock on the carrier beside the audio parts, and the sample instant is the same
-  in every scan and in simulation. The firmware reads 7.3 µs after it has written the scan line (`key_scan`: one
-  MULU between the write and the read; the chip test waits longer), 2.3 µs after the register is complete; the
-  lines must have settled within `T_SETTLE` (the original's 15 kΩ pull-ups give about 1.5 µs; smaller pull-ups on
-  the carrier give more margin). A write during a running read starts the wait again (the running sequence finishes its pins, its byte is discarded, and a read in between returns the last byte taken); a read of F93F without a write
-  before it returns the last byte (the firmware never does that: `docs/firmware.md`, "The key matrix"; after reset
-  the register is FFH). With switches and diodes as on the original panel nothing else is needed. ([O]: the
-  original reads the pins directly; the firmware cannot tell.)
+- *Read:* **a read of F93F gives the return lines R0–R7 as they are at the read**, no inversion (pull-ups to 3.3 V on
+  the carrier: with no key a line reads 1), as the original reads its pins. The lines come straight to eight inputs
+  through a two-flip-flop synchroniser (`pads`), 20 ns. The firmware reads 7.3 µs after it has written the scan line
+  (`key_scan`: one MULU between the write and the read; the chip test waits longer), the boot program 5.1 µs at the
+  earliest; the 15 kΩ pull-ups need about 1.5 µs (`hdl/d550/README.md` 1.4). After reset no scan line is selected and a
+  read gives FFH. With switches and diodes as on the original panel nothing else is needed.
 - *No debounce in the firmware:* it takes one change per pass of its main loop (7.8–12.8 ms at rest) and acts on the
   first sample. **The clone has no filter** ([O]: nothing in 4.1 or in the firmware points to one on the original,
   and the instrument works with its switches; a filter must not delay a key by more than a few ms nor hide a second
@@ -2393,8 +2377,7 @@ on the board instead, and simulation keeps what only it can show (the firmware's
   cut, the key return read as 0). **The failure boots** (four bad flash images, the write back, the power-on again)
   are their own target, `make board-failboots`, run only when the boot loader, the boot block or the flash
   layout changes [D].
-- **Of the runs this section planned, open:** the panel (no gate presses a key: the 74HC165 is wired by hand,
-  7.4.3), the test mode (`uitest`), the card (`memcard`: no card image in the flash), the bulk load (`bulkload`), the L.A.
+- **Of the runs this section planned, open:** the panel (no gate presses a key), the test mode (`uitest`), the card (`memcard`: no card image in the flash), the bulk load (`bulkload`), the L.A.
   chip test (`test-write`: WRITE held at power-on), the battery message (`battery`: ADCR reads FFH), long play
   (`play`, `envelopes`: a test song of 235 s survives, judged by ear and by the firmware still writing, not by a
   comparison), many program changes (`pchange`), the effect parameters (`fxparam`). Covered: the power-on (`boot`, with
@@ -2448,7 +2431,7 @@ Each decision with the section that argues it; the list is the specification's, 
   interpolator whose response follows the measured instrument, UPPER's half-sample offset kept, the 20 Hz high pass
   digital, a raw 32 kHz mode (6.0.4 (b), 7.5); the volume from the carrier's pot as a duty cycle on J2-9 (7.5).
 - **Panel and pins:** the user interface is the original's: buttons, LCD (the original 8-bit interface, R/W at ground,
-  a 5 V module allowed) and hardware MIDI on FPGA pins; the 2.54 mm outline; the key returns through a 74HC165 (6.0.4
+  a 5 V module allowed) and hardware MIDI on FPGA pins; the 2.54 mm outline; the LCD's data through a 74HCT595, the key matrix direct (6.0.4
   (c), 7.4.3). INTE2 is tied high (3.2).
 - **Chips and board:** the serial wire between IC28 and the reverb chip is neither measured nor built (4.1); the
   reverb chip is built with the 128-step frame only, the configuration word has no effect (7.7); the LA32's same-clock
@@ -2469,9 +2452,7 @@ Each decision with the section that argues it; the list is the specification's, 
   INTE0 are to be aligned with the clone (8.2).
 
 ### 9.2 Decisions open
-The three of 6.0.4 are decided. The carrier's schematic (`hw/carrier`) takes the key matrix's and LEDs' pins
-as proposed (6.0.4 (c)) and a 74LV165 for the key returns; open until the board is measured: the key reader's shift
-clock (÷ 12 as built, or ÷ 16: 7.4.3). The audio oscillator's pin is
+The three of 6.0.4 are decided. The carrier's schematic (`hw/carrier`) has the pins of 6.0.4 (c). The audio oscillator's pin is
 decided (J2-11, ball H13: 6.0.4 (a)).
 
 ### 9.3 The blocks in order: what is built, what is open
@@ -2495,7 +2476,7 @@ The numbers are the order in which the parts were taken; other pages cite a row 
 | 9c | the flash CPU in hardware (`flash_cpu`: the SPI master with the gate, the HyperRAM port, the counters, the channel, the card base, the power-fail input), the boot ROM's side, joined in the full design; **the power-cut campaign on the board** | 7.4, 7.4.2, 7.6–7.8 | built (`hdl/flash_cpu`, `hdl/vhla_synth`), the whole power-on simulated joined, run on the board: 315 power cuts in six series (calibrations in steps, 140 aimed at a record's steps, 100 at an entry's), every one fully old or fully new, every cancelled signature read as 00H. Known limits: the header's program and the signing (0.2 ms each) were not hit by an aimed cut; CARD + COPY waits for the carrier's keys |
 | 12 | the MIDI loader (7.4.1): the boot ROM's MIDI side and the host script; units ship with blank image areas | 7.4.1 | built (`fw/boot`, `model/tools/d550load.py`) and run on the board: a first installation over MIDI (the four images in 4 min 54 s, byte-identical, the instrument playing), the backup of 65 records, cards and the tone RAM written. Open: CARD + COPY on the carrier's keys |
 | 15 | optional: a patched firmware with the panel's card select, the name editor and our SysEx, as commands on the channel | 7.4.2 "The firmware" | built as a patch against `fw/ann` (`fw/patches`, level SI1), run on the board |
-| 14 | the carrier (keys, LEDs, MIDI opto-coupler and driver, the DAC, the oscillator footprint) | 6.0.4, 7.4.3, 7.5 | in progress (`hw/README.md`): the schematic is drawn, on the pins of 6.0.4 (c), with a 74LV165 for the key returns and without an S/PDIF transmitter; the board is being placed |
+| 14 | the carrier (keys, LEDs, MIDI opto-coupler and driver, the DAC, the oscillator footprint) | 6.0.4, 7.4.3, 7.5 | in progress (`hw/README.md`): the schematic is drawn, on the pins of 6.0.4 (c), with a 74HCT595 for the LCD's data and without an S/PDIF transmitter; the board is being placed |
 | 13 | the CPU's A/D converter (13a); the PWM unit and macro service (13b) | `vhdl78312/hdl/upd78312/README.md` 6 (the interface hooks are there) | 13a built (`vhdl78312/hdl/upd78312/README.md` 17; in the instrument's build, its board gate 19 / 19); 13b deferred |
 | 16 | the volume in the FPGA: the carrier's volume pot gives a duty cycle on J2-9 (ball H12, a self-oscillating MCP6561; duty = wiper / 3.3 V, linear; 66 Hz – 83 kHz by position and the part's hysteresis; steady low / high at the stops), `audio_out` scales the samples in front of the I2S output | the carrier's circuit; 7.5; 6.0.4 (c) | built: `hdl/vol_pot` (windows of at least 2^21 clocks closed at a rising edge, a timeout of 2^22 for the stops, pos = floor(1024 H / T), hysteresis 6 / 1024, a 128-word dB table from 0 to −60 dB and mute, a glide of one step per 48 kHz word, no reset: full volume from configuration), `audio_out`'s `gain` input (`hdl/audio_out/README.md` 4.5), the pin with its pull-up in `hdl/vhla_synth/vhla_synth.xdc` (no carrier = full volume = the words unchanged); checked by `check-hdl-vol`, `check-hdl-audio-volume` and on the board with a generator on J2-9. Open: the carrier's real pot |
 

@@ -52,8 +52,7 @@ entity d550_wrap is
     lcd_d      : out std_logic_vector(7 downto 0);
     lcd_rs, lcd_e : out std_logic;
     key_scan   : out std_logic_vector(4 downto 0);
-    key_ld_n, key_clk : out std_logic;
-    key_q      : in  std_logic
+    key_ret    : in  std_logic_vector(7 downto 0)      -- the return lines R0-R7, synchronous to clk
   );
 end entity;
 
@@ -97,5 +96,5 @@ begin
               cpu_wr => ga_wr, cpu_rd => ga_rd, cpu_smp => ga_smp, cpu_a => ga_a, cpu_din => wd, cpu_dout => ga_rdata, int2_n => int2_n,
               rv_wr => rv_wr, rv_step => rv_step, rv_word1 => rv_word1, rv_word2 => rv_word2,
               lcd_d => lcd_d, lcd_rs => lcd_rs, lcd_e => lcd_e, key_scan => key_scan,
-              key_ld_n => key_ld_n, key_clk => key_clk, key_q => key_q, dbg => dbg);
+              key_ret => key_ret, dbg => dbg);
 end architecture;

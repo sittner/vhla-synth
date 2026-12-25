@@ -65,8 +65,7 @@ begin
     port map (clk => clk, rst => rst, xtal_ce => xce, step_ce => step_ce, frame_sync => fsync,
               cpu_wr => wr, cpu_rd => rd, cpu_smp => smp, cpu_a => a, cpu_din => din, cpu_dout => dout,
               int2_n => int2_n, rv_wr => open, rv_step => open, rv_word1 => open, rv_word2 => open,
-              lcd_d => open, lcd_rs => open, lcd_e => open, key_scan => open, key_ld_n => open, key_clk => open,
-              key_q => '1', dbg => dbg);
+              lcd_d => open, lcd_rs => open, lcd_e => open, key_scan => open, key_ret => x"FF", dbg => dbg);
 
   process
     type sc_t is (lr, rl, nr);

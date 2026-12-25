@@ -6,16 +6,21 @@
 # The pins: free signal pins of the 2.54 mm outline (docs/system.md 6.0.4 (c)), read from the module's schematic
 # (SCH-TE0890-01-25-1C.PDF: page 2 "A-Headers" J1 / J2 pin -> port, page 3 banks 34 / 14 port -> ball, rendered at
 # 400 dpi and paired by order, hdl/boardtest/README.md "Pins") and confirmed against Vivado's package data in
-# the pin report of the full design's build (now build/hdl/vhla_synth/reports, never committed). The key matrix (docs/system.md 7.4.3: S0-S4 direct, the returns through a 74HC165 on the carrier)
-# next to the LCD on J1, its 74HC165's clock and data, the LEDs and the debug port on J2:
+# the pin report of the full design's build (now build/hdl/vhla_synth/reports, never committed).
+# The key matrix (docs/system.md 7.4.3: S0-S4 and R0-R7 direct) on J1, the LEDs and the debug port on J2 / J9:
 #   J1-13 PORT_C2 ball H3  IO_L13N_T2_MRCC_34   S0
 #   J1-14 PORT_C3 ball J3  IO_L17N_T2_34        S1
 #   J1-16 PORT_D0 ball K3  IO_L16N_T2_34        S2
 #   J1-17 PORT_D1 ball L2  IO_L22N_T3_34        S3
 #   J1-18 PORT_D2 ball M2  IO_L19N_T3_VREF_34   S4
-#   J1-19 PORT_D3 ball M4  IO_L23N_T3_34        the '165's SH/LD
-#   J2-16 PORT_E0 ball J12 IO_L17N_T2_D29_14    the '165's CLK
-#   J2-17 PORT_E1 ball M14 IO_L21N_T3_DQS_D22_14  the '165's QH (in, pulled up: no carrier reads FFH, no key)
+#   J1-3  PORT_A2 ball D4  IO_L7N_T1_34         R0 (R0-R7: in, pulled up: no carrier reads FFH, no key)
+#   J1-4  PORT_A3 ball A3  IO_L2N_T0_34         R1
+#   J1-6  PORT_B0 ball B2  IO_L5P_T0_34         R2
+#   J1-7  PORT_B1 ball C1  IO_L11N_T1_SRCC_34   R3
+#   J1-8  PORT_B2 ball D2  IO_L10N_T1_34        R4
+#   J1-9  PORT_B3 ball F1  IO_L9N_T1_DQS_34     R5
+#   J1-11 PORT_C0 ball F3  IO_L8P_T1_34         R6
+#   J1-12 PORT_C1 ball F4  IO_L12N_T1_MRCC_34   R7
 #   J2-8  PORT_G2 ball F11 IO_L12N_T1_MRCC_14   LED CHASE (P0.0): an ordinary output (the N pin of a clock-capable
 #                                                pair; its P pin G11 carries nothing of the design)
 #   J2-12 PORT_F1 ball J13 IO_L18P_T2_D28_14    LED MONO (P0.1)
@@ -42,7 +47,7 @@
 #                                                in vol_pot over whole periods of at least 21 ms: no I/O timing
 # Left free: J2-11 PORT_F0 (H13, IO_L14P_T2_SRCC_14: the clock-capable P pin kept for the audio oscillator,
 # docs/system.md 6.0.4 (a)), J2-14 PORT_F3 (L14, DOUT_CSO_B: not
-# for an input that something drives during configuration), J2-19 PORT_E3 (M12). Bank 34 and bank 14 are 3.3 V.
+# for an input that something drives during configuration), J2-19 PORT_E3 (M12), J1-19 PORT_D3 (M4). Bank 34 and bank 14 are 3.3 V.
 # The VREF pins (M2, K12) are plain I/O with LVCMOS33 (no internal VREF used); CSI_B (L12) is a configuration pin only
 # in the parallel modes (base.xdc: SPI x1), so a user output after configuration.
 set_property PACKAGE_PIN H3  [get_ports {key_s[0]}]
@@ -50,31 +55,33 @@ set_property PACKAGE_PIN J3  [get_ports {key_s[1]}]
 set_property PACKAGE_PIN K3  [get_ports {key_s[2]}]
 set_property PACKAGE_PIN L2  [get_ports {key_s[3]}]
 set_property PACKAGE_PIN M2  [get_ports {key_s[4]}]
-set_property PACKAGE_PIN M4  [get_ports key_ld_n]
-set_property PACKAGE_PIN J12 [get_ports key_clk]
-set_property PACKAGE_PIN M14 [get_ports key_q]
+set_property PACKAGE_PIN D4  [get_ports {key_r[0]}]
+set_property PACKAGE_PIN A3  [get_ports {key_r[1]}]
+set_property PACKAGE_PIN B2  [get_ports {key_r[2]}]
+set_property PACKAGE_PIN C1  [get_ports {key_r[3]}]
+set_property PACKAGE_PIN D2  [get_ports {key_r[4]}]
+set_property PACKAGE_PIN F1  [get_ports {key_r[5]}]
+set_property PACKAGE_PIN F3  [get_ports {key_r[6]}]
+set_property PACKAGE_PIN F4  [get_ports {key_r[7]}]
 set_property PACKAGE_PIN F11 [get_ports led_chase]
 set_property PACKAGE_PIN J13 [get_ports led_mono]
 set_property PACKAGE_PIN L12 [get_ports led_midi]
 set_property PACKAGE_PIN A5  [get_ports dbg_tx]
 set_property PACKAGE_PIN K12 [get_ports pfail_n]
 set_property PACKAGE_PIN H12 [get_ports vol_pot]
-set_property IOSTANDARD LVCMOS33 [get_ports {key_s[*] key_ld_n key_clk key_q led_chase led_mono led_midi dbg_tx pfail_n vol_pot}]
-set_property DRIVE 8 [get_ports {key_s[*] key_ld_n key_clk led_chase led_mono led_midi dbg_tx}]
-set_property SLEW SLOW [get_ports {key_s[*] key_ld_n key_clk led_chase led_mono led_midi dbg_tx}]
-set_property PULLUP TRUE [get_ports {key_q pfail_n vol_pot}]
+set_property IOSTANDARD LVCMOS33 [get_ports {key_s[*] key_r[*] led_chase led_mono led_midi dbg_tx pfail_n vol_pot}]
+set_property DRIVE 8 [get_ports {key_s[*] led_chase led_mono led_midi dbg_tx}]
+set_property SLEW SLOW [get_ports {key_s[*] led_chase led_mono led_midi dbg_tx}]
+set_property PULLUP TRUE [get_ports {key_r[*] pfail_n vol_pot}]
 # No I/O timing, each for a stated reason:
 # - the scan lines, the LEDs, the debug port: levels for milliseconds or bits of 1.09 us (the LCD's reason in
 #   base.xdc);
-# - the 74HC165: SH/LD and CLK come from registers of d550_keys; QH is sampled by the edge that raises CLK, 12 clocks
-#   (122 ns) behind the CLK rise that put the bit out, against t_co + the '165's t_pd + the input's set-up (about 6 +
-#   88 + 2 ns at 25 C, 6 + 111 + 2 at 85 C: hdl/d550/README.md 1.4). QH is not synchronised: it changes only behind the
-#   CLK edges the FPGA makes (a two-flop synchroniser would take 20 ns of that margin), so the sampling register sees a
-#   settled level when the carrier's part meets its t_pd.
+# - the key returns: asynchronous, through the pads' two-register synchroniser (ASYNC_REG); the firmware reads them
+#   7.3 us behind the scan line it wrote;
 # - vol_pot: asynchronous, through vol_pot's two-register synchroniser (ASYNC_REG); one clock of uncertainty per edge
 #   against windows of 2 million clocks.
-set_false_path -to [get_ports {key_s[*] key_ld_n key_clk led_chase led_mono led_midi dbg_tx}]
-set_false_path -from [get_ports {key_q pfail_n vol_pot}]
+set_false_path -to [get_ports {key_s[*] led_chase led_mono led_midi dbg_tx}]
+set_false_path -from [get_ports {key_r[*] pfail_n vol_pot}]
 # The configuration flash's timing (its master is the flash CPU's; the reasons and the budget are base.xdc's text and hdl/boot/README.md 2): the SCK
 # register to USRCCLKO 6 ns; S# and DQ0 from their registers to the pads 10 ns; DQ1 from its pad 8 ns. build.tcl
 # refuses a build in which these registers are not found (a renamed instance must not drop the constraint).

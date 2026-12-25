@@ -12,24 +12,24 @@ on the far side of the resistor. The table names the signal at the module pin an
 | Pin | J1 (schematic J3) | J2 (schematic J4) |
 |---|---|---|
 | 1 | LCD_RS (to 74HCT126, 100 k pull-down) | MIDI_IN (H11L1 output, 1 k pull-up to 3.3 V; low = loop current) |
-| 2 | LCD_E (to 74HCT126, 10 k pull-down) | MIDI_OUT (to 74HCT126, 100 k pull-up to 3.3 V) |
-| 3 | LCD_D0 (to 74HCT541, 100 k pull-down) | I2S BCK (R11 33 Ω to the PCM5102A) |
-| 4 | LCD_D1 | I2S LRCK (R13 33 Ω) |
+| 2 | LCD_E (to 74HCT126, 10 k pull-down; behind it R50 47 Ω to the LCD's E and the 74HCT595's RCLK) | MIDI_OUT (to 74HCT126, 100 k pull-up to 3.3 V) |
+| 3 | KEY_R0 (R56 100 Ω to the matrix, 15 k pull-up to 3.3 V behind it) | I2S BCK (R11 33 Ω to the PCM5102A) |
+| 4 | KEY_R1 (R57 100 Ω) | I2S LRCK (R13 33 Ω) |
 | 5 | GND | GND |
-| 6 | LCD_D2 | I2S DOUT (R18 33 Ω) |
-| 7 | LCD_D3 | I2S_XSMT (10 k to XSMT, 10 k pull-down; drive high to unmute) |
-| 8 | LCD_D4 | LED_CHASE (330 Ω, LED to GND) |
-| 9 | LCD_D5 | VOL_POT (input: comparator duty cycle proportional to the pot position) |
+| 6 | KEY_R2 (R58 100 Ω) | I2S DOUT (R18 33 Ω) |
+| 7 | KEY_R3 (R59 100 Ω) | I2S_XSMT (10 k to XSMT, 10 k pull-down; drive high to unmute) |
+| 8 | KEY_R4 (R60 100 Ω) | LED_CHASE (330 Ω, LED to GND) |
+| 9 | KEY_R5 (R61 100 Ω) | VOL_POT (input: comparator duty cycle proportional to the pot position) |
 | 10 | +3.3 V (module output) | +3.3 V (module output) |
-| 11 | LCD_D6 | I2S_OSC (input: 24.576 MHz oscillator, clock-capable P pin H13) |
-| 12 | LCD_D7 | LED_MONO (330 Ω) |
+| 11 | KEY_R6 (R62 100 Ω) | I2S_OSC (input: 24.576 MHz oscillator, clock-capable P pin H13) |
+| 12 | KEY_R7 (R63 100 Ω) | LED_MONO (330 Ω) |
 | 13 | KEY_S0 (R24 100 Ω to the matrix) | LED_MIDI (330 Ω) |
 | 14 | KEY_S1 (R26 100 Ω) | free (output only) |
 | 15 | GND | GND |
-| 16 | KEY_S2 (R30 100 Ω) | KEY_SH (R31 33 Ω to the 74LV165 clock CP) |
-| 17 | KEY_S3 (R33 100 Ω) | KEY_IN (Q7 output of the 74LV165) |
+| 16 | KEY_S2 (R30 100 Ω) | LCD_CLK (R31 33 Ω to the 74HCT595's SRCLK, 100 k pull-down) |
+| 17 | KEY_S3 (R33 100 Ω) | LCD_DATA (R55 33 Ω to the 74HCT595's SER, 100 k pull-down) |
 | 18 | KEY_S4 (R34 100 Ω) | /PG (input: TPS26600 FLT, 10 k pull-up to 3.3 V) |
-| 19 | KEY_LD (74LV165 /PL) | free (debug) |
+| 19 | free | free (debug) |
 | 20 | +5 V (module input) | +5 V (module input) |
 
 ## What the FPGA must know
@@ -45,13 +45,18 @@ on the far side of the resistor. The table names the signal at the module pin an
   divided by period) is the pot position, linear (0 = fully counter-clockwise). The frequency is not defined:
   up to 17–83 kHz near the middle, and slower toward the stops. At a stop the output is steady. Parameters and
   the measurement are in `pot.md`.
-- **Key matrix**: 5 scan lines KEY_S0–S4 (drive one low at a time, the others high) and 8 return lines into
-  the 74LV165. Each return line has a 15 k pull-up and BAT48 diodes. A pressed key reads low.
+- **Key matrix**: 5 scan lines KEY_S0–S4 (drive one low at a time, the others high) and 8 return lines KEY_R0–R7
+  straight into the FPGA. Each return line has a 15 k pull-up to 3.3 V, a BAT48 diode per key and 100 Ω in series at the
+  module. A pressed key reads low. The lines are asynchronous: synchronise them.
   - S0, S1, S2: 8 keys each (return lines 0–7).
   - S3, S4: 6 keys each (return lines 0–5).
-  - Load the 165 with KEY_LD low, then shift with KEY_SH. Q7 shows D7 first.
-- **LCD**: the HD44780 runs at 5 V behind the buffers. R/W is tied low, so the busy flag cannot be read. Use
-  the HD44780 data-sheet delays.
+- **LCD**: the HD44780 runs at 5 V. RS and E go through the 74HCT126, the data through a 74HCT595 (U11). R/W is tied
+  low, so the busy flag cannot be read. Use the HD44780 data-sheet delays.
+  - Shift D7 first: LCD_DATA is taken on the rising edge of LCD_CLK, the last bit is D0.
+  - The 595's RCLK is the LCD's own E line behind the 74HCT126. E's rising edge puts the byte on D0–D7, and the LCD takes
+    it on the falling edge. Shift the byte while E is low, then give the E pulse.
+  - Before the first E pulse D0–D7 are undefined. That is harmless: the LCD takes nothing without E, and E is held low
+    by its pull-down until the FPGA is configured.
 - **MIDI_IN** idles high. The THRU output is made in hardware from the same opto output, gated only by /PG.
 - **I2S_OSC** is optional (24.576 MHz × 40 / 10 = 98.304 MHz in an MMCM). The oscillator always drives J2-11.
   Solder jumper JP1 sends it to the DAC's SCK as well. By default JP1 is open, SCK is held at GND by R52 and

@@ -16,13 +16,11 @@ emulator's board model (`model/emu/d550.cpp`: `read()` / `write()`, `f9bf_read`,
 |---|---|
 | `rtl/d550_pkg.vhd` | the target codes (`T_NONE` … `T_BDEV`) and the gate array block's debug record |
 | `rtl/d550_bus.vhd` | the decode of 7.6 (banks, /EA net, FFB0–FFBF as "none"; boot mode: section 1.6), the latched cycle (`a_q`, target, `wd_q`), one-clock read / write strobes per target in the clock after `bus_rd` / `bus_wr` fall, the read multiplexer (unused: FFH; an outside device through `xt_sel` / `xt_rdata` where the decode finds none), **the read data's hold register `din_q`** (section 1.2 item 2), the HyperRAM byte client (read requested behind `bus_as`'s first clock, write behind the first `bus_wr` clock, byte held from `valid`), `bus_wait` (`wt_q`: a HyperRAM read's byte missing, section 1.3), the dirty strobes (tone RAM, card: the debug port's, at the write strobe), the store strobes `cnt_tone` / `cnt_card` (the flash CPU's counters, `docs/system.md` 7.4.2: one clock, in the clock of the stored byte's HyperRAM request), the card window's address from the card base (`card_base`, 6.2: 200000H + base × 8000H), the command channel FC10–FC1F (`T_CHAN`: `chan_a`, `chan_wr`, `chan_rd`, `chan_rdata`, both modes); generic `FAULT` (the planted faults: 1 the hold removed, 2 /EA not forced in boot mode, 3 the card window without the card base) |
-| `rtl/d550_ga.vhd` | 7.7 (the read of F9BF clears the report the CPU took: section 1.2, "the read-to-clear race"; generic `FAULT` 1 = the race's planted fault: the strobe clears the first pending report): F800–F803 and the parity over five bytes, the held word presented in step 7F (`rv_wr` combinational: `hold_v and frame_sync and not step_ce`), the answer (`ans_arm`, `ans_run`, 9-bit `ans_cnt` to `T_ANS` = 306 behind the frame start), the reports (`ip_r`, `ip_l`, `st`), `int2_n` with `rel_cnt` (`T_REL` = 32, loaded by every read of F9BF: section 1.2, "INT2's release"), the LCD buffer and snapshot (2 × 64 × 8 LUT RAM, copy in 63 clocks), the sender (`lcd_cnt` 10 bits, `lcd_k`, `rd_ix`, `send_end`, `lcd_fix`, `lcd_busy`; pins `lcd_d`, `lcd_rs`, `lcd_e` with E high from 1 to 7 crystal cycles behind the byte), the scan latch (S0–S4 on `key_scan`) and the returns (the result register of `d550_keys` at F93F; `T_SETTLE`, `KEY_DIV`, `KEY_SMP` passed through). All times but the key reader's are generics counted in `xtal_ce` |
-| `rtl/d550_keys.vhd` | **the key returns through the 74HC165 (section 1.4)**: the settling wait (`wrun`, `wcnt` 10 bits, `T_SETTLE` = 394 clocks), the sequence (`srun`, `ph` 4 bits to `DIV` = 12, `slot` 4 bits: SH/LD low in slot 0, CLK high in the second half of slots 1–8, QH sampled by the edge that raises CLK), `sh` 8, the result `res` 8 (FFH after reset; loaded only if no write came since the wait started: `sval`), pins `key_ld_n`, `key_clk` from registers. A sub-entity of `d550_ga` because its timing is counted in system clocks, not `xtal_ce`, and it has its own generics and the planted fault's parameter (`SMP_SLOT`); the read multiplexer stays in `d550_ga` |
+| `rtl/d550_ga.vhd` | 7.7 (the read of F9BF clears the report the CPU took: section 1.2, "the read-to-clear race"; generic `FAULT` 1 = the race's planted fault: the strobe clears the first pending report): F800–F803 and the parity over five bytes, the held word presented in step 7F (`rv_wr` combinational: `hold_v and frame_sync and not step_ce`), the answer (`ans_arm`, `ans_run`, 9-bit `ans_cnt` to `T_ANS` = 306 behind the frame start), the reports (`ip_r`, `ip_l`, `st`), `int2_n` with `rel_cnt` (`T_REL` = 32, loaded by every read of F9BF: section 1.2, "INT2's release"), the LCD buffer and snapshot (2 × 64 × 8 LUT RAM, copy in 63 clocks), the sender (`lcd_cnt` 10 bits, `lcd_k`, `rd_ix`, `send_end`, `lcd_fix`, `lcd_busy`; pins `lcd_d`, `lcd_rs`, `lcd_e` with E high from 1 to 7 crystal cycles behind the byte), the scan latch (S0–S4 on `key_scan`) and the return lines (`key_ret`, synchronous, read at F93F: section 1.4). All times are generics counted in `xtal_ce` |
 | `rtl/d550_card.vhd` | no register: `mounted`, `writable` and the card base are the flash CPU's card register and card base (`docs/system.md` 7.4.2, `fw/flash/hw.h` R_CARD_REG, R_CARD_BASE) as levels; the status byte F8H / FEH / FFH; which window accesses go to the HyperRAM ("no card": none, the window reads FFH; read-only: reads only) |
 | `rtl/d550_wrap.vhd` | the three joined: the unit of the synthesis figure; the card register and base in, the command channel's strobes and the store strobes out, `d550_bus`'s LA32 offset `la32_a` (`(A & 3F) \| ((A >> 8) & 7) << 6`) and chorus address `cho_a` (A2-A0) out, so that no top level forms an address of its own (generic `BUS_FAULT`) |
-| `tb/hc165.vhd` | the carrier's 74HC165 for the testbench (section 1.4): function table, wiring A–H = R0–R7, SER = 1; time counted in system clocks (`T_CO` 6 ns, `T_IN` 2 ns, `T_PD` 88 ns or 111 ns); QH is 'X' from a register change until `T_CO + T_PD + T_IN` behind it; assertions (counted, each a testbench error): SH/LD low, CLK high / low shorter than 47 ns, CLK↑ with SH/LD low or less than 44 ns behind SH/LD↑, A–H changing less than 44 ns before or 5 ns after SH/LD↑ |
 | `tb/tb_int2.vhd` | `check-hdl-ga-int2` (section 1.2, "INT2's release"): `d550_ga` alone, a report's arrival swept over every clock from 40 in front of the read strobe to 260 behind it in three scenarios (an LCD report pending and a reverb answer arriving, the reverse, nothing pending); `int2_n` judged at every clock against the rule and its high time in front of each new edge against the CPU's bound (generics `T_REL`, `MIN_X`, `SMP_GAP`, `OFF_LO`, `OFF_HI`) |
-| `tb/tb_d550_log.vhd` | the event-log testbench (section 2.2) for gates 1–3 and the key cases; the key matrix's return lines go into `hc165` and its QH into `d550_ga` (`key_q`); generics `FAULT` = 3 (the reader's samples one slot early), `HC_TPD`, `KDIV`; generic `RV` adds the reverb core (`hdl/mb87126`) on the word port (gate 3) and reads its coefficient / address register from the core's debug record (`rdbg`); the accesses with the CPU core's edges (`PH`) and the waits, the HyperRAM responder (`HY_LAT`, `HY_RND`, `HY_MEM`, `SEED`, `WMAX`: section 2.2) |
+| `tb/tb_d550_log.vhd` | the event-log testbench (section 2.2) for gates 1–3 and the key cases; the key matrix's return lines go into `d550_ga` (`FAULT` = 3: one place off); generic `RV` adds the reverb core (`hdl/mb87126`) on the word port (gate 3) and reads its coefficient / address register from the core's debug record (`rdbg`); the accesses with the CPU core's edges (`PH`) and the waits, the HyperRAM responder (`HY_LAT`, `HY_RND`, `HY_MEM`, `SEED`, `WMAX`: section 2.2) |
 | `tools/tbrun.py` | the gates: emulator runs with `--bus-log`, the stimulus, the model's expected events (the INT2 rule with `T_REL`, checked to reproduce the model's own INT2 edges with `T_REL` = 0), the comparison; `keys`, `keys-plants`: the key reader's directed cases; `hyper`: the HyperRAM reads' waits (section 1.3) |
 
 Outside the block: `d550emu --bus-log` (logging only) and the parity fix (section 4 item 1); `gabench.py emuall` checks the fix;
@@ -150,93 +148,25 @@ wait input; `d550_bus` raises it for a HyperRAM read whose byte is not there yet
   latency that needs no fourth), and a responder that never answers (the bound ends the run); the real controller is
   played against the real `d550_bus` by `hdl/hyperram`'s bench (`hdl/hyperram/README.md` 2.2).
 
-### 1.4 The key returns through the 74HC165
+### 1.4 The key matrix
 
 Specification: `docs/system.md` 7.4.3 (*Scan latch*, *Read*), 6.0.4 (c), 7.7 (row F93F); the firmware: `docs/firmware.md`
-"The key matrix", rows K1–K6. **No 74HC165 data sheet was at hand** (nothing was fetched). The figures used
-are the standard 74HC family figures of the '165 as the vendors' data sheets tabulate them at 25 °C for VCC = 2.0 V and
-4.5 V (in brackets: −40 … 85 °C), **interpolated linearly in VCC to 3.3 V**, which over-estimates every delay (an HC delay
-falls faster than linearly with VCC): **[O], not checked against a data sheet.**
+"The key matrix", rows K1–K6.
 
-| Figure (74HC165) | 2.0 V | 4.5 V | 3.3 V (interpolated) | In system clocks (T = 10.17 ns) |
-|---|---|---|---|---|
-| t_w SH/LD low, t_w CLK high / low (min) | 80 ns | 16 ns | 47 ns | 5 |
-| t_su SH/LD high before CLK↑ (min) | 75 ns | 15 ns | 44 ns | 5 |
-| t_su A–H before SH/LD↑ (min); t_h A–H after SH/LD↑ (min) | 75 / 5 ns | 15 / 5 ns | 44 / 5 ns | 5 / 1 |
-| t_pd CLK↑ → QH, SH/LD↓ → QH, H → QH (max) | 150 (190) ns | 30 (38) ns | **88 (111) ns** | see below |
-| f_max | 6 MHz | 31 MHz | 19 MHz | ÷ 12 = 8.192 MHz is below it |
-| V_IL max / V_IH min | 0.5 / 1.5 V | 1.35 / 3.15 V | 0.91 / 2.29 V | |
+**1. The read.** A write of F93F loads the scan latch (S0–S4 = bits 0–4, from the clock behind the strobe; FFH after
+reset: no line selected). A read of F93F gives the return lines R0–R7 as they are at the read, no register and no
+inversion: 0 = a key is down, as on the original and as the emulator's `key_read`. The lines come in synchronous to
+`clk`: the two flip-flops per line are the top level's (`vhla_synth_pads`), 20 ns.
 
-**The carrier's wiring (defined here):** R0 → A (pin 11), R1 → B (12), R2 → C (13), R3 → D (14), R4 → E (3), R5 → F (4),
-R6 → G (5), R7 → H (6); SER (10) to 3.3 V, CLK INH (15) to ground, QH (9) → `key_q`, /QH (7) open, SH/LD (1) ← `key_ld_n`,
-CLK (2) ← `key_clk`, VCC 3.3 V (the family's standard pinout, [O]). With SH/LD low the register follows A–H and QH = H:
-**the first bit, present after the load without a clock, is R7**, then one bit per CLK rising edge (the '165 shifts on
-CLK↑ with CLK INH low): R6, R5, …, R0. The FPGA shifts left (`sh <= sh(6:0) & key_q`): after eight samples bit n = Rn,
-no reordering, no inversion (a pressed key reads 0 as on the original).
+The time the lines have: the firmware reads 7.33 µs behind its write (88 crystal cycles in cycle mode, one `mulu`
+between the two; 76 cycles = 6.33 µs in the emulator's fast mode), the boot program 5.1 µs at the earliest. A released
+line rises through the carrier's 15 kΩ: with 100 pF τ = 1.5 µs, the input's V_IH (2.0 V, LVCMOS33) at 0.93 τ = 1.4 µs.
+A pressed key holds its line at a diode's forward voltage above the low scan pin, under V_IL (0.8 V).
 
-**1. One read in system clocks** (98.304 MHz, T = 10.1725 ns; `DIV` = 12: one slot P = 12 T = 122.07 ns = one period of
-8.192 MHz). Clock 0 is the clock of the F93F write strobe of `d550_bus` (the scan latch loads at its end: S0–S4 change
-from clock 1). Every pin is a register; "clock n" is the n-th clock behind clock 0.
-
-| Clocks | Time behind the strobe | SH/LD | CLK | What |
-|---|---|---|---|---|
-| 1 … 393 | 0.01 … 4.00 µs | 1 | 0 | the settling wait: `T_SETTLE` = 394 clocks to the first clock of the load (4.008 µs ≥ 4 µs) |
-| 394 … 405 (slot 0) | 4.008 µs | **0** for 12 T = 122 ns (≥ t_w 47 ns) | 0 | the parallel load: QH = R7 from 394 + t_pd |
-| 406 (slot 1 starts) | **4.130 µs** | ↑ | 0 | **the lines are latched** (A–H must be steady from 4.086 µs, t_su; S0–S4 have been steady since clock 1) |
-| 411 / 412 | 4.181 / 4.191 µs | 1 | ↑ at 412 | the edge that ends clock 411 samples QH = **R7** (18 T = 183 ns behind SH/LD↓ ≥ t_pd) and sets CLK: the '165 sees CLK↑ t_co later, 6 T = 61 ns behind SH/LD↑ (≥ t_su 44 ns) |
-| 394 + 12 k + 5 / + 6, k = 2 … 8 | | 1 | ↑ at 400 + 12 k | sample QH = R(8 − k), then CLK↑: each sample 12 T = 122 ns behind the CLK↑ that shifted that bit in; CLK high 6 T = 61 ns, low 6 T (≥ t_w 47 ns) |
-| 495 → 496 | **5.046 µs** | 1 | 1 | the sample of R0 (slot 8); the result register is loaded: **a read of F93F gets the byte from clock 496** |
-| 502 | 5.107 µs | 1 | 0 | CLK low; the reader is idle (the eighth CLK↑ shifted SER's 1 in: harmless, the next load overwrites it) |
-
-The sampling window: a bit put out by CLK↑ at the edge of clock n is on QH from n T + t_co + t_pd(max) and is taken by
-the edge 12 clocks later: available for t_co (FPGA output plus board, ≈ 6 ns), t_pd and the input set-up (≈ 2 ns):
-12 T = 122 ns ≥ 6 + 88 + 2 = 96 ns at 25 °C (26 ns margin), **but only 122 ≥ 6 + 111 + 2 = 119 ns at 85 °C (3 ns)**. The hold
-side is safe: the edge that samples is the edge that raises CLK, and QH cannot change before t_co + t_pd(min) behind it.
-Finding: 8.192 MHz holds with the interpolated room-temperature figure and is marginal with the interpolated 85 °C
-figure; `DIV` is a generic (÷ 16 = 6.144 MHz: complete at 5.40 µs, still 1.9 µs before the firmware's read) [O].
-
-*The figures of 7.4.3 by arithmetic:*
-- 98.304 MHz ÷ 12 = 8.192 MHz: holds.
-- "one load pulse and eight shift clocks (1.1 µs)": 9 slots × 122.07 ns = 1.099 µs: holds (the load pulse one slot long;
-  eight clocks alone are 0.977 µs). Seven clocks would do (R7 needs none); the eighth keeps every slot alike.
-- **"complete 5.2 µs after the write": does not hold.** 4 µs + 1.1 µs = 5.1 µs; as built the byte is in the register at
-  5.046 µs and the pins are still at 5.107 µs. Correction: "complete 5.05 µs after the write (pins still 5.11 µs)".
-- "the firmware reads 7.3 µs after it has written the scan line": holds in cycle mode, 88 crystal cycles = 7.33 µs from
-  the write instruction's start to the read instruction's start (`d550emu --cycle --bus-log`, boot with `panel.keys` to
-  3 s: 605 of 608 reads 88, one 86, two later behind an interrupt); between the strobes it differs by the two
-  instructions' bus positions (a few states, ±0.3 µs). The emulator's fast mode, which the testbench plays, has 76
-  crystal cycles (6.33 µs; `panel` to 31.9 s: 15 297 of 15 318 reads), 620 clocks behind the strobe in the testbench
-  (124 clocks after the byte is complete).
-- "2 µs after the register is complete": 7.33 − 5.05 = 2.28 µs (fast mode 1.28 µs): holds.
-- 21.0 µs from line to line: cycle mode 250–252 crystal cycles (20.8–21.0 µs), fast mode 242 (20.2 µs): holds.
-- "the original's 15 kΩ pull-ups give about 1.5 µs": τ = 15 kΩ × 100 pF (K2's line capacitance) = 1.5 µs. With pull-ups to
-  3.3 V a released line passes V_IH = 2.29 V at 1.2 τ = 1.8 µs < 4.13 µs: holds. A pressed key holds its line at the diode's
-  forward voltage above the low scan pin (≈ 0.6 V at 0.2 mA, 1SS133, [O]) < V_IL 0.91 V.
-- The scan pins: S5–S7 are not on pins (6.0.4 (c)): the latch keeps bits 5–7 for nothing (trimmed by synthesis).
-
-**2. The cases.**
-- *A write during a running read:* the settling wait starts again from the new strobe; a load / shift sequence already
-  running finishes its pin pattern (no shortened SH/LD or CLK pulse reaches the '165) but its byte is not taken
-  (`sval` cleared by the write). The new load comes `T_SETTLE` behind the new write; the sequence takes 108 clocks, the wait
-  394, so the two never overlap. A read in between returns the last byte taken.
-- *A read of F93F with no write before:* the result register, i.e. the last byte taken (FFH after reset). The firmware
-  never does it: every read follows its write (76 / 88 crystal cycles; `panel`: 15 318 writes, 15 318 reads).
-- *Reset:* result register FFH, SH/LD high, CLK low, no wait running, scan latch FFH (S0–S4 high: no line selected).
-- *Two writes closer than one read (5.1 µs):* the firmware never does it. F93F is written at L:3F4D (`key_scan`, the only
-  routine of the main firmware that touches the port; its callers `power_on_keys`, `keys_service`, `exit_key_test`) and in
-  the EPROM's own chip test (E_00F9 …, five or six MULU between write and read); each write is followed by
-  its read before the next write. Closest writes: 242 crystal cycles (20.2 µs) in fast mode, 250 (20.8 µs) in cycle mode
-  (the runs above). If it happened, the first write's read would be discarded and the second's taken (case 1).
-- *An interrupt between the write and the read* (two reads in the runs above came 1594 and 18 474 crystal cycles behind
-  their write): the byte is the lines at 4.13 µs behind the write, the emulator's `key_read` the lines at the read. They
-  differ only if a key changes inside that gap. **The 74HC165 is the clone's part, not the instrument's** (the D-550
-  reads the lines at the read, which the emulator models): the gates' expected byte of an F93F read is therefore the
-  lines at the latch, 406 clocks behind the write strobe, made by `tools/tbrun.py` (`build_case`) from the log's key
-  lines, not the emulator's byte. The runner first checks on every read that its formula with the lines at the read
-  gives the emulator's byte (it stops otherwise), and each case prints the F93F reads, how many differ from the
-  emulator's byte, reads before the byte is complete and key changes near the latch (`memcard` since the emulator's
-  string exit: 1 read, crystal cycle 88 800 012, a key released 12 crystal cycles before the read;
-  `docs/emu-clone-differences.md` A7).
+**2. The cases** (`make check-hdl-ga-keys`): a read after reset; a read with no write before it (the line is still
+selected); every one of the 40 places on its scan line and not on the next one; two writes close together (the second
+one's line); a key that goes down between the write and the read (it is read). In the event-log cases the testbench plays
+the key script on the lines and compares every F93F byte with the emulator's.
 
 **3. The scan lines 5–7.** Settled from the source:
 - `key_scan` (L:3F46) walks a 0 through all eight bits of F93F (7FH first: lines 7, 6, 5 are scanned first) and reports
@@ -265,7 +195,6 @@ figure; `DIV` is a generic (÷ 16 = 6.144 MHz: complete at 5.40 µs, still 1.9 �
   `st` 2, `seen_r`, `seen_l`, `rel_cnt` 5, `int2_q`, `cp_run`, `cp` 6, `lcd_end` 6, `lcd_endv`, `lcd_busy`, `lcd_fix`, `lcd_cnt` 10, `lcd_k` 6, `rd_ix` 6,
   `send_end` 6, `ldat` 8, `lr`, `le`, `scan` 8 (bits 5–7 unused, trimmed); LUT RAM `buf`, `snap` 64 × 8 each.
 - `d550_card`: none (its inputs are the flash CPU's registers).
-- `d550_keys`: `wrun`, `srun`, `sval`, `wcnt` 10, `ph` 4, `slot` 4, `sh` 8, `res` 8, `ld_q`, `ck_q`: 38 FF (Vivado: +38).
 
 ### 1.6 Boot mode (`boot` = 1; `docs/system.md` 7.4, 7.6; the boot block: `hdl/boot/README.md`)
 
@@ -361,7 +290,8 @@ Retired (`docs/checks.md`: no stamps). The text is in git.
 The bounds of `d550_wrap` (the three blocks joined): 650 LUT, 450 FF, 1 RAMB18, 0 DSP48, worst slack ≥ +2 ns at
 10.173 ns. The last synthesis of the block alone (Vivado 2026.1, out of context, xc7s25ftgb196-1, synthesis + place +
 route; the runs of 2026-12-02, the run of 2026-12-03): **263 LUT** (239 logic, 24
-distributed RAM), **265 FF**, 0 RAMB18, 0 DSP48, worst slack **+4.166 ns**. The block is no longer synthesised alone
+distributed RAM), **265 FF**, 0 RAMB18, 0 DSP48, worst slack **+4.166 ns** (with the key reader through a 74HC165,
+38 FF, which the block no longer has). The block is no longer synthesised alone
 (`docs/checks.md`, "Retired": `bitfile` is the synthesis that counts).
 
 The out-of-context run had no input delay: the paths from the core's registers through `bus_a` are the top level's
@@ -408,8 +338,7 @@ bounds and figures section 3.
 ## 5. Differences from the documents
 
 None open. The corrections found before coding for `docs/system.md` (FFB0–FFBF, the `step_ce` alignment, the answer's
-re-arm, F87F before the first buffer write, a buffer write beyond the end of a send, the CPU rows) and the key
-reader's figure ("complete 5.05 µs after the write") are in `docs/system.md` 7.1, 7.3.2, 7.4.3, 7.6 and 7.7; the
+re-arm, F87F before the first buffer write, a buffer write beyond the end of a send, the CPU rows) are in `docs/system.md` 7.1, 7.3.2, 7.4.3, 7.6 and 7.7; the
 emulator's parity and scan-line faults are fixed.
 
 ## 6. Checked outside this block, and what cannot be checked
@@ -417,9 +346,8 @@ emulator's parity and scan-line faults are fixed.
 - **The HyperRAM controller and arbiter** are built and joined with this block in the top levels `hdl/stage1` and
   `hdl/vhla_synth` (on the board); this block's own gates still play them with the testbench's responder
   (section 2.2); their requirements are `docs/system.md` 7.8.
-- **The 74HC165's figures** are interpolated, not a data sheet's (workaround 5); the pad and board delays come with the
-  top level's constraints (workaround 6). On the board (`hdl/vhla_synth`) a 74HC165 at 3.3 V on the
-  proposed pins read the keys by hand at the 8.192 MHz shift clock; no gate judges a key press.
+- **The key returns' synchroniser and the lines' rise** are the top level's and the carrier's (section 1.4); no gate
+  judges a key press on the board.
 - **Discharged by the top levels** (`docs/system.md` 8.2): the path CA → `bus_a` → the decode → `wt_q` / `hq` / `ha`
   in one clock is timed and met in every stage's build (`hdl/vhla_synth/README.md` 8.2 gives the latest build's slack); the CPU core and
   `d550_bus` run joined at the real phase lengths in `hdl/stage1`'s simulation and on the board, and the firmware's
@@ -442,13 +370,8 @@ emulator's parity and scan-line faults are fixed.
    latency itself is `check-hdl-ga-hyper`'s: 0 ... 78 clocks, section 1.3; the real controller's is played by
    `hdl/hyperram`'s bench with this `d550_bus`, section 1.3); the bus block holds the byte from `valid` either way.
 4. **No fetch cycles in the stimulus** (section 2.2): the emulator's fast mode has none.
-5. **The 74HC165's timing figures are the HC family's, interpolated to 3.3 V** (section 1.4), not a data sheet's: none was at
-   hand and nothing was fetched. The testbench's model and the margin of the shift clock rest on them.
-   Removes it: the '165's data sheet (one with 3.3 V figures, or the 74LV165A's), its figures in
-   `tb/hc165.vhd`'s generics.
-6. **The testbench's 74HC165 sees whole system clocks** (its pins looked at on the falling edge of `clk`, a change at
-   the part `T_CO` = 6 ns behind the FPGA's edge, QH taken `T_IN` = 2 ns before it); `T_CO` and `T_IN` are estimates
-   ([O]: the pad and board delays come with the top level's constraints). Removes it: the top level's I/O timing report.
+5. (Ended with the 74HC165: its interpolated timing figures.)
+6. (Ended with the 74HC165: its model on whole system clocks.)
 7. **Gates 1 - 3 play the CPU's accesses at one clock per phase** (`PH` = 1: the core's edges in their order, 8 clocks
    an access; the D-550's phase is one crystal period, 8 or 9 clocks, about 65 clocks an access): at the real length
    gate 1's 36 million accesses would take about 5.6 times the clocks (about 3.7 hours on `ghdl-gcc`). `check-hdl-ga-hyper` runs the D-550's phase (`PH` = 0).
