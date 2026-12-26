@@ -11,8 +11,8 @@ on the far side of the resistor. The table names the signal at the module pin an
 
 | Pin | J1 (schematic J3) | J2 (schematic J4) |
 |---|---|---|
-| 1 | LCD_RS (to 74HCT126, 100 k pull-down) | MIDI_IN (H11L1 output, 1 k pull-up to 3.3 V; low = loop current) |
-| 2 | LCD_E (to 74HCT126, 10 k pull-down; behind it R50 47 Ω to the LCD's E and the 74HCT595's RCLK) | MIDI_OUT (to 74HCT126, 100 k pull-up to 3.3 V) |
+| 1 | LCD_RS_LV (to 74HCT126, 100 k pull-down; LCD_RS behind it) | MIDI_IN (H11L1 output, 1 k pull-up to 3.3 V; low = loop current) |
+| 2 | LCD_E_LV (to 74HCT126, 10 k pull-down; behind it R50 47 Ω, then LCD_E to the LCD's E and the 74HCT595's RCLK) | MIDI_OUT (to 74HCT126, 100 k pull-up to 3.3 V) |
 | 3 | KEY_R0 (R56 100 Ω to the matrix, 15 k pull-up to 3.3 V behind it) | I2S BCK (R11 33 Ω to the PCM5102A) |
 | 4 | KEY_R1 (R57 100 Ω) | I2S LRCK (R13 33 Ω) |
 | 5 | GND | GND |
