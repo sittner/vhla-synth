@@ -10379,6 +10379,12 @@
 		(uuid "a63c4bef-75f2-42da-9f54-2729eb036f6f")
 	)
 	(junction
+		(at 184.15 231.14)
+		(diameter 0)
+		(color 0 0 0 0)
+		(uuid "a6c4c039-33f4-4a9b-85c5-dd5b36ca60af")
+	)
+	(junction
 		(at 248.92 124.46)
 		(diameter 0)
 		(color 0 0 0 0)
@@ -16176,6 +16182,16 @@
 	)
 	(wire
 		(pts
+			(xy 184.15 231.14) (xy 186.69 231.14)
+		)
+		(stroke
+			(width 0)
+			(type default)
+		)
+		(uuid "bda344b8-776d-4dc3-8f5e-5cdf7955162f")
+	)
+	(wire
+		(pts
 			(xy 276.86 180.34) (xy 276.86 182.88)
 		)
 		(stroke
@@ -18354,6 +18370,16 @@
 		)
 		(uuid "44fe2bb5-8c0d-4f81-adb1-c54da6dc92c1")
 	)
+	(label "XGND"
+		(at 186.69 231.14 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "48b6d047-7263-4dd5-9be1-513424f08800")
+	)
 	(label "XM_OUT_P"
 		(at 196.85 256.54 180)
 		(effects
@@ -20111,7 +20137,7 @@
 	)
 	(symbol
 		(lib_id "74xx:74LS126")
-		(at 154.94 175.26 0)
+		(at 347.98 179.07 0)
 		(unit 2)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -20120,7 +20146,7 @@
 		(fields_autoplaced yes)
 		(uuid "0be3b344-cd0b-465a-b0fa-37a8aa3fe565")
 		(property "Reference" "U9"
-			(at 154.94 166.37 0)
+			(at 347.98 170.18 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -20128,7 +20154,7 @@
 			)
 		)
 		(property "Value" "74HCT126"
-			(at 154.94 168.91 0)
+			(at 347.98 172.72 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -20136,7 +20162,7 @@
 			)
 		)
 		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
-			(at 154.94 175.26 0)
+			(at 347.98 179.07 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -20145,7 +20171,7 @@
 			)
 		)
 		(property "Datasheet" "http://www.ti.com/lit/gpn/sn74LS126"
-			(at 154.94 175.26 0)
+			(at 347.98 179.07 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -20154,7 +20180,7 @@
 			)
 		)
 		(property "Description" "Quad buffer 3-State outputs"
-			(at 154.94 175.26 0)
+			(at 347.98 179.07 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -24776,7 +24802,7 @@
 	)
 	(symbol
 		(lib_id "74xx:74LS126")
-		(at 347.98 179.07 0)
+		(at 154.94 175.26 0)
 		(unit 4)
 		(exclude_from_sim no)
 		(in_bom yes)
@@ -24785,7 +24811,7 @@
 		(fields_autoplaced yes)
 		(uuid "355515a5-c024-430f-a854-da52fa9d4a4d")
 		(property "Reference" "U9"
-			(at 347.98 170.18 0)
+			(at 154.94 166.37 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -24793,7 +24819,7 @@
 			)
 		)
 		(property "Value" "74HCT126"
-			(at 347.98 172.72 0)
+			(at 154.94 168.91 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -24801,7 +24827,7 @@
 			)
 		)
 		(property "Footprint" "Package_SO:SOIC-14_3.9x8.7mm_P1.27mm"
-			(at 347.98 179.07 0)
+			(at 154.94 175.26 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -24810,7 +24836,7 @@
 			)
 		)
 		(property "Datasheet" "http://www.ti.com/lit/gpn/sn74LS126"
-			(at 347.98 179.07 0)
+			(at 154.94 175.26 0)
 			(effects
 				(font
 					(size 1.27 1.27)
@@ -24819,7 +24845,7 @@
 			)
 		)
 		(property "Description" "Quad buffer 3-State outputs"
-			(at 347.98 179.07 0)
+			(at 154.94 175.26 0)
 			(effects
 				(font
 					(size 1.27 1.27)
