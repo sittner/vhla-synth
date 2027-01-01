@@ -6,7 +6,7 @@
 -- boot ROM (fw/boot), the mask ROM and EPROM block RAMs empty (no MROM_INIT / EP_INIT: the flash CPU fills them), the
 -- configuration flash (hdl/flash_cpu/tb/fcpu_flash, its image IMG) behind the STARTUPE2 stand-in on SCK
 -- (hdl/boot/tb/startupe2_cclk), the HyperRAM I/O stand-in and device model (protocol checks armed). No MIDI, no key
--- (QH high), the power-fail input high (PFAIL_US > 0: low from that time on).
+-- (the return lines high), the power-fail input high (PFAIL_US > 0: low from that time on).
 -- Report lines into OUTF (clocks counted from time 0 at 98.304 MHz):
 --   "EV <clock> <name> <value>"   rst, rst_cfg, boot, the flash CPU's hold, the main CPU's /RESET, done, failure,
 --                                 the MIDI LED (only its first 64 edges)
@@ -58,7 +58,7 @@ architecture sim of tb_s5join is
   signal lcd_d : std_logic_vector(7 downto 0);
   signal lcd_rs, lcd_e : std_logic;
   signal key_s : std_logic_vector(4 downto 0);
-  signal key_ld_n, key_clk, l_ch, l_mo, l_mi, i_bck, i_lr, i_do, i_xs : std_logic;
+  signal l_ch, l_mo, l_mi, i_bck, i_lr, i_do, i_xs : std_logic;
   signal hr_cs_n, hr_rst_n, hr_ck_en, hr_dq_oe, hr_rwds_oe, hr_rwds_a, hr_rwds_b : std_logic;
   signal hr_dq_a, hr_dq_b : std_logic_vector(7 downto 0);
   signal s_rwds : std_logic_vector(5 downto 0);
@@ -93,8 +93,7 @@ begin
               spi_miso => spi_miso, pfail_n => pfail_n, rxd => rxd, txd => txd, lcd_d => lcd_d, lcd_rs => lcd_rs,
               lcd_e => lcd_e, hr_cs_n => hr_cs_n, hr_rst_n => hr_rst_n, hr_ck_en => hr_ck_en, hr_dq_oe => hr_dq_oe,
               hr_rwds_oe => hr_rwds_oe, hr_rwds_a => hr_rwds_a, hr_rwds_b => hr_rwds_b, hr_dq_a => hr_dq_a,
-              hr_dq_b => hr_dq_b, s_rwds => s_rwds, s_dq => s_dq, key_scan => key_s, key_ld_n => key_ld_n,
-              key_clk => key_clk, key_q => '1', led_chase => l_ch, led_mono => l_mo, led_midi => l_mi,
+              hr_dq_b => hr_dq_b, s_rwds => s_rwds, s_dq => s_dq, key_scan => key_s, key_ret => x"FF", led_chase => l_ch, led_mono => l_mo, led_midi => l_mi,
               dbg_tx => dbg_tx, ok => ok, dbg => dbg, fcmon => fcmon);
   pins : entity work.hyperram_pins
     port map (clk => clk, hr_cs_n => hr_cs_n, hr_rst_n => hr_rst_n, hr_ck_en => hr_ck_en, hr_dq_oe => hr_dq_oe,

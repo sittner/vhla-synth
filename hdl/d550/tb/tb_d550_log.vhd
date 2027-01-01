@@ -47,9 +47,7 @@ entity tb_d550_log is
     SKIP   : boolean := true;
     MAXERR : natural := 20;
     FAULT  : natural := 0;     -- planted faults (gate 4): 1 = parity taken as even, 2 = a read of F9BF clears nothing;
-                               -- 3 = the key reader samples one bit early (d550_keys SMP_SLOT = 0)
-    KDIV   : natural := 12;    -- the key reader's clocks per shift clock (8 only to show the model's assertions fire)
-    HC_TPD : natural := 88;    -- the 74HC165 model's t_pd in ns (README 1.4: 88 at 25 degC, 111 at 85 degC)
+                               -- 3 = the return lines one place off (R7 on R0's pin ...)
     -- gate 3: the reverb core (hdl/mb87126) on the word port. It is held in reset and takes the words into its
     -- coefficient / address memory (not cleared by reset) until frame RV_K0; from there it runs, its frame_sync drives
     -- the gate array block, and every coefficient / address word it reads that differs from the last one of its step is
@@ -107,9 +105,8 @@ architecture tb of tb_d550_log is
   signal rv_word1, rv_word2 : std_logic_vector(13 downto 0);
   signal lcd_d : std_logic_vector(7 downto 0);
   signal key_scan : std_logic_vector(4 downto 0);
-  signal key_ret : std_logic_vector(7 downto 0) := x"FF";   -- the return lines R0-R7 at the 74HC165's inputs
-  signal key_ld_n, key_clk, key_q : std_logic;
-  signal hc_viol : natural := 0;
+  signal key_ret : std_logic_vector(7 downto 0) := x"FF";   -- the return lines R0-R7
+  signal key_ret_f : std_logic_vector(7 downto 0);           -- as d550_ga sees them (FAULT 3)
   signal dbg : d550_ga_dbg_t;
   -- planted faults: the gate array's inputs bent
   signal ga_din_f : std_logic_vector(7 downto 0);
@@ -189,16 +186,12 @@ begin
   ga_din_f <= (wdata xor x"80") when FAULT = 1 and ga_a = 16#004# else wdata;
   ga_rd_f  <= '0' when FAULT = 2 and (ga_a = 16#1BF# or ga_a = 16#17F#) else ga_rd;
   ga0 : entity work.d550_ga
-    generic map (KEY_SMP => 1 - boolean'pos(FAULT = 3), KEY_DIV => KDIV)
     port map (clk => clk, rst => rst, xtal_ce => xtal_ce, step_ce => step_ce, frame_sync => fs_ga,
               cpu_wr => ga_wr, cpu_rd => ga_rd_f, cpu_smp => ga_smp, cpu_a => ga_a, cpu_din => ga_din_f, cpu_dout => ga_rdata,
               int2_n => int2_n, rv_wr => rv_wr, rv_step => rv_step, rv_word1 => rv_word1, rv_word2 => rv_word2,
               lcd_d => lcd_d, lcd_rs => lcd_rs, lcd_e => lcd_e, key_scan => key_scan,
-              key_ld_n => key_ld_n, key_clk => key_clk, key_q => key_q, dbg => dbg);
-  -- the carrier: the key matrix's return lines into the 74HC165 (A-H = R0-R7), its QH back
-  hc0 : entity work.hc165
-    generic map (T_PD => real(HC_TPD))
-    port map (clk => clk, ld_n => key_ld_n, ck => key_clk, d => key_ret, q => key_q, viol => hc_viol);
+              key_ret => key_ret_f, dbg => dbg);
+  key_ret_f <= key_ret(6 downto 0) & key_ret(7) when FAULT = 3 else key_ret;
 
   run : process
     type char_file is file of character;
@@ -630,9 +623,7 @@ begin
     emit("S int2_edges " & integer'image(n_int2) & " words " & integer'image(n_words) & " lcd_bytes " & integer'image(n_e) &
          " samples " & integer'image(n_q));
     emit("S clocks " & integer'image(clocks) & " skipped_crystal_cycles " & integer'image(skipped) & " end " & integer'image(xc));
-    emit("S hc165_violations " & integer'image(hc_viol));
     emit("S waited_accesses " & integer'image(n_waited) & " wait_states " & integer'image(n_wstates));
-    errs := errs + hc_viol;
     emit("S errors " & integer'image(errs));
     file_close(fo);
     report "done: " & integer'image(errs) & " errors" severity note;

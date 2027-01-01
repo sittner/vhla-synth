@@ -6,8 +6,8 @@
 --   F800-F804  the reverb word: F800 step (clears the status bits), F801-F804 the two words; the F804 write takes the
 --              word (odd parity over the five bytes) or refuses it (even), and arms the answer
 --   F840-F87E  the LCD buffer (the address is the send's end); F87F starts a send
---   F93F       the scan latch (S0-S4 = bits 0-4) / the return lines R0-R7 as the last read through the carrier's
---              74HC165 took them (d550_keys: one read per write of F93F, T_SETTLE behind it)
+--   F93F       the scan latch (S0-S4 = bits 0-4) / the return lines R0-R7 as they are at the read (0 = a key
+--              down; synchronised in the top level's pads)
 --   F9BF, F97F one pending report: the reverb's status first, else 04H (an LCD send ended), else 00H; the read clears
 --              the report the CPU took: d550_bus holds the byte from the S that starts the read's last state and marks
 --              that load (cpu_smp); the reports pending then are noted (seen_r, seen_l), and the read strobe (behind
@@ -32,9 +32,6 @@ entity d550_ga is
     T_E_ON     : natural := 1;      -- E rises this long behind a byte's RS / D (tAS >= 40 ns), [O]
     T_E_OFF    : natural := 7;      -- and falls here: high for 0.5 us (PWEH >= 230 ns), [O]
     T_REL      : natural := 32;     -- INT2 high behind every read of F9BF / F97F (docs/system.md 7.7 and 9.5)
-    T_SETTLE   : natural := 394;    -- the key read: clocks from the F93F write to the 74HC165's load (4.008 us)
-    KEY_DIV    : natural := 12;     -- and clocks per shift clock (8.192 MHz)
-    KEY_SMP    : natural := 1;      -- the slot of its first sample (0: the planted fault of gate 3)
     FAULT      : natural := 0
   );
   port (
@@ -61,9 +58,7 @@ entity d550_ga is
     lcd_rs     : out std_logic;
     lcd_e      : out std_logic;
     key_scan   : out std_logic_vector(4 downto 0);
-    key_ld_n   : out std_logic;                        -- the carrier's 74HC165: SH/LD
-    key_clk    : out std_logic;                        -- CLK
-    key_q      : in  std_logic;                        -- QH
+    key_ret    : in  std_logic_vector(7 downto 0);    -- the return lines R0-R7, synchronous to clk (the pads)
     dbg        : out d550_ga_dbg_t
   );
 end entity;
@@ -111,14 +106,7 @@ architecture rtl of d550_ga is
 
   signal w_800, w_80x, w_804, w_buf, w_87f, w_93f, r_rep : std_logic;
   signal odd      : std_logic;
-  signal key_ret  : std_logic_vector(7 downto 0);
-  signal key_busy : std_logic;
 begin
-  -- the key returns: one read through the 74HC165 per write of F93F
-  keys0 : entity work.d550_keys
-    generic map (T_SETTLE => T_SETTLE, DIV => KEY_DIV, SMP_SLOT => KEY_SMP)
-    port map (clk => clk, rst => rst, wr => w_93f, key_ld_n => key_ld_n, key_clk => key_clk, key_q => key_q,
-              ret => key_ret, busy => key_busy);
 
   -- the strobes' targets (the offset in F800-F9FF)
   w_800 <= cpu_wr when cpu_a = 16#000# else '0';
@@ -293,7 +281,7 @@ begin
               key_ret       when cpu_a = 16#13F# else
               x"FF";
 
-  dbg.idle     <= not (ans_arm or ans_run or hold_v or lcd_busy or cp_run or key_busy) when rel_cnt = 0 else '0';
+  dbg.idle     <= not (ans_arm or ans_run or hold_v or lcd_busy or cp_run) when rel_cnt = 0 else '0';
   dbg.ans_arm  <= ans_arm;
   dbg.ans_run  <= ans_run;
   dbg.hold_v   <= hold_v;

@@ -14,7 +14,7 @@
 -- with 01 and answers any other command 05 (unknown); settings 02H, card register 00H. Generic SB: 0 the stand-in idle (never loaded), 1 one boot, 2 one
 -- boot, then 2 ms behind done the reboot pulse and a second boot; SBLOAD false: no images (the channel only), PHOLD
 -- the time each shown PROGRESS is held (then "LP" with LCD line 2). The key matrix (KEYS: 0 none, 1 CARD + COPY, 2
--- CARD + COPY + EDIT) behind the carrier's 74HC165 (hdl/d550/tb/hc165).
+-- CARD + COPY + EDIT) on the return lines.
 --
 -- The host is tools/stage1test.py, the same program that tests the board, coupled through stdin / stdout (one line
 -- each way per action; the simulation stands still while it waits for a line):
@@ -102,9 +102,7 @@ architecture sim of tb_stage1 is
   signal f_wd, f_rd : std_logic_vector(31 downto 0) := (others => '0');
   signal n_cmds : natural := 0;
   signal key_scan : std_logic_vector(4 downto 0);
-  signal key_ld_n, key_clk, key_q : std_logic;
   signal key_ret : std_logic_vector(7 downto 0);
-  signal key_viol : natural;
   -- the boot's results
   signal b_done_t, b_first_t : time := 0 ns;
   signal b_fetch_bad, b_wrong, b_else, b_d14, b_dones, b_checked_n : natural := 0;
@@ -164,7 +162,7 @@ begin
               lcd_d => lcd_d, lcd_rs => lcd_rs, lcd_e => lcd_e, hr_cs_n => hr_cs_n, hr_rst_n => hr_rst_n,
               hr_ck_en => hr_ck_en, hr_dq_oe => hr_dq_oe, hr_rwds_oe => hr_rwds_oe, hr_rwds_a => hr_rwds_a,
               hr_rwds_b => hr_rwds_b, hr_dq_a => hr_dq_a, hr_dq_b => hr_dq_b, s_rwds => s_rwds, s_dq => s_dq,
-              ok => ok, dbg => dbg, key_scan => key_scan, key_ld_n => key_ld_n, key_clk => key_clk, key_q => key_q,
+              ok => ok, dbg => dbg, key_scan => key_scan, key_ret => key_ret,
               fc_mrom_we => fc_mrom_we, fc_mrom_wa => fc_mrom_wa, fc_mrom_wd => fc_mrom_wd, fc_mrom_ra => fc_mrom_ra,
               fc_mrom_rq => fc_mrom_rq, fc_mrom_h => fc_mrom_h, fc_ep_a => fc_ep_a, fc_ep_we => fc_ep_we,
               fc_ep_d => fc_ep_d, fc_ep_q => fc_ep_q, fc_nv_req => fc_nv_req, fc_nv_we => fc_nv_we,
@@ -181,8 +179,6 @@ begin
   key_ret(0) <= '0' when KEYS >= 2 and key_scan(1) = '0' else '1';
   key_ret(2) <= '1';
   key_ret(7 downto 4) <= "1111";
-  kr : entity work.hc165 port map (clk => clk, ld_n => key_ld_n, ck => key_clk, d => key_ret, q => key_q,
-                                   viol => key_viol);
   pins : entity work.hyperram_pins
     port map (clk => clk, hr_cs_n => hr_cs_n, hr_rst_n => hr_rst_n, hr_ck_en => hr_ck_en, hr_dq_oe => hr_dq_oe,
               hr_dq_a => hr_dq_a, hr_dq_b => hr_dq_b, hr_rwds_oe => hr_rwds_oe, hr_rwds_a => hr_rwds_a,
@@ -228,7 +224,7 @@ begin
                " fetch_bad " & integer'image(b_fetch_bad) & " checked " & boolean'image(b_checked) & " bytes " &
                integer'image(b_checked_n) & " wrong " & integer'image(b_wrong) & " else " & integer'image(b_else) &
                " d14 " & integer'image(b_d14) & " settings " & to_hstring(dbg.b_settings) & " card " &
-               to_hstring(dbg.b_card) & " keyviol " & integer'image(key_viol) & " pc " & to_hstring(dbg.pc));
+               to_hstring(dbg.b_card) & " pc " & to_hstring(dbg.pc));
       writeline(output, o);
     end procedure;
   begin

@@ -13,7 +13,7 @@ reverb → chorus → `audio_out` → I2S on J2) with **the D-550's own firmware
 EPROM v1.02 image, the mask ROM, both PCM ROMs and the slot store (the tone RAM and the 64 cards: records,
 `hdl/boot/README.md` 3); the **flash CPU** (`hdl/flash_cpu`, `docs/system.md` 7.4.2; in `vhla_synth_core` as `u_fcpu`)
 loads them through the `fc_*` signals while the boot ROM shows its progress, then the boot ROM starts
-the firmware; the instrument plays from MIDI IN (J2-1). The key matrix (the scan lines and the 74HC165's three lines),
+the firmware; the instrument plays from MIDI IN (J2-1). The key matrix (five scan lines, eight return lines),
 the three LEDs, the power-fail input and the volume pot's input are on pins (`docs/system.md` 7.4.3, 3.2, 7.4.2, 9.3
 row 16; the carrier does not exist: no carrier reads "no key", the power good and full volume). A debug port (test
 only, `make bitfile DEBUG=1`; a release has none) streams the design's own writes to the sound chips, the tone RAM, the LCD and P0, the MIDI bytes and the chain's
@@ -35,7 +35,7 @@ one note-on by hand, which decided what "equal to the emulator" means here (6.4)
 |---|---|---|
 | the CPU's A/D converter | built (`vhdl78312/hdl/upd78312/README.md` 17); `vhla_synth_core` ties AN1 = AN2 = 99H, AN0 = AN3 = 00H, every busy '0' (`D550_AN0` - `D550_AN3`, `D550_BUSY`; `docs/system.md` 3.4) | the battery check reads ADCR (283.6 ms, every patch change): 99H ≥ 84H, no message; the emulator runs `s5ref.py` compares against take the same values (`--an 1=0x99 --an 2=0x99`) |
 | PWM, macro service, the watchdog | PWM and macro service not built; the watchdog built | never used: the firmware writes no PWM, CPTM, WDM or MS register and no interrupt control value with the MS bit |
-| the key matrix F93F | `d550_keys` on pins (5); QH pulled up | reads FFH without a '165: no key, as the emulator without `--keys`; with a 74HC165 wired on the pins of 5 the keys worked by hand (no gate presses a key) |
+| the key matrix F93F | `d550_ga` on pins (5), the return lines pulled up and synchronised | reads FFH without a panel: no key, as the emulator without `--keys` (no gate presses a key) |
 | the card C3:BFFF | `d550_card` with card 0 of the slot store mounted at every power-on (`mkflash.py` writes it as the empty writable card: all FFH, flags 01H); C3:BFFF reads FFH | "Illegal Card" if a card function is used (an unformatted card); the emulator `s5ref.py` compares against runs with the same card (`--card`, 32 KiB of FFH, writable) |
 | the tone RAM | the HyperRAM at 100000H, loaded by the flash CPU from its record in the slot store; saved back by the flash CPU (`docs/system.md` 7.4.2) | the factory bank, the settings valid: the power-on shows the banner, then patch I-11 |
 | INTE2, NMI, P1, P3 | INTE2 and NMI high, P1 / P3.6 read 1, P3.0-3 read 0, /CTS 0 | as the board |
@@ -112,7 +112,7 @@ byte is in the bitstream (8.3); the images and the tone RAM are flash data only.
 
 ## 5. Pins
 
-Stage 4's (the LCD on J1-1 … J1-12, MIDI on J2-1 / J2-2, the audio on J2-3 / -4 / -6 / -7) and fourteen new ones, read
+MIDI on J2-1 / J2-2, the audio on J2-3 / -4 / -6 / -7, and these, read
 from the module's schematic (`SCH-TE0890-01-25-1C.PDF`, Trenz Electronic's download for the module, outside the repository):
 page 2 ("A-Headers": header pin → port), page 3 (banks 34 and 14: port → ball and function, rendered at 400 dpi, the
 ball and net label on one row above each pin's line, the functions paired by order), confirmed against Vivado's
@@ -126,9 +126,18 @@ build 513e6f1b, the run of 2026-12-11):
 | `key_s(2)` S2 | PORT_D0 | J1-16 | K3 | IO_L16N_T2_34 | 34 |
 | `key_s(3)` S3 | PORT_D1 | J1-17 | L2 | IO_L22N_T3_34 | 34 |
 | `key_s(4)` S4 | PORT_D2 | J1-18 | M2 | IO_L19N_T3_VREF_34 | 34 |
-| `key_ld_n` the '165's SH/LD | PORT_D3 | J1-19 | M4 | IO_L23N_T3_34 | 34 |
-| `key_clk` the '165's CLK | PORT_E0 | J2-16 | J12 | IO_L17N_T2_D29_14 | 14 |
-| `key_q` the '165's QH (in, PULLUP) | PORT_E1 | J2-17 | M14 | IO_L21N_T3_DQS_D22_14 | 14 |
+| `key_r(0)` R0 (in, PULLUP) | PORT_A2 | J1-3 | D4 | IO_L7N_T1_34 | 34 |
+| `key_r(1)` R1 (in, PULLUP) | PORT_A3 | J1-4 | A3 | IO_L2N_T0_34 | 34 |
+| `key_r(2)` R2 (in, PULLUP) | PORT_B0 | J1-6 | B2 | IO_L5P_T0_34 | 34 |
+| `key_r(3)` R3 (in, PULLUP) | PORT_B1 | J1-7 | C1 | IO_L11N_T1_SRCC_34 | 34 |
+| `key_r(4)` R4 (in, PULLUP) | PORT_B2 | J1-8 | D2 | IO_L10N_T1_34 | 34 |
+| `key_r(5)` R5 (in, PULLUP) | PORT_B3 | J1-9 | F1 | IO_L9N_T1_DQS_34 | 34 |
+| `key_r(6)` R6 (in, PULLUP) | PORT_C0 | J1-11 | F3 | IO_L8P_T1_34 | 34 |
+| `key_r(7)` R7 (in, PULLUP) | PORT_C1 | J1-12 | F4 | IO_L12N_T1_MRCC_34 | 34 |
+| `lcd_rs` the LCD's RS | PORT_A0 | J1-1 | A2 | (`hdl/boardtest/README.md`) | 34 |
+| `lcd_e` the LCD's E, the 74HCT595's RCLK | PORT_A1 | J1-2 | C4 | (`hdl/boardtest/README.md`) | 34 |
+| `lcd_sck` the 74HCT595's SRCLK | PORT_E0 | J2-16 | J12 | IO_L17N_T2_D29_14 | 14 |
+| `lcd_ser` the 74HCT595's SER | PORT_E1 | J2-17 | M14 | IO_L21N_T3_DQS_D22_14 | 14 |
 | `led_chase` (P0.0) | PORT_G2 | J2-8 | F11 | IO_L12N_T1_MRCC_14 | 14 (an ordinary output; the pair's P pin G11 carries nothing of the design) |
 | `led_mono` (P0.1) | PORT_F1 | J2-12 | J13 | IO_L18P_T2_D28_14 | 14 |
 | `led_midi` (P0.2) | PORT_F2 | J2-13 | L12 | IO_L16P_T2_CSI_B_14 | 14 |
@@ -136,10 +145,10 @@ build 513e6f1b, the run of 2026-12-11):
 | `pfail_n` the power-fail input (in, PULLUP) | PORT_E2 | J2-18 | K12 | IO_L19N_T3_D25_VREF_14 | 14 |
 | `vol_pot` the volume pot's duty cycle (in, PULLUP) | PORT_G3 | J2-9 | H12 | IO_L13N_T2_MRCC_14 | 14 |
 
-The scan lines next to the LCD on J1 (the panel cable's side), the '165's clock and data and the LEDs on J2, the debug
+The key matrix with the LCD's RS and E on J1, the LCD's shift register and the LEDs on J2, the debug
 port on J9. Left free on the 2.54 mm outline: J2-11 PORT_F0 (H13, IO_L14P_T2_SRCC_14: the clock-capable P pin kept for
 the audio oscillator, `docs/system.md` 6.0.4 (a)), J2-14 PORT_F3 (L14: DOUT_CSO_B, not for an input that something
-might drive during configuration), J2-19 PORT_E3 (M12). **J2-18** carries the
+might drive during configuration), J2-19 PORT_E3 (M12), J1-19 PORT_D3 (M4). **J2-18** carries the
 flash CPU's power-fail input (`docs/system.md` 7.4.2 "The power-fail input"): LVCMOS33 with the pin's internal
 pull-up, open = supply good; the carrier's supervisor pulls it low; synchronised and filtered (1 ms, starting "low"
 after the configuration) inside `flash_cpu`. **J2-9** carries the carrier's volume pot (the MCP6561's duty cycle
@@ -151,11 +160,10 @@ J9-4 FTDI_1 (A12, IO_L4P_T0_D04_14), J9-5 FTDI_2 (A5, IO_L4N_T0_34), J9-6 FTDI_3
 through 330 Ω (R13-R16) to its ball. Bank 34's VCCO is on the 3.3 V net (page 3), so `dbg_tx` on A5 is LVCMOS33, 8 mA,
 slow like the other outputs; the 330 Ω with a cable and an adapter input (about 100 pF) make RC = 33 ns against a bit of
 1.09 µs (918.7 kbit/s): no concern. The outputs LVCMOS33, 8 mA, slow slew;
-QH with the FPGA's pull-up, so that an absent carrier reads FFH (no key); a high LED pin lights (the carrier's
-transistor or a resistor and LED to ground: 3 mA at 1 kΩ). **The pin assignment of the key matrix is a proposal for the
-carrier** (`docs/system.md` 6.0.4 (c) lists it as such); the carrier's schematic (`hw/carrier/pins.md`) takes it as it is.
-A 74HC165 at 3.3 V was wired on these pins and the keys seemed to work when pressed by hand: the pins and the shift clock of 8.192 MHz work with that part at room temperature; no gate judges
-a key press.
+the return lines with the FPGA's pull-ups, so that an absent carrier reads FFH (no key); a high LED pin lights (the carrier's
+transistor or a resistor and LED to ground: 3 mA at 1 kΩ). The carrier's
+schematic (`hw/carrier/pins.md`) has the same pins; `docs/system.md` 6.0.4 (c) lists them.
+No gate judges a key press.
 
 **Wiring for the board gate** (besides the DAC board's, `PARTS.md` 7): a second 3.3 V USB-serial adapter, its RXD on J9-5, its GND on J9-1;
 it is opened at 921 600 baud (`DBG_PORT`). J9-3 is the board's +5 V pin, so the adapter on J9 can feed the board through
@@ -168,6 +176,42 @@ bench Pi the capture is whole. The two adapters are alike and their ttyUSB numbe
 on the Pi; a 10 kOhm resistor in the MIDI adapter's TX line into J2-1 (without it the line held the 3.3 V rail at 1.2 V
 with the 5 V off); the 3.3 V falls below the Pi's threshold 0.42 ms after the switch's write and rises 0.23 ms after
 switch-on. Optional: three LEDs with resistors on J2-8 / -12 / -13 to ground.
+
+### 5.1 The LCD through the 74HCT595 (`rtl/vhla_synth_lcd.vhd`)
+
+The gate array's LCD port (`d550_ga`: RS, D0-D7 and E, one byte per 62.5 µs) stays as it is; the debug port and the
+joined benches read it there. `vhla_synth_lcd` between it and the pins (the full design's and stage 1's top level)
+sends the byte through one 74HCT595 at the LCD. **The 595's RCLK is the LCD's own E line**, so four signals run to the
+LCD: SER, SRCLK, RS, E.
+
+E's rise at the input starts 12 slots of 64 clocks (0.65 µs):
+
+| Slot | Time behind the start | What |
+|---|---|---|
+| 0 – 7 | 0 – 5.2 µs | D7 … D0 on SER, SRCLK high in each slot's second half: 0.33 µs set-up and hold; the first bit ends at QH = D7 |
+| 8 | 5.2 µs | nothing moves |
+| 9, 10 | 5.9 – 7.2 µs | E high (1.30 µs): its rise puts the byte on D0-D7, its fall makes the LCD take it |
+| 11 | – 7.8 µs | nothing moves (the hold behind E's fall) |
+
+What the parts need (TI's SN74HCT595 data sheet SCLS880A 6.6 / 6.7, 4.5 V, −40 … 125 °C; the HD44780U's write cycle at
+4.5 – 5.5 V):
+
+| Figure | Needed | Given |
+|---|---|---|
+| SER before SRCLK↑ / behind it | 25 / 0 ns | 326 / 326 ns |
+| SRCLK high, low | 20 ns | 326 ns |
+| SRCLK↑ before RCLK↑ | 20 ns | 977 ns |
+| D0-D7 before E's fall (tDSW), with the 595's 50 + 15 ns behind E's rise | 80 ns | 1.24 µs |
+| E high (PWEH) | 230 ns | 1.30 µs |
+| RS before E's rise (tAS), behind its fall (tAH) | 40 / 10 ns | > 5 µs / > 50 µs |
+
+The LCD sees E 5.9 µs later than on the gate array's port; the report of a send's end does not move, and a byte still has
+more than 50 µs in front of the next one (the controller needs 37 – 40 µs). The 595 powers up with an unknown byte: harmless, E is low until the first
+one is shifted. The entity has no reset, so a restart of the design leaves no short pulse on E.
+
+`make check-hdl-synth-lcd` (`tb/tb_lcd.vhd`; seconds): all 256 bytes with RS 0 and 1 through a model of the 595 into a
+model of the LCD's write cycle, the figures above as assertions, most bytes 10 µs apart instead of 62.5. Its plants
+(`check-hdl-synth-lcd-plants`): SER and SRCLK exchanged, E inverted, the bits reversed.
 
 ## 6. The debug port and the judge
 
@@ -330,7 +374,7 @@ the bound, the time base on START's arrival.
 ### 6.5 What the judge cannot show
 
 The pads and the wiring of the LCD, the LEDs, the keys and the DAC; key presses (the session presses none; the panel
-and the test mode are not exercised; a 74HC165 on the pins of 5 lets a person press them); the time-sampled LA32 registers and every time; whatever lies behind a
+and the test mode are not exercised; keys on the pins of 5 let a person press them); the time-sampled LA32 registers and every time; whatever lies behind a
 damage of the debug link (6.2: not judged); a card's contents (the empty card only); the bulk transfers and MIDI
 received during a long main-loop hold (not in the session); the L.A. chip test (EPROM 0000-1FFF from the HyperRAM:
 needs WRITE held at power-on); which firmware image the flash holds beyond HELLO's answer (the stock image and SI1 are
@@ -421,14 +465,12 @@ stays `hdl/hyperram`'s bench.
 ### 8.1 Constraints
 
 `hdl/hyperram/board/board.xdc` (by reference), `base.xdc` (the LCD's and the flash's pins), `audio.xdc`, the core's generated
-multicycle set (`tools/mcp.py`), and `vhla_synth.xdc`: the pins (5), a false path to the outputs and from QH, `pfail_n` and
+multicycle set (`tools/mcp.py`), and `vhla_synth.xdc`: the pins (5), a false path to the outputs and from the key returns, `pfail_n` and
 `vol_pot`, with the reason written there: the scan lines, LEDs and debug port are levels for milliseconds or 1.09 µs
 bits; `pfail_n` is synchronised and filtered 1 ms inside `flash_cpu`; `vol_pot` passes `vol_pot`'s two-register
 synchroniser against windows of 2 million clocks. The configuration flash's three legs (6 / 10 / 8 ns, the budget is in
 `base.xdc`, with the flash CPU's register names; `build.tcl` refuses a build in which the three registers are not
-found). QH is sampled 12 clocks behind the CLK edge that changed it (`hdl/d550/README.md` 1.4's window) and is not
-synchronised (it changes only behind the FPGA's own CLK edges; a two-flop synchroniser would take 20 ns of that
-margin).
+found). The key returns are asynchronous and pass the two flip-flops per line of `vhla_synth_pads`.
 
 ### 8.2 Results
 
@@ -579,7 +621,7 @@ The board's evidence is in section 10.
 | Obligation | State | Evidence |
 |---|---|---|
 | the firmware as the program, loaded from the flash (7.4.1) | done | 4.2; the joined bench (7.6); the board boots from the flash to the firmware's banner, about 1.74 s with the flash CPU (measured 2026-12-11) |
-| the key matrix and the LEDs (7.4.3, 3.2) | built as far as the module goes: the FPGA side on proposed pins, QH pulled up; a 74HC165 on those pins worked by hand | 5; the carrier decides the pins |
+| the key matrix and the LEDs (7.4.3, 3.2) | built: the matrix and the LEDs on the carrier's pins, the return lines pulled up and synchronised; not yet run with a panel on these pins | 5 |
 | the board-level comparison against the emulator (8.2) | done as 6.4 says (the exact parts judged, the rest printed); the audio exact against the reference (6.3) | the board gate on 94a0a348: 18 / 18, four CRC32s equal over 540 blocks = 552 960 frames from frame 0 (160 264 LA32 writes, 788 reverb words, 732 chorus writes fed in), the registers equal at three quiet points, MIDI OUT 74 bytes; the debug link undamaged (347 619 records); on c1b89c52: 19 / 19, 549 blocks through the volume stage at full volume; on 55323aad, 4cf171f8 and 20405faf, with the patched firmware SI1 in the flash: 20 / 20 |
 | the firmware's run without a stop | the test song played six times through on 94a0a348 and listened to; before the /INT fix it stopped at 52 s and 56 s | 9.1a, 7.4 |
 | `hdl/d550` gate 1 at the real phase lengths (8.2 (b), handed on) | the firmware's own accesses on the joined design: the firmware bench's 330 ms and every board session | 7.2, 9 |
@@ -604,22 +646,19 @@ says "Folded", with the reason where it is not.
    session covers the power-on, a patch request, notes on a synth and a PCM tone, a program change; the panel, the test
    mode, the card, the bulk load and the chip test are not in it (6.5). **Folded** (8.2: the runs not covered listed as
    open).
-4. **7.2** `pads`: "two-flip-flop synchronisers on R0-R7": the returns come through the 74HC165 (7.4.3); its QH is not
-   synchronised (8.1). **Folded** (7.2).
+4. (Ended: 7.2's "two-flip-flop synchronisers on R0-R7" are built, in `vhla_synth_pads`.)
 5. **7.2** `dbg_if` "UART on J9", **7.4.3** "the J9 UART": J9 is drawn as a crossed-out placeholder in the module's
    schematic (FTDI_0-3 on A13, A12, A5, B5); it is mounted on the module this design was built on (section 5), and the full design's
    transmit-only debug stream (test only, 6) is on J9-5 since then (J2-19 before); no `dbg_if` is built. **Folded** (6.0.3,
    6.0.4 (c), 7.2, 7.4.3, 8.3).
 6. **6.0.4 (a)** "a clock-capable P pin (6.1: G2, G3, B1, C1, C2 on the 2.54 mm outline)" names balls; the pin table's
    "PORT_G2 stays free" and `hdl/vhla_synth/PARTS.md` 7 name the port PORT_G2 (ball F11, IO_L12N_T1_MRCC_14: an N pin, not a
-   single-ended clock input), and ball C1 carries the LCD's DB3 (PORT_B1). Vivado's package data
+   single-ended clock input), and ball C1 carries the key return R3 (PORT_B1). Vivado's package data
    (the build's pin report `io.rpt`) names ball F11 IO_L12N_T1_MRCC_14 and H12 (PORT_G3) IO_L13N_T2_MRCC_14. **Folded**
    (6.0.4 (a)): the oscillator goes on J2-11 (H13, IO_L14P_T2_SRCC_14), LED CHASE on J2-8 (F11) in `vhla_synth.xdc` (5).
 7. **6.0.4 (c)** the keys, LEDs and the debug port: assigned here as a proposal (5). **Folded** (6.0.4 (c)'s pin table).
 8. **6.0.2** counts no block RAM for a test block: the debug port's FIFO takes 2 RAMB18. **Folded** (6.0.2's test row).
-9. **7.4.3** "use ÷ 16 (the divider is a generic) or a 74LV165A": `d550_wrap` does not pass `KEY_DIV` to `d550_ga`; the
-   8.192 MHz shift clock stays (3 ns margin at 85 °C with an HC part); for the carrier board's design (the change touches
-   `hdl/d550`). **Folded** (7.4.3: as built, the change listed for the carrier board).
+9. (Ended with the 74HC165: its shift clock.)
 10. **`docs/firmware.md`, "Emulator"**: "P2.2 is not a pin of the model: the port bit reads 0 always" and "Not modelled:
     … P2.2 as the level of the gate array's INT2": the emulator models P2.2 as INT2 (`model/emu/d550.cpp` `sfr_read`:
     bit 2 = `int2_low()`). Not folded here: `docs/firmware.md` is outside this block (passed on with
@@ -645,9 +684,7 @@ says "Folded", with the reason where it is not.
 2. (Ended: the battery RAM's saves are the flash CPU's; on the board in the
    power-cut campaign of 2026-12-13.)
 3. (Ended: the A/D converter is built and fed the D-550's values, `vhdl78312/hdl/upd78312/README.md` 17.)
-4. **The key matrix and the LEDs end at pins the carrier does not have yet** (5: a proposal; a 74HC165 on a
-   breadboard worked on them by hand); QH has the FPGA's pull-up (the carrier's own pull-ups decide later); the shift
-   clock stays 8.192 MHz (11 item 9).
+4. (Ended: the key matrix and the LEDs are on the carrier's pins, 5.)
 5. **The tone RAM image is the emulator's product** (the factory bank loaded one way in the emulator), not a dump of an
    instrument's RAM; the firmware bench uses all FFH (the emulator's default) instead.
 6. **The firmware bench** replaces the boot ROM (`tb/s5simboot.asm`) and starts with the memories loaded (the core's

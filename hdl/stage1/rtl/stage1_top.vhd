@@ -33,8 +33,9 @@ entity stage1_top is
     uart_rxd : in    std_logic;                        -- MIDI IN (the CPU's RxD)
     uart_txd : out   std_logic;                        -- MIDI OUT (the CPU's TxD)
     lcd_rs   : out   std_logic;
-    lcd_e    : out   std_logic;
-    lcd_db   : out   std_logic_vector(7 downto 0);
+    lcd_e    : out   std_logic;                        -- E and the 74HCT595's RCLK
+    lcd_ser  : out   std_logic;                        -- J2-17: the 595's SER
+    lcd_sck  : out   std_logic;                        -- J2-16: its SRCLK
     led1     : out   std_logic;                        -- D14 red: heartbeat
     led2     : out   std_logic;                        -- C14 green: ok
     spi_cs_n : out   std_logic;                        -- the configuration flash: S# (C11)
@@ -53,6 +54,8 @@ architecture rtl of stage1_top is
   signal clk, clk270, clk3x : std_logic;
   signal rst, rst_cfg, done, boot, xtal_ce, step_ce, rxd, ok, sck : std_logic;
   signal bleds : std_logic_vector(1 downto 0);
+  signal q_lcd_rs, q_lcd_e : std_logic;                -- the gate array's LCD port, in front of the serialiser
+  signal q_lcd_d : std_logic_vector(7 downto 0);
   signal q_cs_n, q_rst_n, q_ck_en, q_dq_oe, q_rwds_oe, q_rwds_a, q_rwds_b : std_logic;
   signal q_dq_a, q_dq_b : std_logic_vector(7 downto 0);
   signal s_rwds : std_logic_vector(5 downto 0);
@@ -89,14 +92,18 @@ begin
     port map (clk => clk, locked => m2_lock, restart => done, rst => rst, rst_cfg => rst_cfg, xtal_ce => xtal_ce,
               step_ce => step_ce);
 
-  u_pads : entity work.vhla_synth_pads port map (clk => clk, rxd_pin => uart_rxd, rxd => rxd);
+  u_pads : entity work.vhla_synth_pads port map (clk => clk, rxd_pin => uart_rxd, rxd => rxd, key_ret => open);
+
+  u_lcd : entity work.vhla_synth_lcd
+    port map (clk => clk, d => q_lcd_d, rs => q_lcd_rs, e => q_lcd_e, lcd_rs => lcd_rs, lcd_e => lcd_e,
+              lcd_ser => lcd_ser, lcd_sck => lcd_sck);
 
   u_core : entity work.stage1_core
     generic map (MROM_INIT => MROM_INIT, EP_INIT => EP_INIT, FAULT => FAULT)
     port map (clk => clk, rst => rst, rst_cfg => rst_cfg, xtal_ce => xtal_ce, step_ce => step_ce, done => done,
               boot => boot, boot_leds => bleds, spi_sck => sck, spi_cs_n => spi_cs_n, spi_mosi => spi_mosi,
               spi_miso => spi_miso, rxd => rxd, txd => uart_txd,
-              lcd_d => lcd_db, lcd_rs => lcd_rs, lcd_e => lcd_e, hr_cs_n => q_cs_n, hr_rst_n => q_rst_n,
+              lcd_d => q_lcd_d, lcd_rs => q_lcd_rs, lcd_e => q_lcd_e, hr_cs_n => q_cs_n, hr_rst_n => q_rst_n,
               hr_ck_en => q_ck_en, hr_dq_oe => q_dq_oe, hr_rwds_oe => q_rwds_oe, hr_rwds_a => q_rwds_a,
               hr_rwds_b => q_rwds_b, hr_dq_a => q_dq_a, hr_dq_b => q_dq_b, s_rwds => s_rwds, s_dq => s_dq, ok => ok,
               dbg => dbg);

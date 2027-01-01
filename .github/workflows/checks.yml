@@ -65,6 +65,7 @@ jobs:
       - run: make check-s5cut
       # the short simulations
       - run: make check-hdl-ga-keys
+      - run: make check-hdl-synth-lcd
       - run: make check-hdl-ga-hyper
       - run: make check-hdl-ga-int2
       - run: make check-hdl-vol

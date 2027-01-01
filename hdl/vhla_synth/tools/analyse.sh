@@ -37,7 +37,7 @@ ghdl -a --std=08 -frelaxed --workdir=. -Pneorv32 \
   $U/upd78312_dp.vhd $U/upd78312_seq.vhd $U/upd78312_biu.vhd $U/upd78312_ic.vhd $U/upd78312_sys.vhd \
   $U/upd78312_core.vhd $U/upd78312_periph_pkg.vhd $U/upd78312_serial.vhd $U/upd78312_ports.vhd $U/upd78312_mcu.vhd \
   $U/upd78312_extint.vhd $U/upd78312_tbase.vhd $U/upd78312_timer.vhd $U/upd78312_count.vhd $U/upd78312_adc.vhd $U/upd78312_chip.vhd \
-  $D/d550_pkg.vhd $D/d550_bus.vhd $D/d550_card.vhd $D/d550_keys.vhd $D/d550_ga.vhd $D/d550_wrap.vhd \
+  $D/d550_pkg.vhd $D/d550_bus.vhd $D/d550_card.vhd $D/d550_ga.vhd $D/d550_wrap.vhd \
   $H/hyperram_pkg.vhd $H/hyperram_ctl.vhd $H/hyperram_rx.vhd $H/hyperram_pcm.vhd $H/hyperram_arb.vhd $H/hyperram.vhd \
   $R/hdl/la32/rtl/la32_gen_pkg.vhd $R/hdl/la32/rtl/la32_pkg.vhd $R/hdl/la32/rtl/la32.vhd $R/hdl/la32/rtl/la32_wrap.vhd \
   $R/hdl/mb87126/rtl/mb87126_rom_pkg.vhd $R/hdl/mb87126/rtl/mb87126_pkg.vhd $R/hdl/mb87126/rtl/mb87126.vhd \
@@ -45,7 +45,7 @@ ghdl -a --std=08 -frelaxed --workdir=. -Pneorv32 \
   $R/hdl/mb87137/rtl/mb87137_rom_pkg.vhd $R/hdl/mb87137/rtl/mb87137_pkg.vhd $R/hdl/mb87137/rtl/mb87137.vhd \
   $R/hdl/mb87137/rtl/mb87137_lines.vhd \
   boot_rom_pkg.vhd $R/hdl/boot/rtl/boot_spi.vhd $R/hdl/boot/rtl/boot.vhd $FCPU \
-  eprom_init_pkg.vhd $F/vhla_synth_pkg.vhd $F/vhla_synth_mem.vhd $F/vhla_synth_pads.vhd \
+  eprom_init_pkg.vhd $F/vhla_synth_pkg.vhd $F/vhla_synth_mem.vhd $F/vhla_synth_pads.vhd $F/vhla_synth_lcd.vhd \
   $R/build/hdl/audio_out/audio_out_coef_pkg.vhd $R/hdl/audio_out/rtl/audio_out.vhd \
   $R/hdl/vol_pot/rtl/vol_pot_table_pkg.vhd $R/hdl/vol_pot/rtl/vol_pot.vhd \
   $F/vhla_synth_clkgen.vhd $F/vhla_synth_snd.vhd $F/vhla_synth_audio.vhd $F/vhla_synth_dbg.vhd $F/vhla_synth_core.vhd > ana.out 2>&1 || rc=$?

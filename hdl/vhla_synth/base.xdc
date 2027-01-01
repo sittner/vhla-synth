@@ -3,25 +3,19 @@
 # The LCD's and the configuration flash's pins on the TE0890, for vhla_synth_top and stage1_top. Read after hdl/hyperram/board/board.xdc, which is
 # taken over unchanged (the oscillator, the UART = MIDI pins E11 / C10, the LEDs D14 / C14, the HyperRAM's balls, its
 # I/O timing and the clock groups; unused pins without pull): both top levels keep that design's port and instance names.
-# Here: the LCD pins as the board test's constraints had them (hdl/boardtest/README.md 2;
-# seen working on the board 2026-12-03; docs/system.md 6.0.4 (c)).
+# Here: the LCD's pins (docs/system.md 6.0.4 (c); hw/carrier/pins.md).
 
-# LCD (HD44780, 8 bit, write only; R/W at ground on the module), J1 in the LCD connector's order
-set_property PACKAGE_PIN A2 [get_ports lcd_rs]
-set_property PACKAGE_PIN C4 [get_ports lcd_e]
-set_property PACKAGE_PIN D4 [get_ports {lcd_db[0]}]
-set_property PACKAGE_PIN A3 [get_ports {lcd_db[1]}]
-set_property PACKAGE_PIN B2 [get_ports {lcd_db[2]}]
-set_property PACKAGE_PIN C1 [get_ports {lcd_db[3]}]
-set_property PACKAGE_PIN D2 [get_ports {lcd_db[4]}]
-set_property PACKAGE_PIN F1 [get_ports {lcd_db[5]}]
-set_property PACKAGE_PIN F3 [get_ports {lcd_db[6]}]
-set_property PACKAGE_PIN F4 [get_ports {lcd_db[7]}]
-set_property IOSTANDARD LVCMOS33 [get_ports {lcd_rs lcd_e lcd_db[*]}]
-set_property DRIVE 8 [get_ports {lcd_rs lcd_e lcd_db[*]}]
-set_property SLEW SLOW [get_ports {lcd_rs lcd_e lcd_db[*]}]
-# the LCD's timing is microseconds against 10 ns clocks (the gate array's sender, hdl/d550): no I/O timing
-set_false_path -to [get_ports {lcd_rs lcd_e lcd_db[*]}]
+# LCD (HD44780, 8 bit, write only; R/W at ground on the module): RS and E on J1, the data through the carrier's 74HCT595
+# (hdl/vhla_synth/README.md 5.1): SER and SRCLK on J2, its RCLK on the LCD's E line
+set_property PACKAGE_PIN A2  [get_ports lcd_rs]
+set_property PACKAGE_PIN C4  [get_ports lcd_e]
+set_property PACKAGE_PIN M14 [get_ports lcd_ser]
+set_property PACKAGE_PIN J12 [get_ports lcd_sck]
+set_property IOSTANDARD LVCMOS33 [get_ports {lcd_rs lcd_e lcd_ser lcd_sck}]
+set_property DRIVE 8 [get_ports {lcd_rs lcd_e lcd_ser lcd_sck}]
+set_property SLEW SLOW [get_ports {lcd_rs lcd_e lcd_ser lcd_sck}]
+# every edge is 32 clocks (0.33 us) or more from the next one that matters to it (vhla_synth_lcd): no I/O timing
+set_false_path -to [get_ports {lcd_rs lcd_e lcd_ser lcd_sck}]
 
 # The configuration flash (U6, Micron N25Q064A13ESE40F; hdl/boot/README.md 2): S# on C11 (IO_L6P_T0_FCS_B_14), DQ0 on
 # B11 (IO_L1P_T0_D00_MOSI_14), DQ1 on B12 (IO_L1N_T0_D01_DIN_14), HOLD# and W# at 3.3 V on the module; the clock on

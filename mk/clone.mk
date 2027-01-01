@@ -27,7 +27,7 @@ L2_reverb   = check-mb87126-pkg check-hdl-reverb-quick
 L2_chorus-audio = check-mb87137-pkg check-hdl-chorus-gate2 check-hdl-audio-gate1
 L2_audio-volume = check-hdl-audio-volume
 L2_vol      = check-hdl-vol
-L2_synth   = check-hdl-synth-quick check-hdl-synth-unit check-hdl-synth-join check-s5cut check-romcheck5
+L2_synth   = check-hdl-synth-quick check-hdl-synth-lcd check-hdl-synth-unit check-hdl-synth-join check-s5cut check-romcheck5
 L2_flash    = check-flash-fw-host flash-fw-sizes
 L2_fcpu     = check-hdl-fcpu check-fcpu-rfcheck
 
@@ -427,9 +427,9 @@ GA_NEED = $(if $(shell command -v $(GA_GHDL) 2>/dev/null),,$(error $(GA_GHDL) no
 GA_W   = build/hdl/d550$(if $(filter-out ghdl,$(GA_GHDL)),-$(GA_GHDL))
 # the GCC back end compiles with -O2 (hdl/d550/README.md 2.4: gate 1's boot 93 s against 111 s at -O0, the output equal)
 GA_GOPT = $(if $(filter ghdl-gcc,$(GA_GHDL)),-O2)
-GA_RTL = hdl/d550/rtl/d550_pkg.vhd hdl/d550/rtl/d550_card.vhd hdl/d550/rtl/d550_bus.vhd hdl/d550/rtl/d550_keys.vhd hdl/d550/rtl/d550_ga.vhd \
+GA_RTL = hdl/d550/rtl/d550_pkg.vhd hdl/d550/rtl/d550_card.vhd hdl/d550/rtl/d550_bus.vhd hdl/d550/rtl/d550_ga.vhd \
          hdl/d550/rtl/d550_wrap.vhd
-GA_TB  = hdl/d550/tb/hc165.vhd hdl/d550/tb/tb_d550_log.vhd
+GA_TB  = hdl/d550/tb/tb_d550_log.vhd
 $(GA_W)/tb.stamp: $(GA_RTL) $(GA_TB) $(RV_RTL)
 	@mkdir -p $(GA_W)
 	$(GA_NEED)$(GA_GHDL) -a $(GA_GOPT) --std=08 --workdir=$(GA_W) $(RV_RTL) $(GA_RTL) $(GA_TB)
@@ -450,10 +450,9 @@ check-hdl-ga-gate2: need/check-hdl-ga-gate2 $(GA_W)/tb.stamp build/d550emu build
 NEED_check-hdl-ga-gate3 = $(N_EMU) $(N_PCM)
 check-hdl-ga-gate3: need/check-hdl-ga-gate3 $(GA_W)/tb.stamp build/d550emu
 	$(GA_NEED)GHDL=$(GA_GHDL) python3 hdl/d550/tools/tbrun.py gate3
-# the key returns through the 74HC165 (hdl/d550/README.md 1.4): the directed cases
-# with their expected bytes at the model's t_pd of 25 and 85 degC, its assertions silent. About 10 s.
+# the key matrix (hdl/d550/README.md 1.4): the directed cases with their expected bytes. Seconds.
 # check-hdl-ga-keys-plants (once, when the bench or the checker changes: docs/checks.md rule 3): the planted fault (the
-# sample one bit early) fails; the model's assertions fire on a reader at DIV = 8
+# return lines one place off) fails
 check-hdl-ga-keys: $(GA_W)/tb.stamp
 	$(GA_NEED)GHDL=$(GA_GHDL) python3 hdl/d550/tools/tbrun.py keys
 check-hdl-ga-keys-plants: $(GA_W)/tb.stamp
@@ -830,9 +829,9 @@ check-hdl-boot-flash: need/check-hdl-boot-flash build/boot/flash_s1.bin
 # --port /dev/ttyUSB0
 S1_W   = build/hdl/stage1
 S1_RTL = hdl/vhla_synth/rtl/vhla_synth_pkg.vhd hdl/vhla_synth/rtl/vhla_synth_mem.vhd hdl/stage1/rtl/stage1_clkgen.vhd \
-         hdl/vhla_synth/rtl/vhla_synth_pads.vhd hdl/stage1/rtl/stage1_test.vhd hdl/stage1/rtl/stage1_core.vhd
+         hdl/vhla_synth/rtl/vhla_synth_pads.vhd hdl/vhla_synth/rtl/vhla_synth_lcd.vhd hdl/stage1/rtl/stage1_test.vhd hdl/stage1/rtl/stage1_core.vhd
 S1_DEP = $(S1_RTL) hdl/stage1/tb/tb_stage1.vhd hdl/stage1/tools/build_sim.sh hdl/vhla_synth/tools/gen_eprom.py \
-         $(BOOT_RTL) hdl/flash_cpu/rtl/fcpu_chan.vhd hdl/d550/tb/hc165.vhd hdl/boot/tools/gen_bootrom.py \
+         $(BOOT_RTL) hdl/flash_cpu/rtl/fcpu_chan.vhd hdl/boot/tools/gen_bootrom.py \
          fw/boot/boot.asm hdl/boot/tools/mkflash.py hdl/stage1/tools/s1images.py \
          $(wildcard $(CPU)/hdl/upd78312/rtl/*.vhd) $(GA_RTL) $(HR_RTL) hdl/hyperram/tb/hyperram_dev_pkg.vhd \
          hdl/hyperram/tb/hyperram_dev.vhd hdl/hyperram/tb/hyperram_pins.vhd
@@ -958,7 +957,7 @@ $(S5_PCM): hdl/vhla_synth/tools/pcmimages.py $(LA_PCM)
 # ---- the full design's top level (hdl/vhla_synth/README.md, its parts PARTS.md): the instrument with the D-550's own
 # firmware as the program (the flash data carries the EPROM v1.02 and a factory tone RAM) and a debug port (test only) that streams every write to the sound chips, the tone RAM, the LCD, P0, MIDI in /
 # out and the chain's block CRC32 on J9-5 (hdl/vhla_synth/rtl/vhla_synth_dbg.vhd); the flash CPU joined.
-# check-hdl-synth-quick the seconds-checks; check-hdl-synth-unit the debug port's unit bench (2 min);
+# check-hdl-synth-quick the seconds-checks; check-hdl-synth-lcd the LCD's serialiser; check-hdl-synth-unit the debug port's unit bench (2 min);
 # check-hdl-synth-int the LA32's /INT into the CPU's INTE0 with its plant (4 min); check-hdl-synth-join the flash
 # CPU joined (15 min) and its plants;
 # check-hdl-synth-fw the firmware bench (the firmware's first 330 ms on the design against the emulator and the chain's
@@ -967,7 +966,7 @@ $(S5_PCM): hdl/vhla_synth/tools/pcmimages.py $(LA_PCM)
 # gate; board-song the
 # song with the hang's watch; board-play a listening test.
 S5_W   = build/hdl/vhla_synth
-S5_RTL = $(foreach f,pkg mem pads clkgen snd audio dbg core top,hdl/vhla_synth/rtl/vhla_synth_$(f).vhd)
+S5_RTL = $(foreach f,pkg mem pads lcd clkgen snd audio dbg core top,hdl/vhla_synth/rtl/vhla_synth_$(f).vhd)
 # the sound cores and their memories as vhla_synth_snd uses them (not the blocks' wrappers), the audio output
 S5_RV  = hdl/mb87126/rtl/mb87126_pkg.vhd hdl/mb87126/rtl/mb87126.vhd hdl/mb87126/rtl/mb87126_mem.vhd
 S5_CHO = hdl/mb87137/rtl/mb87137_pkg.vhd hdl/mb87137/rtl/mb87137.vhd hdl/mb87137/rtl/mb87137_lines.vhd
@@ -1020,6 +1019,22 @@ NEED_check-hdl-synth-quick = $(N_IROM) $(N_NEO)
 check-hdl-synth-quick: need/check-hdl-synth-quick $(S5_PRE) build/remon/remon.bin build/boot/boot.bin $(FCPU_BIN)
 	hdl/vhla_synth/tools/analyse.sh
 	python3 hdl/vhla_synth/tools/s5dbg.py selftest
+# the LCD's serialiser against the carrier's 74HCT595 and the LCD's write cycle (hdl/vhla_synth/README.md 5.1): every
+# byte with RS 0 and 1, the data sheets' times; seconds. check-hdl-synth-lcd-plants (once, when the bench changes:
+# docs/checks.md rule 3): SER and SRCLK exchanged, E inverted, the bits reversed: each must fail
+S5_LCDW = $(S5_W)/lcd
+$(S5_LCDW)/tb.stamp: hdl/vhla_synth/rtl/vhla_synth_lcd.vhd hdl/vhla_synth/tb/tb_lcd.vhd
+	@mkdir -p $(S5_LCDW)
+	ghdl -a --std=08 --workdir=$(S5_LCDW) hdl/vhla_synth/rtl/vhla_synth_lcd.vhd hdl/vhla_synth/tb/tb_lcd.vhd
+	cd $(S5_LCDW) && ghdl -e --std=08 --workdir=. tb_lcd
+	touch $@
+check-hdl-synth-lcd: $(S5_LCDW)/tb.stamp
+	cd $(S5_LCDW) && timeout 300 ghdl -r --std=08 --workdir=. tb_lcd > run.out 2>&1; rc=$$?; \
+	  tail -3 run.out; test $$rc -eq 0 && grep -q 'TB PASS' run.out || { echo "check-hdl-synth-lcd: FAIL (bench exit $$rc)"; exit 1; }
+check-hdl-synth-lcd-plants: $(S5_LCDW)/tb.stamp
+	cd $(S5_LCDW) && for f in 1 2 3; do timeout 300 ghdl -r --std=08 --workdir=. tb_lcd -gFAULT=$$f > plant$$f.out 2>&1; \
+	  grep 'TB FAIL' plant$$f.out || { echo "check-hdl-synth-lcd-plants: fault $$f not caught"; exit 1; }; done
+.PHONY: check-hdl-synth-lcd check-hdl-synth-lcd-plants
 # the debug port's unit bench (hdl/vhla_synth/README.md 7.1): every record kind at its clock, the block CRC32, the overflow
 check-hdl-synth-unit: $(LA_PKG)
 	python3 hdl/vhla_synth/tools/s5unit.py

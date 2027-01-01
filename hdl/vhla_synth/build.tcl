@@ -40,7 +40,7 @@ read_vhdl -vhdl2008 [list $u/upd78312_tab_pkg.vhd \
   $u/upd78312_dp.vhd $u/upd78312_seq.vhd $u/upd78312_biu.vhd $u/upd78312_ic.vhd $u/upd78312_sys.vhd \
   $u/upd78312_core.vhd $u/upd78312_periph_pkg.vhd $u/upd78312_serial.vhd $u/upd78312_ports.vhd $u/upd78312_mcu.vhd \
   $u/upd78312_extint.vhd $u/upd78312_tbase.vhd $u/upd78312_timer.vhd $u/upd78312_count.vhd $u/upd78312_adc.vhd $u/upd78312_chip.vhd \
-  $d/d550_pkg.vhd $d/d550_bus.vhd $d/d550_card.vhd $d/d550_keys.vhd $d/d550_ga.vhd $d/d550_wrap.vhd \
+  $d/d550_pkg.vhd $d/d550_bus.vhd $d/d550_card.vhd $d/d550_ga.vhd $d/d550_wrap.vhd \
   $h/hyperram_pkg.vhd $h/hyperram_ctl.vhd $h/hyperram_rx.vhd $h/hyperram_pcm.vhd $h/hyperram_arb.vhd $h/hyperram.vhd \
   $h/hyperram_io.vhd \
   $gen/boot_rom_pkg.vhd $hdl/boot/rtl/boot_spi.vhd $hdl/boot/rtl/boot.vhd \
@@ -49,7 +49,7 @@ read_vhdl -vhdl2008 [list $u/upd78312_tab_pkg.vhd \
   $hdl/mb87137/rtl/mb87137_rom_pkg.vhd $hdl/mb87137/rtl/mb87137_pkg.vhd $hdl/mb87137/rtl/mb87137.vhd $hdl/mb87137/rtl/mb87137_lines.vhd \
   $gen/audio_out_coef_pkg.vhd $hdl/audio_out/rtl/audio_out.vhd \
   $hdl/vol_pot/rtl/vol_pot_table_pkg.vhd $hdl/vol_pot/rtl/vol_pot.vhd \
-  $gen/eprom_init_pkg.vhd $s/vhla_synth_pkg.vhd $s/vhla_synth_mem.vhd $s/vhla_synth_pads.vhd \
+  $gen/eprom_init_pkg.vhd $s/vhla_synth_pkg.vhd $s/vhla_synth_mem.vhd $s/vhla_synth_pads.vhd $s/vhla_synth_lcd.vhd \
   $s/vhla_synth_clkgen.vhd $s/vhla_synth_snd.vhd $s/vhla_synth_audio.vhd $s/vhla_synth_dbg.vhd $s/vhla_synth_core.vhd \
   $s/vhla_synth_top.vhd]
 read_xdc $hdl/hyperram/board/board.xdc

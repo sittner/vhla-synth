@@ -45,7 +45,7 @@ $G -a $O --std=08 -frelaxed --workdir=. -Pneorv32 \
   $U/upd78312_dp.vhd $U/upd78312_seq.vhd $U/upd78312_biu.vhd $U/upd78312_ic.vhd $U/upd78312_sys.vhd \
   $U/upd78312_core.vhd $U/upd78312_periph_pkg.vhd $U/upd78312_serial.vhd $U/upd78312_ports.vhd $U/upd78312_mcu.vhd \
   $U/upd78312_extint.vhd $U/upd78312_tbase.vhd $U/upd78312_timer.vhd $U/upd78312_count.vhd $U/upd78312_adc.vhd $U/upd78312_chip.vhd \
-  $D/d550_pkg.vhd $D/d550_bus.vhd $D/d550_card.vhd $D/d550_keys.vhd $D/d550_ga.vhd $D/d550_wrap.vhd \
+  $D/d550_pkg.vhd $D/d550_bus.vhd $D/d550_card.vhd $D/d550_ga.vhd $D/d550_wrap.vhd \
   $H/rtl/hyperram_pkg.vhd $H/rtl/hyperram_ctl.vhd $H/rtl/hyperram_rx.vhd $H/rtl/hyperram_pcm.vhd \
   $H/rtl/hyperram_arb.vhd $H/rtl/hyperram.vhd \
   $H/tb/hyperram_dev_pkg.vhd $H/tb/hyperram_dev.vhd $H/tb/hyperram_pins.vhd \

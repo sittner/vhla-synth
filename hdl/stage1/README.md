@@ -50,7 +50,7 @@ touch, which block serves it in stage 1, and what is tied off to which value and
 | F000-F007 (chorus) | `poke` F0xx waits while F007 bit 7 is set (`chwait`) | `d550_bus` → `cho_rdata` = 7FH | F007's byte as measured on the instrument (4.1 item (7)): bit 7 = 0, so the handshake does not wait; F000-F006 would return the chorus's read latch, which does not exist here: 7FH too [O] |
 | F800-F804 (reverb word port) | `poke`: F804 starts a word; the monitor waits for P2.2 low, then F9BF bit 1 / 0, then writes F800 | `d550_ga` (the parity, the held word, the answer 306 crystal cycles behind the next frame start, F9BF, INT2) | the port is present and its word port (`rv_wr` ...) goes nowhere: **a `poke` sees what it sees on the instrument** (P2.2 low, F9BF 02H for odd parity, 01H for even), because the answer and the status are the gate array's own (7.7), not the reverb chip's. The frame start comes from a stand-in of the reverb core's step counter (section 2) |
 | F840-F87F (LCD) | the monitor's `lcdinit` at start (eight one-byte buffers, two of 24 bytes); the host test's text | `d550_ga`'s LCD sender on the real pins (J1) | as 7.7 |
-| F93F (key matrix) | nobody | `d550_ga` (scan latch, `d550_keys`) with QH tied high | no key pins are assigned (6.0.4 (c)); the reader runs on a write and reads FFH (no key down), its pins `key_ld_n`, `key_clk`, `key_scan` are not taken out |
+| F93F (key matrix) | nobody | `d550_ga` (scan latch, return lines) with the return lines at 1 | no key pins in stage 1: reads FFH (no key down); `key_scan` is not taken out |
 | F97F, F9BF (status) | `poke`'s handshake; the host test's reads | `d550_ga` | one report per read, INT2 released by the read (4.1, 7.7) |
 | FC00-FC0F, FC80-FCFF (boot devices) | the boot ROM | `hdl/boot` (boot mode only); FFH after done | `hdl/boot/README.md` 3 |
 | FD00-FD3F | the host test | **stage-1 test registers** (`stage1_test`, section 6) | in E800-FDFF, which `d550_bus` leaves undecoded; the block claims it through `d550_bus`'s outside-device select (`xt_sel`), so its byte goes through `d550_bus`'s hold register |
@@ -104,12 +104,13 @@ stage1_top           pins; IBUF, MMCM 1, BUFG, MMCM 2, 3 BUFG (the cascade of hd
                      LED D14 heartbeat, LED C14 ok
   stage1_clkgen      rst, xtal_ce, step_ce (docs/system.md 7.2's clkgen; no vendor primitive)
   vhla_synth_pads        RxD's two flip-flops (7.2's pads)
+  vhla_synth_lcd         the LCD's byte through the 74HCT595 (hdl/vhla_synth/README.md 5.1)
   u_su               STARTUPE2: the boot block's SCK to CCLK (hdl/boot/README.md 2)
   stage1_core        7.2's d550_core as far as stage 1 goes (no vendor primitive; the joined bench's unit)
     u_cpu            upd78312_chip (vhdl78312/hdl/upd78312: the core, serial, ports, the timer side), MROM_INIT false: the mask
                      ROM loaded through its second port
-    u_d550           d550_wrap: d550_bus (bus0: the decode, boot mode, the read data's hold), d550_ga (ga0) with
-                     d550_keys, d550_card (card0) (hdl/d550)
+    u_d550           d550_wrap: d550_bus (bus0: the decode, boot mode, the read data's hold), d550_ga (ga0),
+                     d550_card (card0) (hdl/d550)
     u_rom, u_ram     mem_eprom (EPROM 2000-FFFF, EP_INIT false: loaded by the boot), mem_work (work RAM)
     u_boot           boot (hdl/boot): the boot ROM, the boot devices, the SPI master
     u_hr             hyperram (hdl/hyperram): PCM port <- u_test, CPU port <- d550_bus, writer port tied off
@@ -181,8 +182,8 @@ loaded: the host test writes before it reads.
 | 100 MHz oscillator | `clk_100m` | L5 | |
 | MIDI IN (RxD) | `uart_rxd` | E11 (J2-1) | pull-up on, two flip-flops (`vhla_synth_pads`) |
 | MIDI OUT (TxD) | `uart_txd` | C10 (J2-2) | the serial unit's pin register (idle high) |
-| LCD RS, E | `lcd_rs`, `lcd_e` | A2, C4 (J1-1, J1-2) | `d550_ga`'s registers |
-| LCD DB0-DB7 | `lcd_db[0..7]` | D4, A3, B2, C1, D2, F1, F3, F4 | |
+| LCD RS, E | `lcd_rs`, `lcd_e` | A2, C4 (J1-1, J1-2) | `vhla_synth_lcd`'s registers; E is the 74HCT595's RCLK too |
+| LCD data | `lcd_ser`, `lcd_sck` | M14, J12 (J2-17, J2-16) | SER and SRCLK of the 74HCT595 that drives DB0-DB7 (`hdl/vhla_synth/README.md` 5.1) |
 | LED D14 (red) | `led1` | D14 | boot mode: the boot ROM's (FC06 bit 0: `hdl/boot/README.md` 5); then the heartbeat: 0.68 s on, 0.68 s off (the clock runs) |
 | LED C14 (green) | `led2` | C14 | boot mode: the boot ROM's (FC06 bit 1); then on = the HyperRAM ready, the boot done, no error of the controller or the PCM generator since the last clear (FD03) |
 | the flash's S#, DQ0, DQ1 | `spi_cs_n`, `spi_mosi`, `spi_miso` | C11, B11, B12 | `hdl/boot/README.md` 2; CCLK (A8) through STARTUPE2 |
@@ -419,7 +420,6 @@ run, `--soak N` more runs with random modes.
 | (b) the core and `d550_bus` simulated joined at the D-550's real phase lengths | 8.2 (b); both READMEs | **done for what the monitor makes**: fetches and data reads from the EPROM block RAM (2000-7FFF and the bank window), the work RAM, writes, the gate array's ports (LCD buffer, F87F, F9BF, F800-F804), the card's status byte, HyperRAM reads with 0-2 waits and buffered writes in three windows, /EA switched at run time, the bank bits — at 8.192 clocks per crystal period with the real crystal enable | the joined bench, 7.2. **Handed on**: `hdl/d550`'s gate 1 at the real lengths (its five firmware coverage runs against the emulator's board log: the key matrix, the chorus and LA32 addresses, 36 million accesses) belongs to 8.2's lockstep of the full top level: it needs the firmware, which stage 1 does not run |
 | the pins' synchronisers (RxD and the board's other inputs: two flip-flops) | `vhdl78312/hdl/upd78312/README.md` 6, 11 | **done** for RxD (`vhla_synth_pads`); the timer side's pins (INTE0 - 2, CI / CTRL / CLR) are constants or `d550_ga`'s register on `clk` in stage 1: none owed; the key returns and the LA32's /INT have no pins yet: handed on | |
 | `T_REL` against the CPU's INTE edge detector | 9.5 workaround 3; `hdl/d550/README.md` 1.2 item 6 | **done** | `tb/tb_trel.vhd` (judged by `tools/trelcheck.py`): INTE1 held low, released for W crystal periods at every phase of the state, then low again; the edge detector (`upd78312_extint`: two samples at H, the level filter at S) makes a new EXIF1 for every offset from **W = 16 at fXX / 8 and W = 4 at fXX / 2** (two states); `T_REL` = 24 leaves **8 crystal periods (0.67 µs) of margin**, kept (not lowered to 16). In the joined design every INT2 fall of the monitor's run reaches P2.2 and sets EXIF1 (section 7.2) |
-| the 74HC165's pad and board delays from the top level's I/O report | `hdl/d550/README.md` workaround 6 | **handed on** | no key pins in stage 1 |
 | the CPU's /RESET for `N_RST` crystal cycles at boot's end | 7.1 step 3 | **done** (stage 1b) | N_RST = 16 crystal cycles behind the done pulse's frame (section 3) |
 
 ## 11. Differences with `docs/system.md` and other blocks (not edited there)
@@ -476,8 +476,7 @@ on 1b), no tool problem stepped around (`mcpgen.py`'s cell pattern fixed for rec
 
 The LA32 on the PCM port (in place of `stage1_test`'s generator) and its CPU port and /INT (built: `hdl/vhla_synth`); the chorus and the reverb
 cores on `d550_wrap`'s ports, the reverb's `frame_sync` in place of the stand-in; the firmware and the PCM ROMs in the
-flash image; `nvwriter` on the writer port; `audio_out`; the key pins and the
-74HC165's timing; the LED pins for P0.0-P0.2; the board-level lockstep against the emulator (8.2), which also takes `hdl/d550`'s gate 1 at the real phase
+flash image; `nvwriter` on the writer port; `audio_out`; the key pins; the LED pins for P0.0-P0.2; the board-level lockstep against the emulator (8.2), which also takes `hdl/d550`'s gate 1 at the real phase
 lengths.
 
 ## 14. History

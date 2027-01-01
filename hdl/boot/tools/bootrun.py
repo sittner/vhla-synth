@@ -99,7 +99,7 @@ def build_units(plants=True):
     sh('rm -f work-obj08.cf')
     analyse(f'{A} {U}/upd78312_tab_pkg.vhd {U}/upd78312_dp.vhd '
             f'{U}/upd78312_seq.vhd {U}/upd78312_biu.vhd {U}/upd78312_ic.vhd {U}/upd78312_sys.vhd {U}/upd78312_core.vhd '
-            f'{D}/d550_pkg.vhd {D}/d550_bus.vhd {D}/d550_card.vhd {D}/d550_keys.vhd {D}/d550_ga.vhd '
+            f'{D}/d550_pkg.vhd {D}/d550_bus.vhd {D}/d550_card.vhd {D}/d550_ga.vhd '
             f'{BT}/rtl/boot_spi.vhd {BT}/tb/startupe2_cclk.vhd {ROOT}/hdl/flash_cpu/tb/fcpu_flash.vhd {BT}/tb/tb_boot_spi.vhd '
             f'{BT}/tb/tb_boot_bus.vhd {BT}/tb/tb_mrom.vhd')
     for t in ('tb_boot_spi', 'tb_boot_bus', 'tb_mrom'):
@@ -296,7 +296,7 @@ def run_case(name, fault=0):
         l1, l2 = sim.lcd()
         if f[0] != want:
             bad.append(f'the boot ended {" ".join(f)} (expected {want})')
-        for k, v in (('fetch_bad', '0'), ('else', '0'), ('keyviol', '0')):
+        for k, v in (('fetch_bad', '0'), ('else', '0')):
             if s.get(k) != v:
                 bad.append(f'SUM BOOT {k} = {s.get(k)}, expected {v}')
         if name in ('good', 'plant16'):
@@ -525,7 +525,7 @@ def run_loader(name):
         s = boot_sum(sim.query())
         l1, l2 = sim.lcd()
         info += f'; LCD "{txt(l1)}" / "{txt(l2)}"'
-        for k, v in (('fetch_bad', '0'), ('else', '0'), ('keyviol', '0')):
+        for k, v in (('fetch_bad', '0'), ('else', '0')):
             if s.get(k) != v:
                 bad.append(f'SUM BOOT {k} = {s.get(k)}, expected {v}')
     except (RuntimeError, dl.LoaderError) as e:

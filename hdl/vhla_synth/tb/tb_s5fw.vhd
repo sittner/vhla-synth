@@ -7,7 +7,7 @@
 -- core's simulation generics MROM_INIT / EP_INIT: build_fw.sh generates the packages from the image files), the tone
 -- RAM image, both PCM ROMs and the EPROM's 0000-1FFF written into the HyperRAM model at time 0 (docs/system.md 6.2), and the
 -- boot ROM replaced by tb/s5simboot.asm (the wait for the HyperRAM, FC09, FC0A, done): the boot's copy is left out
--- (3.7 s; the board gate runs it). No MIDI, no key (QH high), no flash (MISO high). The debug port's stream (dbg_tx) is
+-- (3.7 s; the board gate runs it). No MIDI, no key (the return lines high), no flash (MISO high). The debug port's stream (dbg_tx) is
 -- decoded by a receiver here and its bytes written to OUTF, one per line; the run ends SIM_US microseconds behind time 0.
 library ieee;
 use ieee.std_logic_1164.all;
@@ -39,7 +39,7 @@ architecture sim of tb_s5fw is
   signal lcd_d : std_logic_vector(7 downto 0);
   signal lcd_rs, lcd_e : std_logic;
   signal key_s : std_logic_vector(4 downto 0);
-  signal key_ld_n, key_clk, l_ch, l_mo, l_mi, i_bck, i_lr, i_do, i_xs : std_logic;
+  signal l_ch, l_mo, l_mi, i_bck, i_lr, i_do, i_xs : std_logic;
   signal hr_cs_n, hr_rst_n, hr_ck_en, hr_dq_oe, hr_rwds_oe, hr_rwds_a, hr_rwds_b : std_logic;
   signal hr_dq_a, hr_dq_b : std_logic_vector(7 downto 0);
   signal s_rwds : std_logic_vector(5 downto 0);
@@ -64,7 +64,7 @@ begin
               rxd => rxd, txd => txd, lcd_d => lcd_d, lcd_rs => lcd_rs, lcd_e => lcd_e, hr_cs_n => hr_cs_n,
               hr_rst_n => hr_rst_n, hr_ck_en => hr_ck_en, hr_dq_oe => hr_dq_oe, hr_rwds_oe => hr_rwds_oe,
               hr_rwds_a => hr_rwds_a, hr_rwds_b => hr_rwds_b, hr_dq_a => hr_dq_a, hr_dq_b => hr_dq_b, s_rwds => s_rwds,
-              s_dq => s_dq, key_scan => key_s, key_ld_n => key_ld_n, key_clk => key_clk, key_q => '1',
+              s_dq => s_dq, key_scan => key_s, key_ret => x"FF",
               led_chase => l_ch, led_mono => l_mo, led_midi => l_mi, dbg_tx => dbg_tx, ok => ok, dbg => dbg);
   pins : entity work.hyperram_pins
     port map (clk => clk, hr_cs_n => hr_cs_n, hr_rst_n => hr_rst_n, hr_ck_en => hr_ck_en, hr_dq_oe => hr_dq_oe,

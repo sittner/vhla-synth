@@ -47,7 +47,7 @@ input is missing (next section); it is neither a pass nor a fail.
 | `hdl/mb87137`, `hdl/audio_out`, `model/tools/ramprog/mb87137_rom.txt` | `check-mb87137-pkg` (the committed `rtl/mb87137_rom_pkg.vhd` is what `tools/gen_rom.py` gives; seconds), `check-hdl-chorus-gate2`, `check-hdl-audio-gate1` | short |
 | `hdl/audio_out`'s volume (`gain`, the frame load, `tbrun.py volume`) | `check-hdl-audio-volume` | ~6 min |
 | `hdl/vol_pot` | `check-hdl-vol` (the table and the scaled bench); a change of the window or the divider: `check-hdl-vol-real` | seconds; ~20 min |
-| `hdl/vhla_synth` | `check-hdl-synth-quick`; the debug port (`rtl/vhla_synth_dbg.vhd`, `tools/s5dbg.py` / `s5unit.py`): `check-hdl-synth-unit`; the flash CPU's join (`vhla_synth_core`'s `u_fcpu` and its signals, `tb/tb_s5join.vhd`, `tools/s5join.py`) or a change of `fw/flash` / `fw/boot` that the joined boot runs: `check-hdl-synth-join` (the plants `check-hdl-synth-join-plants` once when a check is written or changed: rule 3); `tools/s5cut.py` / `s5cutpi.py`: `check-s5cut`; `tools/romcheck5.py` or `hdl/boot/tools/romcheck.py`: `check-romcheck5` | ~15 s; ~2 min; ~12 min; seconds; seconds |
+| `hdl/vhla_synth` | `check-hdl-synth-quick`; the LCD's serialiser (`rtl/vhla_synth_lcd.vhd`): `check-hdl-synth-lcd`; the debug port (`rtl/vhla_synth_dbg.vhd`, `tools/s5dbg.py` / `s5unit.py`): `check-hdl-synth-unit`; the flash CPU's join (`vhla_synth_core`'s `u_fcpu` and its signals, `tb/tb_s5join.vhd`, `tools/s5join.py`) or a change of `fw/flash` / `fw/boot` that the joined boot runs: `check-hdl-synth-join` (the plants `check-hdl-synth-join-plants` once when a check is written or changed: rule 3); `tools/s5cut.py` / `s5cutpi.py`: `check-s5cut`; `tools/romcheck5.py` or `hdl/boot/tools/romcheck.py`: `check-romcheck5` | ~15 s; seconds; ~2 min; ~12 min; seconds; seconds |
 | `fw/flash` (the flash CPU's program), `fw/flash/judge`, `fw/flash/host` | `check-flash-fw-host`, `flash-fw-sizes` (RV32IC total ≤ 11 KiB) | seconds |
 | `hdl/flash_cpu` (the block `flash_cpu`) | `check-hdl-fcpu` (the unit benches, the page buffer's RAM inference); a change of `tools/rfcheck.py`: `check-fcpu-rfcheck` | ~15 s |
 | any RTL | then level 1 on the next bitstream | |
@@ -84,7 +84,7 @@ container (its GHDL is 5.0.1, the version the gates were run with; the workflow'
 
 | When | What |
 |---|---|
-| every pull request, every push to `main` | the tree: `check-headers`, `check-public-machine`, `check-live-paths`, `check-need-lines`, `check-public-imports`; the committed tables: `check-la32-pkg`, `check-mb87126-pkg`, `check-mb87137-pkg`; the flash CPU: `check-flash-fw-host`, `flash-fw-sizes`, `check-hdl-fcpu`, `check-romcheck5`, `check-s5cut`; the short simulations: `check-hdl-ga-keys`, `check-hdl-ga-hyper`, `check-hdl-ga-int2`, `check-hdl-vol`, `check-hdl-hyperram-quick`, `check-hdl-reverb-quick`, `check-hdl-chorus-gate2`, `check-hdl-audio-gate1` |
+| every pull request, every push to `main` | the tree: `check-headers`, `check-public-machine`, `check-live-paths`, `check-need-lines`, `check-public-imports`; the committed tables: `check-la32-pkg`, `check-mb87126-pkg`, `check-mb87137-pkg`; the flash CPU: `check-flash-fw-host`, `flash-fw-sizes`, `check-hdl-fcpu`, `check-romcheck5`, `check-s5cut`; the short simulations: `check-hdl-ga-keys`, `check-hdl-synth-lcd`, `check-hdl-ga-hyper`, `check-hdl-ga-int2`, `check-hdl-vol`, `check-hdl-hyperram-quick`, `check-hdl-reverb-quick`, `check-hdl-chorus-gate2`, `check-hdl-audio-gate1` |
 | every push to `main`, or started by hand | also `check-hdl-cpu-quick`, `check-hdl-audio-volume`, `check-hdl-synth-unit`, `check-hdl-synth-join`, each in its own job |
 
 Not run there, so run them here before a merge that touches their folders: the level-2 checks that read the ROM images or
@@ -155,7 +155,7 @@ The plants (rule 3), each its own target in no aggregate, run once when its chec
 `check-emu-chorus-take-plants`, `check-reverb-plants`, `check-la32-plants`, `check-hdl-ga-keys-plants`,
 `check-emu-extint-plants`, `check-emu-int-plants`, `check-emu-strexit-plants`, `check-emu-serial-plants`,
 `check-hdl-boot-units-plants`, `check-hdl-synth-int-plants`, `check-hdl-synth-join-plants`,
-`check-fw-si1-plants`.
+`check-hdl-synth-lcd-plants`, `check-fw-si1-plants`.
 
 ## Retired (delete the targets; git keeps them)
 

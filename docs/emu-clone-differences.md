@@ -33,7 +33,7 @@ There are two references.
 - Printed only, not judged: raw LA32 order, all times, all audio.
 - P0 is compared on output bits only (see row C8).
 
-### A. Gate array, bus, card, keys (d550_ga / d550_bus / d550_card / d550_keys)
+### A. Gate array, bus, card, keys (d550_ga / d550_bus / d550_card)
 
 | # | Emulator (file) | Clone (doc) | Evidence | Class |
 |---|---|---|---|---|
@@ -43,7 +43,7 @@ There are two references.
 | A4 | Two odd-parity words in one frame are both applied (d550.cpp). | One held word; a second F804 in the same frame replaces it (4.1 row 17). | [O]; the firmware sends at most one per frame. | (b), never reached. |
 | A5 | A word is applied at the F804 write, so it acts in emulator frame n (d550.cpp). | Presented in step 7F, acts from step 00, i.e. clone frame n+1 (4.1 row 15). The clone's dry path is also one frame later than the emulator's (system.md 7.3.4 [O]). | [O] frame-phase convention. | (a), a fixed offset; the relation between words and LA32 data is consistent. |
 | A6 | Several accesses of one instruction share its crystal time; no fetch cycles in fast mode (cycle mode has them). | Real per-access strobes. | — | (a), test-bench artefact only (d550 workarounds 2, 4). |
-| A7 | `key_read()` samples the return lines live at the read (d550.cpp). | `d550_keys`: lines sampled through the 74HC165 about 5.05 µs after the F93F write; a read returns the last byte taken (d550 README 1.4). | [O] / HC figures interpolated. | (a): the emulator models the instrument (the lines at the read); the '165 is the clone's carrier part (system.md 7.4.3, [D]); the lines are latched at 4.13 µs, the byte complete at 5.05 µs. Differs only if a key changes between write and read (an interrupt in between). Seen once, in the `memcard` key script with the emulator's string interrupt exit (C1): the read at crystal cycle 88800012 (EF on the clone, FF in the emulator; the key script's release at 88800000). Gate 1 takes the clone's expected byte from the key lines at its latch time; the emulator stays as it is. |
+| A7 | `key_read()` samples the return lines live at the read (d550.cpp). | `d550_ga`: the return lines at the read, two system clocks old (the pads' synchroniser; d550 README 1.4). | — | (=) (the clone read them through a 74HC165 at a fixed time behind the write before; the emulator did not change). |
 | A8 | LCD bytes reach the display model all at once at the send's end (d550.cpp). Times exist only in the log. | Byte k on the pins at 276 + 750k, with E 0.5 µs (4.1 row 10). | Bench 23 + 62.3 µs/byte [C]. | (=) screen content is equal. |
 | A9 | `lcd_snap` memcpy at send start (d550.cpp). | A second LUT RAM copied in 63 clocks (4.1 row 8). | [O]: snapshot vs one-byte prefetch both fit L4. | (=) |
 | A10 | FFB0-FFBF become external cycles that read FFH (cpu78k3.cpp). | The same (4.1 row 20). | [M p.201]. | (=) |
@@ -138,7 +138,6 @@ There are two references.
   - the audio interpolator, response and L/R half-sample offset (F2);
   - HyperRAM wait states (A15);
   - the boot phase and reset sequence (C12);
-  - the read-port latch (E3);
-  - the 74HC165 sampling (A7).
+  - the read-port latch (E3).
 
 **Most consequential for an emulator alignment, in my reading:** A1 (`T_REL`), C1 (strings not interruptible in the emulator), D1 (frame core vs step machine), E2 (chorus write deadline), C7 / C8 (port pin reads), C14 (TX phase and STF delay), then C2 (the scan counter, where the emulator is the closer one).
